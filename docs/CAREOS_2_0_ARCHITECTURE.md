@@ -256,3 +256,24 @@ gcloud 는 Codespace 의 `~/google-cloud-sdk`(PATH: `~/.bashrc`, `~/.local/bin` 
 남은 한계: 원문 산문 조건(예: 맞벌이 증빙, 소득 산정 방식)은 아직 판단하지 않는다 → AI 자격 확인(Step 2, Gemini) 연결 때 처리.
 
 **에이전트 완성 후 핸드오프 동작 (2026-12-08 결정, 아직 미구현)**: 지도·혜택의 `[AI로 신청하기]`/`[AI로 자격 확인하기]`를 누르면 AI 상담 화면으로 바로 이동해 빈 채팅 대신 "〈대상 이름〉에 대해 대화하기"로 시작한다. 첫 메시지에서 그 대상(혜택·시설)을 맥락으로 잡고, 부모가 필요한 도움(신청·자격 확인·서류 등)을 말하게 한다.
+
+## 11. 보안 점검 (2026-12-08)
+
+| 항목 | 결과 |
+|---|---|
+| Firestore 규칙 | 기본 거부. 배포본 = 저장소 파일. 새 컬렉션(benefit_profiles·vault_keys·services_index·sync_runs 등)은 클라이언트 접근 불가 |
+| API 인증 | 회원 전용 경로 모두 `requireMember`/`requireLogin`. 공개 경로(config·regions·facilities·locate)는 호출 제한. 개발 로그인·수동 일일작업은 운영에서 404 (실측). 위조 토큰 401 |
+| 호출 제한 | 혜택 목록·상세 60회/분, 선택 정보 저장 20회/분 추가 |
+| 비밀값 | Secret Manager. 배포 환경에서 비밀값이 없으면 대체값 없이 실패. `.env*.local`·`scripts-secret.sh` 는 git 무시 |
+| 로그 | 인증번호·알림 본문 로그는 로컬/테스트에서만. B2G 오류는 이름만 |
+| 개인정보 | 혜택 선택 정보는 KMS 봉투 암호문만, 탈퇴 시 삭제 + DEK 파기. AI 로 보내기 전 이름·전화 가림 |
+| 의존성 | `npm audit fix` + nodemailer 10 으로 critical 0. 남은 것: firebase 웹 SDK 의 gRPC 계열 high 4건(상위 수정 대기, 브라우저 전송 경로 아님), moderate 2건 |
+| 헤더 | CSP·HSTS(preload)·X-Frame-Options DENY·nosniff·Referrer-Policy·Permissions-Policy |
+
+**남은 보안 과제 (결정 필요)**
+1. SEC-01 함수 전용 서비스 계정 (기본 compute·App Engine SA 가 Editor) — 출시 전 필수.
+2. 안 쓰는 비밀값 `ANTHROPIC_API_KEY`·`KAKAO_CLIENT_SECRET` 비활성화/삭제.
+3. GitHub Actions 배포 계정의 사용자 관리 키(2026-11-10 생성) → 키 없는 Workload Identity Federation 으로 교체.
+4. App Check 강제(`APP_CHECK_ENFORCE`) — reCAPTCHA Enterprise 키 등록 후.
+5. Firestore 삭제 보호·PITR(시점 복구) 켜기 — 삭제 보호는 무료, PITR 은 저장 비용.
+6. CSP `script-src 'unsafe-inline'` (Next 정적 내보내기 인라인 스크립트) — nonce/hash 방식 검토.

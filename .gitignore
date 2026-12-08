@@ -13,3 +13,7 @@ out
 functions/.secret.local
 functions/.env.local
 public/extension/
+
+# 로컬 비밀값 스크립트 (커밋 금지)
+scripts-secret.sh
+*.secret.sh

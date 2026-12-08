@@ -154,6 +154,8 @@ export async function withdraw(uid: string): Promise<void> {
   await s.delete(CONTACTS, uid);
   await s.delete(PHONE_VERIFICATIONS, uid);
   await s.delete(PKEY_SALTS, uid);
+  // 볼트 DEK 파기(crypto-shredding): 백업에 남은 L1 암호문도 더는 못 푼다
+  await s.delete("vault_keys", `users:${uid}`);
   for (const { col, field } of OWNED) {
     for (const doc of await s.list(col, [[field, "==", uid]])) await s.delete(col, doc.id);
   }

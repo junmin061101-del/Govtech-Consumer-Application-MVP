@@ -27,7 +27,8 @@ export interface SyncReport {
 
 /** 원천 행 → 저장 문서. 지원 지역(행정동 경계) 밖 좌표는 null */
 export function locate(f: Facility, collectedAt: string): StoredFacility | null {
-  const region = coordToDong(f.lat, f.lng);
+  // 행정동 경계(서울)가 있으면 좌표로, 없으면 원천이 준 시군구 코드(전국 어린이집: 코드 앞 5자리)로
+  const region = coordToDong(f.lat, f.lng) ?? (f.sigunguCode ? { sidoCode: f.sigunguCode.slice(0, 2), sigunguCode: f.sigunguCode, emdCode: "" } : null);
   if (!region) return null;
   return {
     ...f,

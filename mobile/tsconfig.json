@@ -1,0 +1,13 @@
+{
+  "extends": "expo/tsconfig.base",
+  "compilerOptions": {
+    "strict": true,
+    "paths": {
+      "@careos/crypto/*": ["./../crypto/*"],
+      "@careos/security/*": ["./../security/*"],
+      "@careos/bridge/*": ["./../adapters/playbook/bridge/*"],
+      "zod": ["./node_modules/zod"]
+    }
+  },
+  "include": ["**/*.ts", "**/*.tsx", ".expo/types/**/*.ts", "expo-env.d.ts"]
+}

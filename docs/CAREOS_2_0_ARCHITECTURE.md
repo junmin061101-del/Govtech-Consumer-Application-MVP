@@ -10,17 +10,19 @@
 | 앱(웹·PWA) | `app/`, `components/` (Next.js 16 정적 내보내기) | 운영 중 (careos-dev-1103174.web.app) |
 | 서버 | `server/api/**/route.ts` → Firebase Functions v2 `api` (asia-northeast3) | 운영 중 |
 | 기존 수집 | `lib/server/sources/*` (서울 ChildCareInfo·유치원·지역아동센터·키움센터) | 일 1회 05:00 |
-| **crypto/vault** | `crypto/vault/index.ts` | 2.0 신규 · 테스트 5 |
+| **crypto/vault** | `crypto/vault/index.ts`, `envelope.ts`(봉투), `kms.ts`(Cloud KMS) · `lib/server/vault.ts` | 2.0 신규 · 테스트 5+5 |
 | **security/piiScrubber** | `security/piiScrubber/index.ts` (+ `lib/server/agent.ts` `maskForLlm` 연결) | 2.0 신규 · 테스트 8 · **AI 상담에 적용됨** |
-| **b2g/analyticsLogger** | `b2g/analyticsLogger/index.ts` | 2.0 신규 · 테스트 5 |
+| **b2g/analyticsLogger** | `b2g/analyticsLogger/index.ts` · 별도 프로젝트 저장소 `lib/server/b2g.ts` | 2.0 신규 · 테스트 5+3 |
 | **agent/stateMachine** | `agent/stateMachine/index.ts` | 2.0 신규 · 테스트 6 |
-| **sources/gov24** | `sources/gov24/{fields,index}.ts` | 2.0 신규 · 테스트 5 (fixture) |
-| **sources/bokjiro** | `sources/bokjiro/index.ts` | 2.0 신규 · 테스트 3 (fixture) |
-| **sources/childcare** | `sources/childcare/index.ts` | 2.0 신규 · 테스트 3 (fixture) |
+| **sources/gov24** | `sources/gov24/{fields,index}.ts` · 전국 시군구 표 `data/regions/sigungu-kr.json` | 2.0 신규 · 테스트 6 (**실응답 표본**) |
+| **sources/bokjiro** | `sources/bokjiro/index.ts` | 2.0 신규 · 테스트 6 (**실응답 표본** 중앙·지자체) |
+| **수집 배치** | `lib/server/services.ts` → 함수 `servicesSync` (매일 04:30 KST) → Firestore `services` | 2.0 신규 · 테스트 3 |
+| **sources/childcare** | `sources/childcare/index.ts` · 전국 소스 `lib/server/sources/childcareNational.ts` | 2.0 신규 · 테스트 3+4 |
+| **mobile (RN·Expo SDK 58)** | `mobile/` — 공유 코어 3종을 Metro 로 그대로 번들, S1 스파이크 화면 | 2.0 신규 · 타입검사·안드로이드 번들 통과 · 테스트 3 |
 | **eligibility** | `eligibility/index.ts` | 2.0 신규 · 테스트 5 |
 | **adapters/playbook** | `adapters/playbook/{index,profileKeys}.ts`, `bridge/protocol.ts` | 2.0 신규 · 테스트 5 |
 
-테스트: `tests/careos2/*.test.ts` (vitest). 전체 `npm test` 175개 통과 (2026-12-08).
+테스트: `tests/careos2/*.test.ts` (vitest). 전체 `npm test` 통과 (2026-12-08, 아래 §8 참고).
 
 ## 2. 데이터 흐름
 
@@ -95,19 +97,19 @@ bokjiro_cache/{key}  { xml, at }      bokjiro_quota/{api_day} { count }
 - **팝업·새 창**: 아이사랑은 팝업이 많다. `window.open`·`target=_blank` 를 같은 WebView 의 자식 창으로 받는 설정(`setSupportMultipleWindows`, `createWebViewWith`)이 필요하다.
 - **인증 창을 전체 화면으로 덮지 않는다**: 부모가 승인 내용을 보면서 누른다.
 - **No-Go**: S1(앱 전환·복귀 후 세션 유지)이 3개 서비스 중 2개 이상 실패하면 WebView 단독 전략을 접고 "브라우저 열기 + 클립보드 초안" 하이브리드 또는 서버 Playwright 폴백으로 바꾼다.
-- **현재 상태**: 이 저장소에는 네이티브 앱(Flutter/RN)이 없다. 웹 PWA 와 PC 확장 프로그램(`extension/`, 아이사랑 화면 보내기·다음 버튼 표시)이 있다. 확장 프로그램은 같은 브리지 프로토콜의 '기기 안 실행기'로 쓸 수 있다.
+- **현재 상태**: React Native(Expo SDK 58) 앱 `mobile/` 을 세웠다 (§8.4). S1 스파이크 화면이 있고, 실기기 측정은 아직이다. PC 확장 프로그램(`extension/`)도 같은 브리지 프로토콜의 '기기 안 실행기'로 쓸 수 있다.
 
 ## 6. 운영 전 남은 일
 
 | 항목 | 필요 | 비고 |
 |---|---|---|
-| 보조금24·복지로 수집 배치 연결 | data.go.kr 키 (`15113968`, `15090532`, `15108347` 활용신청) | 키가 없어 실제 수집은 아직. 모듈·테스트는 fixture 기준 |
-| gov24 응답 키 확정 | 첫 수집 결과 | `sources/gov24/fields.ts` 한 곳만 고침 |
-| cpmsapi030 | 어린이집정보공개포털 키 (승인심의) | |
-| SHEET 형식 확정 | 첫 내려받기 | 페이지가 스크립트로 그려져 형식 미확인 → `SHEET_COLUMNS` |
-| B2G 분리 저장소 | Firestore 이름 있는 데이터베이스(예: `b2g`) 또는 별도 프로젝트 + 별도 서비스 계정 | 인프라 생성은 결정 필요 |
-| 볼트 마스터 키 | Cloud KMS 키 또는 Secret Manager `CAREOS_VAULT_KEY` + 회전 정책 | |
-| 네이티브 앱 + S1 스파이크 | Flutter/RN 중 선택, 실기기 | §5.4 Go/No-Go |
+| 보조금24·복지로 수집 | ✅ 키 승인·실호출 확인 (2026-12-08), `servicesSync` 배포 | 첫 정기 실행 04:30 KST → `sync_runs/services` |
+| gov24 응답 키 | ✅ 실응답으로 확정 (`fields.ts`, `EXPECTED_2026_12_08`) | |
+| cpmsapi030 | 어린이집정보공개포털 키 (승인 심사 중) | 키 자리만: Secret `CHILDCARE_CPMS_KEY` (index.ts 주석 해제) |
+| SHEET 스냅샷 | 포털에서 CSV 를 받아 https 로 올리고 `CHILDCARE_SHEET_URL` 에 주소 | 머리글이 다르면 `SHEET_COLUMNS` 만 고침 |
+| B2G 분리 저장소 | ✅ 코드 / ⏳ 인프라: `scripts/infra/careos-2.sh` 의 프로젝트 생성·IAM | 실행 후 `B2G_PROJECT_ID` |
+| 볼트 KEK | ✅ 코드 / ⏳ 인프라: 같은 스크립트의 KMS 키링·키·키 단위 IAM | 실행 후 `CAREOS_KMS_KEY` |
+| 네이티브 앱 + S1 스파이크 | ✅ RN(Expo) 세팅 / ⏳ 실기기: `cd mobile && npx expo run:android` (개발 빌드) | §5.4 Go/No-Go |
 | 법·약관 확인 | C1(주민번호 처리 근거), C2(대리 인증 금지선), C6(사이트별 자동화 금지) | 출시 전 |
 
 ## 7. 구현 중 둔 가정 (스펙에 없던 선택)
@@ -118,8 +120,68 @@ bokjiro_cache/{key}  { xml, at }      bokjiro_quota/{api_day} { count }
 4. **30건 초과 좁히기**: 지역 > 연령 > 소득 순으로 '명시적으로 맞는' 사업을 앞에 두고 30건으로 자른 뒤, 그래도 구분이 안 되면 질문 1개("어떤 도움이 가장 급하세요?" 4지선다).
 5. **k<5**: B2G 이벤트에 사용자 식별자가 없으므로 '셀당 사용자 수' 대신 **셀당 이벤트 수**로 판단한다(같거나 커서 보수적).
 6. **보조금24 연령 단위**: `JA0110/JA0111` 을 '세'로 보고 개월로 바꿨다(종료는 ×12+11). 첫 수집 때 확인.
-7. **지역 정규화**: 지금 시군구 표는 서울 25개 구뿐이다. 그 밖 지자체 사업은 스펙대로 `regionCodes=[]`(전국 노출) + `regionLabel` 원문 보존. 전국 시군구 표를 넣으면 그대로 확장된다. ⚠ 전국 표 전까지는 타 시도 지역 사업이 서울 부모에게 보일 수 있다.
+7. **지역 정규화**: 전국 시군구 표(`data/regions/sigungu-kr.json`, 269개: 시군구 256 + 구가 있는 시, `scripts/build-sigungu.mjs` 로 생성)로 바꿨다. 시도 단위 → 그 시도 전 코드, 구가 있는 시 → 시+구 코드, 재단·교육청 이름 속 시군구도 찾는다. 실데이터 미해결 2건만 `regionCodes=[]` + `regionLabel`.
 8. **변형 통합 키**: 이름에서 지역명·괄호를 뺀 문자열이 같으면 같은 사업으로 묶고, 국가(전국) 사업이 있으면 그것을 상위로 둔다.
-9. **복지로 지자체 오퍼레이션 이름**: 스펙에 '동일 계열 상세'만 있어 `LcgvWelfarelist`/`LcgvWelfaredetailed` 로 두었다. 첫 호출 때 확인.
+9. **복지로 지자체 오퍼레이션 이름**: `LcgvWelfarelist`/`LcgvWelfaredetailed` — 실호출로 확인 (2026-12-08).
 10. **Playbook 선택자**: 실화면을 볼 수 없어 6종 모두 진입·인증 감지까지만 정의하고 이후는 MANUAL. 진입 URL 은 아이사랑 등록대기(`?menuno=175`, 실측)만 확인, 나머지는 `verified:false`.
 11. **AI 상담 PII 마스킹 범위**: 부모가 쓴 글(user text)만 가리고 도구 결과(공개 시설 주소 등)는 가리지 않는다 — 시설 안내가 깨지지 않게.
+
+## 8. 2026-12-08 결정 반영
+
+### 8.1 공공데이터 실수집 (data.go.kr 키: Secret Manager `DATA_GO_KR_SERVICE_KEY`)
+
+| 원천 | 실측 | 처리 |
+|---|---|---|
+| 보조금24 serviceList | 전체 10,892 · 보육·교육 1,502 · 임신·출산 913 · 보호·돌봄 635 (= 3,050) | perPage 1000 × 11쪽, 상세·지원조건 합침 |
+| 보조금24 형식 | 사용자구분 `\|\|` 구분 · 지원조건 `"Y"`/null · 연령 '세' · 수정일시 `YYYYMMDDhhmmss` | `fields.ts` 에 키 고정 |
+| 복지로 중앙 | 배열이 코드가 아니라 **이름**으로 옴 · 목록에 수정일 없음(최초 등록일) | 상세는 7일마다 |
+| 복지로 지자체 | `ctpvNm`·`sggNm`·`aplyMtdNm`, 상세는 `wlfareInfo*`·`sprtTrgtCn`·`aplyMtdCn` | 시도·시군구 → 지역 코드 |
+| 새 시도 | 전남광주통합특별시(코드 앞 12) | 옛 이름(광주광역시·전라남도) 별칭 |
+
+`servicesSync`(04:30, 540초): 해시가 바뀐 문서만 쓰고, 원천을 빠짐없이 받은 날만 사라진 사업을 지운다. 복지로 상세는 새로 생기거나 바뀐 것만, 하루 중앙 80·지자체 800건 안에서 6개씩 동시에 부른다. 실패하면 직전 스냅샷 유지.
+
+### 8.2 볼트 키 — Cloud KMS 봉투 암호화
+
+```
+Cloud KMS KEK  projects/careos-dev-1103174/locations/asia-northeast3/keyRings/careos-vault/cryptoKeys/dek-kek
+  (90일 자동 회전 · 함수 SA 에 그 키 하나만 cryptoKeyEncrypterDecrypter · 키 바이트는 KMS 밖으로 안 나옴)
+   └─ DEK (사용자 1명 = 1개, AES-256)  Firestore vault_keys/users:<uid> = { kek, wdek(KMS 암호문), createdAt }
+        AAD = "dek.users:<uid>"  → 감싼 키를 다른 사용자 문서로 옮기면 KMS 가 거절
+        └─ 컬럼 암호문 (AES-256-GCM, AAD = 테이블.컬럼.레코드ID)
+```
+
+- 회전: KMS 새 버전이 encrypt, 옛 버전 암호문도 decrypt → 데이터 재암호화 불필요. 키 교체는 `vault.rewrap()` (감싼 DEK 만).
+- 탈퇴: `vault_keys/users:<uid>` 삭제 = crypto-shredding (`withdraw` 에 연결됨). 백업에 남은 암호문도 못 푼다.
+- 인증: 함수 메타데이터 서버 토큰. 키 파일 없음. 추가 패키지 없이 KMS REST v1.
+- 운영에서 `CAREOS_KMS_KEY` 가 없으면 볼트를 열지 않는다(로컬 키 `CAREOS_VAULT_KEY` 는 에뮬레이터 전용).
+- 기기(RN)는 같은 `envelope.ts` 에 기기 KEK(키체인·키스토어)를 `KeyWrapper` 로 끼운다.
+
+### 8.3 B2G — 별도 GCP/Firebase 프로젝트
+
+```
+앱 프로젝트 careos-dev-1103174           B2G 프로젝트 careos-b2g-dev (B2G_PROJECT_ID)
+ users·contacts·agent_logs·vault_keys   b2g_events/{autoId}      90일 TTL(expireAt) + purgeOld
+ 함수 SA ── roles/datastore.user ──────►  b2g_aggregates/{월_지역_서비스_단계_사유}  k<5 숨김
+            (반대 방향 권한 없음)           보안 규칙: 클라이언트 전면 거부
+```
+
+- 코드: `lib/server/b2g.ts` — 이름이 다른 Admin 앱(`b2g`)으로 B2G 프로젝트에만 붙는다. `B2G_PROJECT_ID` 가 없거나 앱 프로젝트와 같으면 **열지 않는다**(앱 DB 로 대신 쓰는 경로 없음).
+- `logB2G()`: zod `.strict()` + 금지 키 → 거부해도 사용자 흐름은 막지 않음. `b2gDaily()`: dailySync 에서 90일 삭제 + 최근 3개월 집계 게시.
+- 인프라: `scripts/infra/careos-2.sh` (프로젝트 생성·결제 연결·Firestore·TTL·IAM). 되돌리기 어려운 작업이라 사람이 실행한다.
+
+### 8.4 네이티브 앱 — React Native (Expo SDK 58) `mobile/`
+
+- 공유 코어: `@careos/crypto/*`·`@careos/security/*`·`@careos/bridge/*` 를 `metro.config.js` 가 저장소 루트의 원본으로 연결(복사 없음). 공유 파일이 부르는 패키지(zod)는 앱 `node_modules` 에서 찾는다.
+- WebCrypto: `react-native-quick-crypto` 의 `install()` 을 `_layout.tsx` 맨 앞에서 → `crypto/vault` 그대로 동작. 네이티브 모듈이라 **Expo Go 가 아니라 개발 빌드**(`expo-dev-client`, `npx expo run:android`)가 필요하다.
+- 첫 화면: 공유 코어 자체 점검(볼트 GCM·AAD 교차 거부, 봉투 암호화, PII 스크러버, 브리지 비밀 칸 차단).
+- S1 스파이크(`src/app/spike/[site].tsx`): 복지로·정부24·아이사랑을 WebView 로 열고
+  ① `intent://`·앱 스킴(카카오·PASS·네이버·토스 인증서)을 `classifyNavigation` 으로 바꿔 OS 로 넘김(없으면 대체 주소 → 마켓),
+  ② `AppState` 로 복귀 감지, ③ 세션 확인 스크립트(로그인 표시 여부·쿠키 개수만, 값은 안 읽음) → 기록(경로까지만, 쿼리 제거) 내보내기.
+  자동 로그인·입력·제출 없음. iOS `LSApplicationQueriesSchemes` 에 인증 앱 스킴 등록.
+- 검증: `tsc --noEmit` 통과, `expo export --platform android` 번들 통과(공유 코어 포함 확인). 실기기 측정은 남음 → §5.4 Go/No-Go 판단.
+
+### 8.5 어린이집 전국
+
+- 서울: 기존 ChildCareInfo(입소대기·반 정보 포함) 유지.
+- 서울 밖: `childcare-sheet` — `CHILDCARE_SHEET_URL` 의 월 CSV(UTF-8·EUC-KR 자동), 28일에 한 번. 어린이집 코드 앞 5자리를 시군구 코드로 붙여 행정동 경계가 없는 지역도 저장.
+- `childcare-cpms` — `CHILDCARE_CPMS_KEY` 가 들어오면 `CHILDCARE_CPMS_ARCODES`(비우면 서울 밖 전 시군구)를 API 로 받고, SHEET 는 그 지역을 뺀다. 키 오류도 HTTP 200 이라 `errcode` 검사.

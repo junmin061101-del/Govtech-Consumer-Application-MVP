@@ -2,6 +2,7 @@
 // 행정동 코드·geohash·수집일을 붙여 저장한다. 새 소스(아이돌봄서비스 등)는 여기에 어댑터를 더한다.
 import type { Facility, FacilityKind } from "@/lib/types";
 import { seoulKiumCenter, seoulLocalCenter } from "./seoulCareCenter";
+import { childcareCpms, childcareSheet } from "./childcareNational";
 import { seoulChildcare } from "./seoulChildcare";
 import { seoulKindergarten } from "./seoulKindergarten";
 
@@ -38,6 +39,9 @@ function pending(id: string, kind: FacilityKind, label: string, todo: string): F
 
 export const SOURCES: FacilitySource[] = [
   seoulChildcare,
+  // 서울 밖 어린이집: SHEET 월 스냅샷(CHILDCARE_SHEET_URL) → cpmsapi030 키(CHILDCARE_CPMS_KEY)가 오면 그 지역은 API 로 승격
+  childcareSheet,
+  childcareCpms,
   // 유치원: 서울시 유치원 일반현황(childSchoolInfo) + 카카오 주소 → 좌표
   seoulKindergarten,
   // 지역아동센터: 서울시 지역아동센터 시설현황정보(OA-20967). 공공데이터포털 전국 표준데이터 어댑터(localCenterStd.ts)는

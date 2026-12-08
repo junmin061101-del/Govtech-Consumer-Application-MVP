@@ -1,5 +1,6 @@
 // 보조금24 수집·정규화 (§3.1). 앱은 요청 때 원천 API 를 부르지 않고, 일 1회 배치가 채운 자체 DB 만 본다 (§3.5).
 // 실측 함정: cond[필드::EQ] 필터가 무시되고 전체를 돌려준다 → perPage 1000 으로 전 페이지(11쪽)를 받아 서버에서 거른다.
+import SIGUNGU_KR from "@/data/regions/sigungu-kr.json";
 import { COND, CARE_FIELDS, F, GOV24_BASE, GOV24_ENDPOINTS, GOV24_PER_PAGE } from "./fields";
 
 export type Gov24Row = Record<string, unknown>;
@@ -77,43 +78,92 @@ export function classifyAudience(r: Gov24Row): Audience {
   return "PARENT";
 }
 
-// --- 지역 정규화 ---
-const SIDO: Record<string, string> = {
-  서울특별시: "11",
-  서울: "11",
-  부산광역시: "26",
-  대구광역시: "27",
-  인천광역시: "28",
-  광주광역시: "29",
-  대전광역시: "30",
-  울산광역시: "31",
-  세종특별자치시: "36",
-  경기도: "41",
-  강원특별자치도: "51",
-  충청북도: "43",
-  충청남도: "44",
-  전북특별자치도: "52",
-  전라남도: "46",
-  경상북도: "47",
-  경상남도: "48",
-  제주특별자치도: "50",
-};
+// --- 지역 정규화 (전국 시군구 표: data/regions/sigungu-kr.json, scripts/build-sigungu.mjs) ---
+/** 시도 이름 → 코드 앞 2자리. 표에서 만들고(전남광주통합특별시 등 새 시도 자동 반영), 옛 이름·줄임말을 덧붙인다 */
+function buildSido(table: Record<string, string>): Record<string, string> {
+  const m: Record<string, string> = {};
+  for (const [k, code] of Object.entries(table)) m[k.split(" ")[0]] ??= code.slice(0, 2);
+  const alias: Record<string, string> = {
+    강원도: "강원특별자치도",
+    전라북도: "전북특별자치도",
+    광주광역시: "전남광주통합특별시",
+    전라남도: "전남광주통합특별시",
+    서울: "서울특별시",
+    부산: "부산광역시",
+    대구: "대구광역시",
+    인천: "인천광역시",
+    대전: "대전광역시",
+    울산: "울산광역시",
+    세종: "세종특별자치시",
+    경기: "경기도",
+    강원: "강원특별자치도",
+    충북: "충청북도",
+    충남: "충청남도",
+    전북: "전북특별자치도",
+    전남: "전남광주통합특별시",
+    경북: "경상북도",
+    경남: "경상남도",
+    제주: "제주특별자치도",
+    경상북도: "경상북도",
+  };
+  for (const [a, full] of Object.entries(alias)) if (m[full]) m[a] ??= m[full];
+  return m;
+}
+const SIDO = buildSido(SIGUNGU_KR as Record<string, string>);
+const SIDO_FULL = Object.keys(SIDO).filter((k) => k.length > 2).sort((a, b) => b.length - a.length);
+const SIDO_SHORT = Object.keys(SIDO).filter((k) => k.length === 2);
+
+export type SigunguTable = Record<string, string>;
+
+const sidoCodes = (prefix: string, table: SigunguTable) => [...new Set(Object.values(table).filter((c) => c.startsWith(prefix)))].sort();
+
+/** 기관 이름 안에 든 시군구 이름(전국에서 하나뿐인 것) → 코드. "달성군"·"달성" 처럼 끝 글자(시·군·구)를 뗀 2자 이상 이름도 본다 */
+function uniqueGuInside(agency: string, table: SigunguTable): string | null {
+  const byName = new Map<string, Set<string>>();
+  for (const [k, code] of Object.entries(table)) {
+    const gu = k.split(" ").slice(1).join("");
+    for (const name of [gu, gu.replace(/(시|군|구)$/, "")]) {
+      if (name.length >= 2 && !/^(중|동|서|남|북)$/.test(name)) byName.set(name, (byName.get(name) ?? new Set()).add(code));
+    }
+  }
+  const hits = [...byName.entries()].filter(([gu, codes]) => codes.size === 1 && agency.includes(gu)).sort((a, b) => b[0].length - a[0].length);
+  return hits[0] ? [...hits[0][1]][0] : null;
+}
+export const DEFAULT_SIGUNGU: SigunguTable = SIGUNGU_KR as SigunguTable;
 
 /**
- * 소관기관명 → 시군구 5자리. sigunguByName 은 '구 이름 → 코드' 표 (지금은 서울 25개 구, 전국 표를 넣으면 그대로 확장).
- * 정규화 실패면 regionCodes=[] (§3.1: 전국 사업으로만 노출) + regionLabel 에 원문을 남긴다.
+ * 소관기관명 → 시군구 5자리 목록.
+ *  - "서울특별시 종로구" / "경기도 수원시 장안구" → 그 시군구 1개
+ *  - "경기도 수원시" (구가 있는 시) → 시 코드(앞 4자리+0) 와 그 아래 구들
+ *  - "서울특별시" (광역시도 사업) → 그 시도의 모든 시군구
+ *  - 중앙부처·공공기관 → [] (전국)
+ * 정규화 실패면 regionCodes=[] (§3.1: 전국으로만 노출) + regionLabel 에 원문을 남긴다.
  */
-export function normalizeRegion(r: Gov24Row, sigunguByName: Record<string, string>): { regionCodes: string[]; regionLabel: string | null; local: boolean } {
-  const agency = s(r[F.agency]);
+export function normalizeRegion(r: Gov24Row, table: SigunguTable = DEFAULT_SIGUNGU): { regionCodes: string[]; regionLabel: string | null; local: boolean } {
+  const agency = s(r[F.agency]).replace(/\s+/g, " ");
   const type = s(r[F.agencyType]);
-  const local = /지방|자치단체|시·?군·?구|시도|광역/.test(type) || /(특별시|광역시|도|시|군|구)(\s|$)/.test(agency);
-  if (!local || /^(보건복지부|여성가족부|교육부|고용노동부|국토교통부|행정안전부)/.test(agency)) return { regionCodes: [], regionLabel: null, local: false };
-  const parts = agency.split(/\s+/);
-  const sido = parts.find((p) => SIDO[p]);
-  const gu = parts.find((p) => /(시|군|구)$/.test(p) && !SIDO[p]);
-  const keyFull = sido && gu ? `${sido} ${gu}` : null;
-  const code = (keyFull && sigunguByName[keyFull]) || (gu && sigunguByName[gu]) || null;
-  return { regionCodes: code ? [code] : [], regionLabel: agency || null, local: true };
+  const parts = agency.split(" ");
+  let sido = SIDO[parts[0]] ? parts[0] : null;
+  const local = /시군구|광역시도|교육청|지방/.test(type) || Boolean(sido);
+  if (local && !sido) {
+    // "서울특별시교육청" 처럼 시도 이름이 붙어 있으면 시도 사업
+    const bare = agency.replace(/\s/g, "").replace(/^(재단법인|사단법인|\(재\)|\(사\))/, "");
+    // "재단법인영등포구미래교육재단"·"(재)달성교육재단" 처럼 시군구 이름이 들어 있고 전국에 하나뿐이면 그 시군구
+    const code = uniqueGuInside(bare, table);
+    if (code) return { regionCodes: [code], regionLabel: agency, local: true };
+    // "서울특별시교육청"·"(재)인천인재평생교육진흥원" 처럼 시도 이름(줄임말 포함)으로 시작하면 시도 사업
+    const glued = SIDO_FULL.find((k) => bare.startsWith(k)) ?? SIDO_SHORT.find((k) => bare.startsWith(k));
+    if (glued) return { regionCodes: sidoCodes(SIDO[glued], table), regionLabel: agency, local: true };
+  }
+  if (!local || !sido) return { regionCodes: [], regionLabel: local ? agency || null : null, local };
+  const rest = parts.slice(1);
+  const all = Object.values(table);
+  if (rest.length === 0) return { regionCodes: sidoCodes(SIDO[sido], table), regionLabel: agency, local: true };
+  const tryKeys = [`${sido} ${rest.join("")}`, `${sido} ${rest.join(" ")}`, `${sido} ${rest[0]}`];
+  const code = tryKeys.map((k) => table[k]).find(Boolean) ?? (sido === "세종특별자치시" ? "36110" : null);
+  if (!code) return { regionCodes: [], regionLabel: agency, local: true };
+  const kids = code.endsWith("0") && rest.length === 1 ? all.filter((c) => c !== code && c.slice(0, 4) === code.slice(0, 4)) : [];
+  return { regionCodes: [...new Set([code, ...kids])].sort(), regionLabel: agency, local: true };
 }
 
 // --- 지자체 변형 통합 ---
@@ -129,7 +179,7 @@ export function baseNameKey(name: string): string {
 
 /** supportConditions 한 행 → 판정 태그 */
 export function conditionsToTags(c: Gov24Row): Pick<Gov24Service, "ageMinMonths" | "ageMaxMonths" | "incomeBrackets" | "householdTags"> {
-  const yes = (k: string) => /^(Y|y|1|true)$/.test(s(c[k]));
+  const yes = (k: string) => s(c[k]) === "Y";
   const num = (k: string) => {
     const v = Number(s(c[k]));
     return s(c[k]) !== "" && Number.isFinite(v) ? v : null;
@@ -154,13 +204,15 @@ export function conditionsToTags(c: Gov24Row): Pick<Gov24Service, "ageMinMonths"
 /** 원천 행 → 적재용 서비스. 같은 사업의 지역 변형은 상위 1건으로 합친다 */
 export function normalize(
   rows: Gov24Row[],
-  opts: { sigunguByName?: Record<string, string>; conditions?: Gov24Row[] } = {},
+  opts: { sigungu?: SigunguTable; conditions?: Gov24Row[]; details?: Gov24Row[] } = {},
 ): Gov24Service[] {
-  const conds = new Map((opts.conditions ?? []).map((c) => [s(c[F.id]) || s(c["서비스ID"]), c]));
+  const conds = new Map((opts.conditions ?? []).map((c) => [s(c[F.id]), c]));
+  const details = new Map((opts.details ?? []).map((d) => [s(d[F.id]), d]));
   const items: Gov24Service[] = rows.filter(isCareField).map((r) => {
     const id = s(r[F.id]);
-    const reg = normalizeRegion(r, opts.sigunguByName ?? {});
+    const reg = normalizeRegion(r, opts.sigungu ?? DEFAULT_SIGUNGU);
     const c = conds.get(id);
+    const d = details.get(id);
     return {
       source: "GOV24",
       serviceId: id,
@@ -173,9 +225,9 @@ export function normalize(
       target: s(r[F.target]),
       criteria: s(r[F.criteria]),
       content: s(r[F.content]),
-      howToApply: s(r[F.howToApply]),
+      howToApply: [s(r[F.howToApply]), d && s(d[F.docs]) ? `구비서류: ${s(d[F.docs])}` : ""].filter(Boolean).join("\n"),
       detailUrl: s(r[F.detailUrl]) || null,
-      onlineUrl: s(r[F.onlineUrl]) || null,
+      onlineUrl: s(d?.[F.onlineUrl] ?? r[F.onlineUrl]) || null,
       lastModYmd: s(r[F.modified]).replace(/\D/g, "").slice(0, 8),
       variants: [],
       ...(c ? conditionsToTags(c) : { ageMinMonths: null, ageMaxMonths: null, incomeBrackets: [], householdTags: [] }),

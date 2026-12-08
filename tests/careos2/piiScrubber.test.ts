@@ -77,5 +77,5 @@ describe("AI 상담 연동 (LLM 호출 직전 강제)", () => {
     ]);
     expect(out[0].parts![0].text).toBe("아이 이름은 [CHILD_NAME]이고 [PHONE] 로 연락 주세요");
     expect(JSON.stringify(out[2])).toContain("노량진로14길 44");
-  });
+  }, 30_000); // agent 모듈 첫 import 가 전체 실행 중엔 5초를 넘길 수 있다
 });

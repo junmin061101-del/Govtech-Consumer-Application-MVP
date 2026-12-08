@@ -1,0 +1,46 @@
+{
+  "expo": {
+    "name": "CareOS",
+    "slug": "careos",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "light",
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "kr.careos.app",
+      "infoPlist": {
+        "LSApplicationQueriesSchemes": [
+          "kakaotalk",
+          "kakaokompassauth",
+          "tauthlink",
+          "ktauthexternalcall",
+          "upluscorporation",
+          "navercertificate",
+          "tosscert",
+          "payco",
+          "ispmobile",
+          "kftc-bankpay"
+        ]
+      }
+    },
+    "android": {
+      "adaptiveIcon": {
+        "backgroundColor": "#E6F4FE",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      },
+      "predictiveBackGestureEnabled": false,
+      "package": "kr.careos.app"
+    },
+    "web": {
+      "favicon": "./assets/favicon.png"
+    },
+    "plugins": [
+      "react-native-quick-crypto",
+      "expo-router"
+    ],
+    "scheme": "careos"
+  }
+}

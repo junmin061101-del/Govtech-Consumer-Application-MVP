@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { baseNameKey, classifyAudience, collectAll, conditionsToTags, forParents, localVariant, normalize } from "@/sources/gov24";
+import { readFileSync } from "node:fs";
+import { baseNameKey, classifyAudience, collectAll, conditionsToTags, forParents, localVariant, normalize, normalizeRegion } from "@/sources/gov24";
+import { F } from "@/sources/gov24/fields";
 
 const row = (over: Record<string, string>) => ({
   서비스ID: "X",
@@ -34,10 +36,10 @@ describe("sources/gov24 (보조금24)", () => {
 
   it("아이돌봄 본인부담금 지자체 변형 20건 → 상위 1건 + 지역 변형 배지", () => {
     const local = Array.from({ length: 19 }, (_, i) =>
-      row({ 서비스ID: `L${i}`, 서비스명: `${["경상북도", "곡성군", "단양군", "서울특별시 동작구"][i % 4]} 아이돌봄서비스 본인부담금 지원`, 소관기관명: i % 4 === 3 ? "서울특별시 동작구" : "경상북도 곡성군", 소관기관유형: "지방자치단체", 서비스분야: "보호·돌봄", 지원내용: `지원 ${i}` }),
+      row({ 서비스ID: `L${i}`, 서비스명: `${["경상북도", "곡성군", "단양군", "서울특별시 동작구"][i % 4]} 아이돌봄서비스 본인부담금 지원`, 소관기관명: i % 4 === 3 ? "서울특별시 동작구" : "경상북도 경주시", 소관기관유형: "시군구", 서비스분야: "보호·돌봄", 지원내용: `지원 ${i}` }),
     );
     const national = row({ 서비스ID: "N1", 서비스명: "아이돌봄서비스 본인부담금 지원", 서비스분야: "보호·돌봄" });
-    const out = normalize([...local, national], { sigunguByName: { "서울특별시 동작구": "11590", 동작구: "11590" } });
+    const out = normalize([...local, national]);
     expect(out).toHaveLength(1);
     expect(out[0].serviceId).toBe("N1");
     expect(out[0].variants).toHaveLength(19);
@@ -55,14 +57,35 @@ describe("sources/gov24 (보조금24)", () => {
     expect(forParents(normalize(rows)).map((x) => x.serviceId)).toEqual(["A1"]);
   });
 
-  it("돌봄 분야(보육·교육·임신·출산·보호·돌봄)만, 지역 정규화 실패는 전국으로", () => {
-    const out = normalize([row({ 서비스ID: "J1", 서비스분야: "일자리" }), row({ 서비스ID: "C1", 서비스명: "다른 사업", 소관기관명: "전라남도 곡성군", 소관기관유형: "지방자치단체" })]);
+  it("돌봄 분야만, 지역 정규화: 시군구·시도 전체·구가 있는 시·이름 속 시군구·새 시도(전남광주통합특별시)·실패는 전국", () => {
+    const out = normalize([row({ 서비스ID: "J1", 서비스분야: "일자리" }), row({ 서비스ID: "C1", 서비스명: "다른 사업", 소관기관명: "경상남도 없는군", 소관기관유형: "시군구" })]);
     expect(out.map((x) => x.serviceId)).toEqual(["C1"]);
-    expect(out[0]).toMatchObject({ regionCodes: [], regionLabel: "전라남도 곡성군" });
+    expect(out[0]).toMatchObject({ regionCodes: [], regionLabel: "경상남도 없는군" });
+    const reg = (소관기관명: string, 소관기관유형 = "시군구") => normalizeRegion(row({ 소관기관명, 소관기관유형 })).regionCodes;
+    expect(reg("서울특별시 종로구")).toEqual(["11110"]);
+    expect(reg("서울특별시", "광역시도")).toHaveLength(25);
+    expect(reg("서울특별시교육청", "교육청")).toHaveLength(25);
+    expect(reg("경기도 수원시")).toEqual(["41110", "41111", "41113", "41115", "41117"]);
+    expect(reg("경기도 수원시 장안구")).toEqual(["41111"]);
+    expect(reg("(재)달성교육재단", "지방출자_출연기관")).toEqual(["27710"]);
+    expect(reg("재단법인전북특별자치도평생교육장학진흥원", "지방출자_출연기관")[0]).toMatch(/^52/);
+    expect(reg("전남광주통합특별시 남구")).toEqual(["12270"]);
+    expect(reg("보건복지부", "중앙행정기관")).toEqual([]);
+  });
+
+  it("실제 응답(2026-12-08 수집 표본): 필드·조건·상세 합치기", () => {
+    const fx = JSON.parse(readFileSync("tests/fixtures/careos2/gov24-sample.json", "utf8"));
+    expect(Object.keys(fx.serviceList[0])).toEqual(expect.arrayContaining(Object.values(F).filter((k) => !["온라인신청사이트URL", "구비서류", "공무원확인구비서류", "본인확인필요구비서류", "문의처", "법령", "자치법규", "행정규칙", "접수기관명"].includes(k))));
+    const out = normalize(fx.serviceList, { conditions: fx.supportConditions, details: fx.serviceDetail });
+    expect(out.length).toBeGreaterThan(5);
+    expect(out.every((x) => /^\d{8}$/.test(x.lastModYmd))).toBe(true);
+    expect(out.some((x) => x.ageMinMonths !== null)).toBe(true);
+    expect(out.some((x) => x.audience === "PROVIDER")).toBe(true);
+    expect(out.find((x) => x.name.includes("아이돌봄"))).toBeTruthy();
   });
 
   it("supportConditions: 연령(수치)·소득·가구 코드 → 태그", () => {
-    expect(conditionsToTags({ JA0110: "0", JA0111: "5", JA0201: "Y", JA0202: "Y", JA0403: "Y", JA0411: "N" })).toEqual({
+    expect(conditionsToTags({ JA0110: 0, JA0111: 5, JA0201: "Y", JA0202: "Y", JA0403: "Y", JA0411: null })).toEqual({
       ageMinMonths: 0,
       ageMaxMonths: 71,
       incomeBrackets: ["MEDIAN_0_50", "MEDIAN_51_75"],

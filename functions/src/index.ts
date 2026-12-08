@@ -6,6 +6,7 @@ import * as v1 from "firebase-functions/v1";
 import { defineSecret } from "firebase-functions/params";
 import { adminAppCheck } from "@/lib/firebaseAdmin";
 import { runDaily } from "@/lib/server/daily";
+import { syncServices } from "@/lib/server/services";
 import { withdraw } from "@/lib/server/users";
 import { APP_CHECK_EXEMPT, dispatch } from "./router";
 
@@ -25,6 +26,9 @@ const S = {
   //       (없는 비밀값을 연결하면 배포가 실패한다. 연결 전에는 블로그 검색이 503 '아직 연결되지 않았어요')
   // NAVER_API_HUB_CLIENT_ID: defineSecret("NAVER_API_HUB_CLIENT_ID"),
   // NAVER_API_HUB_CLIENT_SECRET: defineSecret("NAVER_API_HUB_CLIENT_SECRET"),
+  // 어린이집 기본정보 API cpmsapi030 (어린이집정보공개포털 승인 심사 중). 승인되면
+  //   firebase functions:secrets:set CHILDCARE_CPMS_KEY --project dev  → 아래 줄을 켜고 배포 (그 전엔 SHEET 만 쓴다)
+  // CHILDCARE_CPMS_KEY: defineSecret("CHILDCARE_CPMS_KEY"),
 };
 const ALL = Object.values(S);
 
@@ -82,6 +86,16 @@ export const dailySync = onSchedule(
     dropPlaceholders();
     const r = await runDaily();
     console.info("dailySync", JSON.stringify({ total: r.sync.total, changes: r.sync.changes, alerts: r.alerts }));
+  },
+);
+
+/** 매일 04:30 KST: CareOS 2.0 공공 혜택 수집 (보조금24 전량 + 복지로, §3.5). 실패해도 직전 스냅샷 유지 */
+export const servicesSync = onSchedule(
+  { schedule: "30 4 * * *", timeZone: "Asia/Seoul", secrets: ALL, timeoutSeconds: 540, memory: "1GiB", retryCount: 1 },
+  async () => {
+    dropPlaceholders();
+    const r = await syncServices();
+    console.info("servicesSync", JSON.stringify(r));
   },
 );
 

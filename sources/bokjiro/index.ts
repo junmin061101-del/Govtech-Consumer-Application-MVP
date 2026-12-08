@@ -10,7 +10,7 @@ export const BOKJIRO = {
     dailyLimit: 100,
   },
   local: {
-    // 지자체는 '동일 계열 상세' (§3.2). 오퍼레이션 이름은 첫 호출 때 확인한다
+    // 오퍼레이션 이름 실측 확인 (2026-12-08): LcgvWelfarelist · LcgvWelfaredetailed
     list: "https://apis.data.go.kr/B554287/LocalGovernmentWelfareInformations/LcgvWelfarelist",
     detail: "https://apis.data.go.kr/B554287/LocalGovernmentWelfareInformations/LcgvWelfaredetailed",
     dailyLimit: 1000,
@@ -48,41 +48,57 @@ export const STANDARD_FILTERS = {
   pregnancy: { lifeArray: "007", intrsThemaArray: "080" },
 } as const;
 
+/** 목록 한 건. 실측(2026-12-08): 코드 배열은 코드가 아니라 이름("영유아, 청년")으로 온다 — 이름·코드 둘 다 받는다 */
 export interface BokjiroListItem {
   servId: string;
   servNm: string;
-  jurMnofNm: string;
+  jurMnofNm: string; // 중앙: 소관 부처 / 지자체: 담당 부서
   servDgst: string;
   servDtlLink: string;
+  /** YYYYMMDD. 중앙 목록에는 lastModYmd 가 없어 최초 등록일(svcfrstRegTs)로 대신한다 */
   lastModYmd: string;
-  onapPsbltYn: boolean | null; // 목록 응답에만 (지자체는 없음 → null)
+  onapPsbltYn: boolean | null; // 중앙 목록에만 (지자체 없음 → null)
   lifeArray: string[];
   intrsThemaArray: string[];
   trgterIndvdlArray: string[];
+  /** 지자체만: 시도·시군구 이름 (지역 정규화용) */
+  ctpvNm: string | null;
+  sggNm: string | null;
+  /** 지자체만: 신청 방법 이름 */
+  aplyMtdNm: string | null;
+  rprsCtadr: string | null; // 암호문이면 null
 }
 
 export interface BokjiroDetail {
   servId: string;
   servNm: string;
-  tgtrDtlCn: string; // 지원대상 → Step 2 판정 산문
+  tgtrDtlCn: string; // 지원대상 (중앙 tgtrDtlCn / 지자체 sprtTrgtCn) → Step 2 판정 산문
   slctCritCn: string; // 선정기준 → Step 2
   alwServCn: string; // 급여 → 카드 요약
-  applyMethod: string; // applmetList(070) 신청방법 산문 → 구비서류 추출
+  applyMethod: string; // 신청방법 산문 (중앙 applmetList 070 / 지자체 aplyMtdCn) → 구비서류 추출
   forms: { name: string; url: string | null }[]; // basfrmList(040)
   laws: string[]; // baslawList(030)
   contacts: string[]; // inqplCtadrList (암호문이면 생략)
-  homepages: { name: string; url: string | null }[]; // inqplHmpgReldList
+  homepages: { name: string; url: string | null }[]; // inqplHmpgReldList(020)
   servDtlLink: string;
   lastModYmd: string;
+  ctpvNm: string | null;
+  sggNm: string | null;
 }
 
-const parser = new XMLParser({ ignoreAttributes: true, parseTagValue: false, trimValues: true, isArray: (n) => ["servList", "applmetList", "basfrmList", "baslawList", "inqplCtadrList", "inqplHmpgReldList"].includes(n) });
+const parser = new XMLParser({
+  ignoreAttributes: true,
+  parseTagValue: false,
+  trimValues: true,
+  isArray: (n) => ["servList", "applmetList", "basfrmList", "baslawList", "inqplCtadrList", "inqplHmpgReldList"].includes(n),
+});
 const str = (v: unknown) => (v == null ? "" : String(v).trim());
 const arr = (v: unknown) =>
   str(v)
     .split(/[,|]/)
     .map((x) => x.trim())
     .filter(Boolean);
+const ymd = (v: unknown) => str(v).replace(/\D/g, "").slice(0, 8);
 
 export class BokjiroApiError extends Error {
   constructor(public readonly code: string, message: string) {
@@ -101,6 +117,10 @@ function checkError(doc: Record<string, unknown>) {
 
 /** 암호문처럼 보이는 문의처(base64 덩어리, 숫자·하이픈 거의 없음)는 표시하지 않는다 */
 export const looksEncrypted = (v: string) => /^[A-Za-z0-9+/]{12,}={0,2}$/.test(v.replace(/\s/g, "")) || (/[+/=]/.test(v) && !/\d{2,}-\d{3,}/.test(v) && /^[\w+/=\s]+$/.test(v));
+const phone = (v: unknown) => {
+  const t = str(v);
+  return t && !looksEncrypted(t) ? t : null;
+};
 
 export function parseList(xml: string): { total: number; items: BokjiroListItem[] } {
   const doc = parser.parse(xml) as Record<string, unknown>;
@@ -109,42 +129,57 @@ export function parseList(xml: string): { total: number; items: BokjiroListItem[
   const items = (root.servList ?? []).map((r) => ({
     servId: str(r.servId),
     servNm: str(r.servNm),
-    jurMnofNm: str(r.jurMnofNm ?? r.ctpvNm),
+    jurMnofNm: str(r.jurMnofNm || r.bizChrDeptNm),
     servDgst: str(r.servDgst),
     servDtlLink: str(r.servDtlLink),
-    lastModYmd: str(r.lastModYmd).replace(/\D/g, "").slice(0, 8),
+    lastModYmd: ymd(r.lastModYmd || r.svcfrstRegTs),
     onapPsbltYn: r.onapPsbltYn === undefined ? null : str(r.onapPsbltYn) === "Y",
-    lifeArray: arr(r.lifeArray),
-    intrsThemaArray: arr(r.intrsThemaArray),
-    trgterIndvdlArray: arr(r.trgterIndvdlArray),
+    lifeArray: arr(r.lifeArray ?? r.lifeNmArray),
+    intrsThemaArray: arr(r.intrsThemaArray ?? r.intrsThemaNmArray),
+    trgterIndvdlArray: arr(r.trgterIndvdlArray ?? r.trgterIndvdlNmArray),
+    ctpvNm: str(r.ctpvNm) || null,
+    sggNm: str(r.sggNm) || null,
+    aplyMtdNm: str(r.aplyMtdNm) || null,
+    rprsCtadr: phone(r.rprsCtadr),
   }));
   return { total: Number(root.totalCount ?? items.length), items };
 }
+
+/** 상세 하위 목록 한 건 (중앙: servSe* / 지자체: wlfareInfo*) */
+const entry = (x: Record<string, unknown>) => ({
+  code: str(x.servSeCode || x.wlfareInfoDtlCd),
+  name: str(x.servSeDetailNm || x.wlfareInfoReldNm),
+  link: str(x.servSeDetailLink || x.wlfareInfoReldCn),
+});
 
 export function parseDetail(xml: string): BokjiroDetail {
   const doc = parser.parse(xml) as Record<string, unknown>;
   checkError(doc);
   const d = (doc.wantedDtl ?? {}) as Record<string, unknown>;
-  const list = (k: string) => (d[k] as Record<string, unknown>[] | undefined) ?? [];
-  const byCode = (code: string) => [...list("applmetList"), ...list("basfrmList"), ...list("baslawList"), ...list("inqplCtadrList"), ...list("inqplHmpgReldList")].filter((x) => str(x.wlfareInfoDtlCd) === code);
+  const list = (k: string) => ((d[k] as Record<string, unknown>[] | undefined) ?? []).map(entry);
+  const isUrl = (v: string) => /^https?:\/\//i.test(v);
   return {
     servId: str(d.servId),
     servNm: str(d.servNm),
-    tgtrDtlCn: str(d.tgtrDtlCn),
+    tgtrDtlCn: str(d.tgtrDtlCn || d.sprtTrgtCn),
     slctCritCn: str(d.slctCritCn),
     alwServCn: str(d.alwServCn),
-    applyMethod: list("applmetList")
-      .map((x) => str(x.servSeDetailNm || x.servSeDetailLink))
-      .filter(Boolean)
-      .join("\n"),
-    forms: list("basfrmList").map((x) => ({ name: str(x.servSeDetailNm), url: str(x.servSeDetailLink) || null })),
-    laws: list("baslawList").map((x) => str(x.servSeDetailNm)).filter(Boolean),
+    applyMethod:
+      str(d.aplyMtdCn) ||
+      list("applmetList")
+        .map((x) => x.link)
+        .filter(Boolean)
+        .join("\n"),
+    forms: list("basfrmList").map((x) => ({ name: x.name, url: isUrl(x.link) ? x.link : null })),
+    laws: list("baslawList").map((x) => x.name).filter(Boolean),
     contacts: list("inqplCtadrList")
-      .map((x) => `${str(x.servSeDetailNm)} ${str(x.servSeDetailLink)}`.trim())
-      .filter((x) => x && !looksEncrypted(x.split(" ").pop() ?? "")),
-    homepages: [...list("inqplHmpgReldList"), ...byCode("020")].map((x) => ({ name: str(x.servSeDetailNm), url: str(x.servSeDetailLink) || null })),
+      .filter((x) => x.link && !looksEncrypted(x.link))
+      .map((x) => `${x.name} ${x.link}`.trim()),
+    homepages: list("inqplHmpgReldList").map((x) => ({ name: x.name, url: isUrl(x.link) ? x.link : null })),
     servDtlLink: str(d.servDtlLink),
-    lastModYmd: str(d.lastModYmd).replace(/\D/g, "").slice(0, 8),
+    lastModYmd: ymd(d.lastModYmd),
+    ctpvNm: str(d.ctpvNm) || null,
+    sggNm: str(d.sggNm) || null,
   };
 }
 

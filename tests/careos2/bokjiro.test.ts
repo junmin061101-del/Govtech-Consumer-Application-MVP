@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { BokjiroApiError, createClient, looksEncrypted, memoryCache, parseDetail, parseList, QuotaExceededError } from "@/sources/bokjiro";
 
@@ -11,13 +12,44 @@ const LIST = `<?xml version="1.0" encoding="UTF-8"?>
 
 const DETAIL = `<wantedDtl><resultCode>0</resultCode><servId>WLF00001188</servId><servNm>가정양육수당</servNm>
 <tgtrDtlCn>어린이집·유치원 등을 이용하지 않는 86개월 미만 아동</tgtrDtlCn><slctCritCn>소득 무관</slctCritCn><alwServCn>월 10~20만원</alwServCn>
-<applmetList><wlfareInfoDtlCd>070</wlfareInfoDtlCd><servSeDetailNm>주민센터 방문 또는 복지로 온라인 신청. 신분증·통장사본 지참</servSeDetailNm></applmetList>
+<applmetList><servSeCode>070</servSeCode><servSeDetailLink>주민센터 방문 또는 복지로 온라인 신청. 신분증·통장사본 지참</servSeDetailLink><servSeDetailNm>신청기관연락처목록</servSeDetailNm></applmetList>
 <basfrmList><wlfareInfoDtlCd>040</wlfareInfoDtlCd><servSeDetailNm>사회서비스 신청서</servSeDetailNm><servSeDetailLink>https://www.bokjiro.go.kr/form.hwp</servSeDetailLink></basfrmList>
 <baslawList><wlfareInfoDtlCd>030</wlfareInfoDtlCd><servSeDetailNm>영유아보육법 제34조의2</servSeDetailNm></baslawList>
 <inqplCtadrList><wlfareInfoDtlCd>010</wlfareInfoDtlCd><servSeDetailNm>보건복지상담센터</servSeDetailNm><servSeDetailLink>129</servSeDetailLink></inqplCtadrList>
 <inqplCtadrList><wlfareInfoDtlCd>010</wlfareInfoDtlCd><servSeDetailNm>담당</servSeDetailNm><servSeDetailLink>e1c2kzjZq/Ab9xQw3Lm8==</servSeDetailLink></inqplCtadrList>
 <inqplHmpgReldList><wlfareInfoDtlCd>020</wlfareInfoDtlCd><servSeDetailNm>복지로</servSeDetailNm><servSeDetailLink>https://www.bokjiro.go.kr</servSeDetailLink></inqplHmpgReldList>
 <servDtlLink>https://www.bokjiro.go.kr/x</servDtlLink><lastModYmd>20261120</lastModYmd></wantedDtl>`;
+
+const fx = (f: string) => readFileSync(`tests/fixtures/careos2/${f}`, "utf8");
+
+describe("sources/bokjiro — 실제 응답 표본 (2026-12-08)", () => {
+  it("중앙 목록: 코드 대신 이름으로 오는 배열, 최초 등록일, 온라인 신청 가능", () => {
+    const l = parseList(fx("bokjiro-central-list.xml"));
+    expect(l.total).toBe(18);
+    expect(l.items).toHaveLength(3);
+    expect(l.items[0].lifeArray).toContain("영유아");
+    expect(l.items[0].intrsThemaArray).toContain("보육");
+    expect(l.items[0].lastModYmd).toMatch(/^\d{8}$/);
+    expect(l.items[0].onapPsbltYn).not.toBeNull();
+  });
+  it("지자체 목록: 시도·시군구 이름, 신청 방법, 온라인 신청 여부 없음", () => {
+    const l = parseList(fx("bokjiro-local-list.xml"));
+    expect(l.items[0]).toMatchObject({ ctpvNm: expect.any(String), sggNm: expect.any(String), onapPsbltYn: null });
+    expect(l.items[0].lastModYmd).toMatch(/^\d{8}$/);
+  });
+  it("중앙 상세(servSe*)·지자체 상세(wlfareInfo*·sprtTrgtCn·aplyMtdCn) 둘 다 읽는다", () => {
+    const c = parseDetail(fx("bokjiro-central-detail.xml"));
+    expect(c.tgtrDtlCn.length).toBeGreaterThan(5);
+    expect(c.applyMethod).toContain("주민센터");
+    expect(c.forms[0].url).toMatch(/^https:\/\/bokjiro/);
+    expect(c.laws).toContain("영유아보육법");
+    expect(c.homepages[0].url).toMatch(/^http/);
+    const l = parseDetail(fx("bokjiro-local-detail.xml"));
+    expect(l).toMatchObject({ servId: "WLF00005700", ctpvNm: "강원특별자치도", sggNm: "양양군", lastModYmd: expect.stringMatching(/^\d{8}$/) });
+    expect(l.tgtrDtlCn).toContain("양양군");
+    expect(l.applyMethod).toContain("직접 지원");
+  });
+});
 
 describe("sources/bokjiro (XML)", () => {
   it("목록·상세 XML 파싱 (코드 배열·온라인 신청 가능·서식·근거법령)", () => {

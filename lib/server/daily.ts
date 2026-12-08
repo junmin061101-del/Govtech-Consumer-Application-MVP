@@ -1,5 +1,6 @@
 // 매일 작업: 서울 전 구 시설 수집 → 정원·현원 변화로 빈자리 알림 매칭·만료 안내·후속 질문.
 // 배포 환경에서는 스케줄 함수 dailySync(functions/src/index.ts)가 부른다.
+import { b2gDaily } from "./b2g";
 import { runAlertJob } from "./alerts";
 import { syncFacilities } from "./facilities";
 import { flags } from "./http";
@@ -13,5 +14,8 @@ export async function runDaily(now = new Date()) {
   const knowledge = (await flags()).agent ? await ensureIndex().then((c) => c.length).catch((e) => String(e)) : null;
   // 구청 대시보드용 AI 상담 요약 (최근 30일)
   const agentSummaries = (await flags()).agent ? await buildAgentSummaries(now).catch((e) => String(e)) : null;
-  return { sync: { ...sync, changes: sync.changes.length }, alerts, knowledge, agentSummaries };
+  // (공공 혜택 수집은 시간이 길어 별도 스케줄 함수 servicesSync 가 04:30 에 돈다)
+  // B2G(별도 프로젝트): 90일 지난 이벤트 삭제 + 대시보드 집계 게시. 실패해도 나머지는 그대로
+  const b2g = await b2gDaily(now).catch((e) => ({ error: e instanceof Error ? e.message : "unknown" }));
+  return { sync: { ...sync, changes: sync.changes.length }, alerts, knowledge, agentSummaries, b2g };
 }

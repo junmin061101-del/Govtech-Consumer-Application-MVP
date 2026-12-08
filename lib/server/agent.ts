@@ -10,6 +10,7 @@ import { matchFacilities, walkMinToM } from "@/lib/filter";
 import { KIND_META, KIND_ORDER } from "@/lib/kinds";
 import { ageText, ageYears, currentMonths } from "@/lib/profile";
 import { isarangGuide } from "@/lib/isarang";
+import { scrubPII } from "@/security/piiScrubber";
 import { reviewLinks } from "@/lib/reviewLinks";
 import { availability } from "@/lib/status";
 import type { Day, Facility, FacilityKind, Filters } from "@/lib/types";
@@ -488,10 +489,22 @@ export interface StepResult {
 
 const FALLBACK_TEXT = "지금은 답을 만들지 못했어요. 질문을 조금 바꿔 다시 물어봐 주세요.";
 
+/**
+ * CareOS 2.0 §6.3: 외부 LLM 으로 보내기 직전, 부모가 쓴 글(user 의 text)에서 개인정보를 토큰으로 바꾼다.
+ * 도구 결과(공개 시설 정보)·이미지는 건드리지 않는다. 같은 입력이면 같은 결과라 매 단계 다시 가려도 기록이 어긋나지 않는다.
+ */
+export function maskForLlm(history: Content[]): Content[] {
+  return history.map((c) =>
+    c.role !== "user"
+      ? c
+      : { ...c, parts: (c.parts ?? []).map((p) => (typeof p.text === "string" ? { ...p, text: scrubPII(p.text).text } : p)) },
+  );
+}
+
 export async function agentStep(uid: string, history: Content[]): Promise<StepResult> {
   const res = await generate()({
     model: GEMINI_MODEL(),
-    contents: history,
+    contents: maskForLlm(history),
     config: {
       systemInstruction: SYSTEM,
       tools: [{ functionDeclarations: TOOLS }],

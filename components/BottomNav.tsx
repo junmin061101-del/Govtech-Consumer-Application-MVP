@@ -11,6 +11,10 @@ const Icon = {
   map: (
     <path d="M9 4 3 6.5v13.5l6-2.5 6 2.5 6-2.5V4l-6 2.5L9 4Zm0 0v13.5m6-11v13.5" strokeLinejoin="round" />
   ),
+  // 혜택: 선물 상자 (모노 라인)
+  gift: (
+    <path d="M4 10h16v10H4V10Zm-1-3.5h18V10H3V6.5ZM12 6.5V20M12 6.5c-1.2-2.6-4.6-3.4-5.3-1.6-.6 1.5 2 1.6 5.3 1.6Zm0 0c1.2-2.6 4.6-3.4 5.3-1.6.6 1.5-2 1.6-5.3 1.6Z" strokeLinejoin="round" strokeLinecap="round" />
+  ),
   chat: (
     <path d="M4 5.5A1.5 1.5 0 0 1 5.5 4h13A1.5 1.5 0 0 1 20 5.5v9a1.5 1.5 0 0 1-1.5 1.5H10l-4.5 4v-4h0A1.5 1.5 0 0 1 4 14.5v-9ZM8 9h8M8 12h5" strokeLinejoin="round" strokeLinecap="round" />
   ),
@@ -24,13 +28,14 @@ type Tab = { href: string; label: string; icon: keyof typeof Icon; flag?: keyof 
 
 const TABS: Tab[] = [
   { href: "/", label: "지도", icon: "map" },
+  { href: "/benefits", label: "혜택", icon: "gift" },
   { href: "/agent", label: "AI 상담", icon: "chat", flag: "agent" },
-  { href: "/community", label: "동네 커뮤니티", icon: "community", flag: "community" },
+  { href: "/community", label: "커뮤니티", icon: "community", flag: "community" },
   { href: "/me", label: "내 정보", icon: "me" },
 ];
 
 /** 탭바를 보여 줄 화면 */
-export const TABBED_PATHS = ["/", "/agent", "/community", "/me"];
+export const TABBED_PATHS = ["/", "/benefits", "/agent", "/community", "/me"];
 
 export default function BottomNav({ flags }: { flags: Flags }) {
   const path = usePathname().replace(/\/$/, "") || "/";

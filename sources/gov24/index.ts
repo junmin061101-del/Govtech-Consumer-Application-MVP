@@ -26,6 +26,8 @@ export interface Gov24Service {
   detailUrl: string | null;
   onlineUrl: string | null;
   lastModYmd: string; // YYYYMMDD
+  /** 등록일 YYYYMMDD (신규 혜택 표시용) */
+  registeredYmd: string;
   /** 같은 국가사업의 지자체 변형 (상위 1건 + '우리 지역 변형' 배지) */
   variants: { serviceId: string; regionCodes: string[]; regionLabel: string | null; content: string }[];
   // supportConditions 에서 채운다
@@ -229,6 +231,7 @@ export function normalize(
       detailUrl: s(r[F.detailUrl]) || null,
       onlineUrl: s(d?.[F.onlineUrl] ?? r[F.onlineUrl]) || null,
       lastModYmd: s(r[F.modified]).replace(/\D/g, "").slice(0, 8),
+      registeredYmd: s(r[F.registered]).replace(/\D/g, "").slice(0, 8),
       variants: [],
       ...(c ? conditionsToTags(c) : { ageMinMonths: null, ageMaxMonths: null, incomeBrackets: [], householdTags: [] }),
     };

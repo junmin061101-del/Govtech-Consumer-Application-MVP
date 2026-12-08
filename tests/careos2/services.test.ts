@@ -68,3 +68,18 @@ describe("공공 혜택 수집 배치 (§3.5)", () => {
     expect((await syncServices()).gov24).toHaveProperty("skipped");
   });
 });
+
+describe("복지로 상세를 다시 안 부른 날", () => {
+  it("목록 값(태그·등록일)은 새로 계산하고 상세 글은 유지", async () => {
+    const { parseList } = await import("@/sources/bokjiro");
+    const { fromBokjiro, refreshFromList } = await import("@/lib/server/services");
+    const it0 = parseList(fx("bokjiro-central-list.xml")).items[0];
+    const now = new Date("2026-12-08T00:00:00Z");
+    const old = { ...fromBokjiro("central", { ...it0, trgterIndvdlArray: [] }, null, now), target: "가상 대상 (상세)", householdTags: [] };
+    const next = refreshFromList("central", { ...it0, trgterIndvdlArray: ["다문화·탈북민"] }, old, now);
+    expect(next.target).toBe("가상 대상 (상세)");
+    expect(next.householdTags).toEqual(["MULTICULTURAL", "NORTH_DEFECTOR"]);
+    expect(next.registeredYmd).toBe(it0.lastModYmd);
+    expect(next.hash).not.toBe(old.hash);
+  });
+});

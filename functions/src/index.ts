@@ -6,6 +6,7 @@ import * as v1 from "firebase-functions/v1";
 import { defineSecret } from "firebase-functions/params";
 import { adminAppCheck } from "@/lib/firebaseAdmin";
 import { runDaily } from "@/lib/server/daily";
+import { buildBenefitIndex } from "@/lib/server/benefits";
 import { syncServices } from "@/lib/server/services";
 import { withdraw } from "@/lib/server/users";
 import { APP_CHECK_EXEMPT, dispatch } from "./router";
@@ -95,7 +96,9 @@ export const servicesSync = onSchedule(
   async () => {
     dropPlaceholders();
     const r = await syncServices();
-    console.info("servicesSync", JSON.stringify(r));
+    // 혜택 탭 색인 (수집이 일부 실패해도 저장된 것으로 만든다)
+    const index = await buildBenefitIndex().catch((e) => ({ error: e instanceof Error ? e.message : "unknown" }));
+    console.info("servicesSync", JSON.stringify({ ...r, index }));
   },
 );
 

@@ -22,6 +22,10 @@ export type StoredService = CandidateService & {
   onlineUrl: string | null;
   hash: string;
   collectedAt: string;
+  /** 원천 등록일 YYYYMMDD (모르면 빈 문자열) */
+  registeredYmd?: string;
+  /** 처음 수집한 시각 (해시에 넣지 않는다) */
+  firstSeenAt?: string;
   [k: string]: unknown;
 };
 
@@ -48,18 +52,19 @@ export function fromGov24(s: Gov24Service, now: Date): StoredService {
     field: s.field,
     variants: s.variants,
     onlineUrl: s.onlineUrl,
+    registeredYmd: s.registeredYmd,
   };
   return { ...body, hash: hashOf(body), collectedAt: now.toISOString() };
 }
 
 /** 복지로 대상 이름 → 가구 태그 (보조금24 JA 태그와 같은 이름) */
-const TRGTER: Record<string, string> = {
-  다자녀: "MULTI_CHILD",
-  "한부모·조손": "SINGLE_PARENT",
-  장애인: "DISABLED",
-  "다문화·탈북민": "MULTICULTURAL",
-  저소득: "LOW_INCOME",
-  보훈대상자: "VETERAN",
+const TRGTER: Record<string, string[]> = {
+  다자녀: ["MULTI_CHILD"],
+  "한부모·조손": ["SINGLE_PARENT"],
+  장애인: ["DISABLED"],
+  "다문화·탈북민": ["MULTICULTURAL", "NORTH_DEFECTOR"],
+  저소득: ["LOW_INCOME"],
+  보훈대상자: ["VETERAN"],
 };
 
 export function fromBokjiro(api: "central" | "local", item: BokjiroListItem, detail: BokjiroDetail | null, now: Date): StoredService {
@@ -76,7 +81,7 @@ export function fromBokjiro(api: "central" | "local", item: BokjiroListItem, det
     regionCodes: region.regionCodes,
     ageMinMonths: null,
     ageMaxMonths: null,
-    householdTags: item.trgterIndvdlArray.map((t) => TRGTER[t]).filter(Boolean),
+    householdTags: [...new Set(item.trgterIndvdlArray.flatMap((t) => TRGTER[t] ?? []))],
     incomeBrackets: [],
     target: detail?.tgtrDtlCn ?? "",
     criteria: detail?.slctCritCn ?? "",
@@ -88,8 +93,25 @@ export function fromBokjiro(api: "central" | "local", item: BokjiroListItem, det
     field: [...item.lifeArray, ...item.intrsThemaArray].join(", "),
     variants: [],
     onlineUrl: null,
+    // 중앙 목록의 날짜는 최초 등록일이다. 지자체는 수정일뿐이라 모른다
+    registeredYmd: api === "central" ? item.lastModYmd : "",
   };
   return { ...body, hash: hashOf(body), collectedAt: now.toISOString() };
+}
+
+/** 상세를 다시 부르지 않은 날: 목록 값(태그·등록일·지역)은 새로 계산하고, 상세에서 온 글(대상·기준·내용·신청방법)은 이전 것을 쓴다 */
+export function refreshFromList(api: "central" | "local", item: BokjiroListItem, old: StoredService, now: Date): StoredService {
+  const fresh = fromBokjiro(api, item, null, now);
+  const { hash: _h, collectedAt: _c, ...body } = {
+    ...fresh,
+    target: old.target || fresh.target,
+    criteria: old.criteria || fresh.criteria,
+    content: old.content || fresh.content,
+    howToApply: old.howToApply || fresh.howToApply,
+  };
+  void _h;
+  void _c;
+  return { ...body, hash: hashOf(body), collectedAt: now.toISOString() } as StoredService;
 }
 
 /** Firestore 에 붙인 복지로 캐시·일일 한도 */
@@ -114,7 +136,12 @@ async function upsert(source: Citation["source"], items: StoredService[], comple
   const s = store();
   const prev = new Map((await s.list<StoredService>(SERVICES, [["source", "==", source]])).map((d) => [d.id, d]));
   const docId = (x: StoredService) => `${x.source}_${x.serviceId}`;
-  const changed = items.filter((x) => prev.get(docId(x))?.hash !== x.hash);
+  const changed = items
+    .filter((x) => prev.get(docId(x))?.hash !== x.hash)
+    .map((x) => {
+      const p = prev.get(docId(x));
+      return { ...x, firstSeenAt: p?.firstSeenAt ?? p?.collectedAt ?? x.collectedAt };
+    });
   await s.setMany(SERVICES, changed.map((x) => [docId(x), x] as [string, StoredService]));
   let removed = 0;
   if (complete) {
@@ -181,7 +208,7 @@ export async function syncServices(now = new Date(), deps: { fetch?: typeof fetc
             if (needDetail && budget[api] > 0) {
               budget[api]--;
               jobs.push({ api, it, old });
-            } else out.push(old ? { ...old, collectedAt: now.toISOString() } : fromBokjiro(api, it, null, now));
+            } else out.push(old ? refreshFromList(api, it, old, now) : fromBokjiro(api, it, null, now));
             continue;
           }
           if (l.items.length < 500) break;
@@ -197,7 +224,7 @@ export async function syncServices(now = new Date(), deps: { fetch?: typeof fetc
           const j = jobs[next++];
           const det = await client.detail(j.api, j.it.servId).catch(() => null);
           if (det) details++;
-          out.push(det || !j.old ? fromBokjiro(j.api, j.it, det, now) : { ...j.old, collectedAt: now.toISOString() });
+          out.push(det || !j.old ? fromBokjiro(j.api, j.it, det, now) : refreshFromList(j.api, j.it, j.old, now));
         }
       }),
     );

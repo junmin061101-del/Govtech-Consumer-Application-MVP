@@ -15,6 +15,9 @@ import * as events from "@/server/api/events/route";
 import * as facilities from "@/server/api/facilities/route";
 import * as mailNaver from "@/server/api/mail/naver/route";
 import * as me from "@/server/api/me/route";
+import * as meBenefitProfile from "@/server/api/me/benefit-profile/route";
+import * as benefits from "@/server/api/benefits/route";
+import * as benefitById from "@/server/api/benefits/[id]/route";
 import * as notificationById from "@/server/api/notifications/[id]/route";
 import * as notifications from "@/server/api/notifications/route";
 import * as phoneSend from "@/server/api/phone/send/route";
@@ -32,6 +35,8 @@ export const ROUTES: [pattern: string, mod: RouteModule][] = [
   ["/api/agent", agent],
   ["/api/alerts/:id", alertById as RouteModule],
   ["/api/alerts", alerts],
+  ["/api/benefits/:id", benefitById as RouteModule],
+  ["/api/benefits", benefits],
   ["/api/auth/dev", authDev],
   ["/api/community/posts/:id/comments", postComments as RouteModule],
   ["/api/community/posts/:id/like", postLike as RouteModule],
@@ -43,6 +48,7 @@ export const ROUTES: [pattern: string, mod: RouteModule][] = [
   ["/api/events", events],
   ["/api/facilities", facilities],
   ["/api/mail/naver", mailNaver],
+  ["/api/me/benefit-profile", meBenefitProfile],
   ["/api/me", me],
   ["/api/notifications/:id", notificationById as RouteModule],
   ["/api/notifications", notifications],

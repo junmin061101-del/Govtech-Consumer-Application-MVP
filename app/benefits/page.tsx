@@ -1,0 +1,414 @@
+"use client";
+
+// 혜택 탭: 회원이 알려 준 가족 정보(아이 나이·동네 + 선택 정보)로 받을 수 있는 공공 혜택 1차 후보를 보여 준다.
+// 버튼은 AI 상담(/agent?targetType=benefit&targetId=…&action=…)으로 넘긴다. 최종 자격은 담당 기관 판정.
+import Link from "next/link";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { useAuth } from "@/components/AuthProvider";
+import PageShell from "@/components/PageShell";
+import Sheet from "@/components/Sheet";
+import { ChevronRightIcon, CloseIcon, LinkIcon } from "@/components/icons";
+import SIGUNGU from "@/data/regions/sigungu-kr.json";
+import {
+  agentHref,
+  HOUSEHOLD_OPTIONS,
+  INCOME_OPTIONS,
+  SCOPE_LABEL,
+  SOURCE_LABEL,
+  type BenefitDetail,
+  type BenefitFilter,
+  type BenefitItem,
+  type BenefitProfile,
+  type BenefitsResponse,
+  type HouseholdId,
+} from "@/lib/benefits";
+import { ageText } from "@/lib/profile";
+import { api, badge, card, cardList, chip, inset, primaryBtn, sectLabel, select } from "@/lib/ui";
+
+const PAGE = 30;
+const NAME_OF = new Map(Object.entries(SIGUNGU as Record<string, string>).map(([name, code]) => [code, name]));
+const regionName = (code: string) => (NAME_OF.get(code) ?? code).split(" ").slice(-1)[0];
+
+/** 시도별 시군구 목록 (선택 상자용) */
+const SIDO_GROUPS = (() => {
+  const g = new Map<string, { code: string; name: string }[]>();
+  for (const [name, code] of Object.entries(SIGUNGU as Record<string, string>)) {
+    const [sido, ...rest] = name.split(" ");
+    if (!rest.length) continue;
+    g.set(sido, [...(g.get(sido) ?? []), { code, name: rest.join(" ") }]);
+  }
+  return [...g].map(([sido, list]) => ({ sido, list: list.sort((a, b) => a.name.localeCompare(b.name, "ko")) }));
+})();
+
+const FILTERS: { id: BenefitFilter; label: string }[] = [
+  { id: "ALL", label: "전체" },
+  { id: "ELIGIBLE", label: "신청 가능" },
+  { id: "CHECK", label: "확인 필요" },
+  { id: "NEW", label: "신규" },
+];
+
+export default function BenefitsPage() {
+  const { profile: member, loading } = useAuth();
+  const [data, setData] = useState<BenefitsResponse | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [filter, setFilter] = useState<BenefitFilter>("ALL");
+  const [shown, setShown] = useState(PAGE);
+  const [editing, setEditing] = useState(false);
+  const [openId, setOpenId] = useState<string | null>(null);
+
+  const load = useCallback(() => {
+    setError(null);
+    api<BenefitsResponse>("/api/benefits")
+      .then(setData)
+      .catch((e: Error) => setError(e.message));
+  }, []);
+  useEffect(() => {
+    if (member) load();
+  }, [member, load]);
+
+  const list = useMemo(() => {
+    const items = data?.items ?? [];
+    if (filter === "ELIGIBLE") return items.filter((i) => i.status === "ELIGIBLE");
+    if (filter === "CHECK") return items.filter((i) => i.status === "CHECK");
+    if (filter === "NEW") return items.filter((i) => i.isNew);
+    return items;
+  }, [data, filter]);
+
+  if (loading || !member) return <PageShell title="혜택" back={null}>불러오는 중…</PageShell>;
+
+  const pick = (f: BenefitFilter) => {
+    setFilter(f);
+    setShown(PAGE);
+  };
+  const p = data?.profile;
+  const missing = p ? [p.household === null && "가구 상황", p.income === "UNKNOWN" && "소득 구간", p.pregnant === null && "임신 여부"].filter(Boolean) : [];
+
+  return (
+    <PageShell title="혜택" back={null}>
+      <p className="px-1 text-[14px] text-stone-500">우리 가족 정보로 고른 공공 혜택이에요. 최종 자격은 담당 기관이 정해요.</p>
+
+      {/* 상단 요약: 신청 가능 · 확인 필요 · 신규 */}
+      <section className={`${card} grid grid-cols-3 divide-x divide-stone-100 py-4`} aria-label="혜택 요약">
+        {(
+          [
+            ["ELIGIBLE", "신청 가능", data?.counts.eligible, "text-emerald-700"],
+            ["CHECK", "확인 필요", data?.counts.check, "text-stone-900"],
+            ["NEW", "신규 혜택", data?.counts.new, "text-stone-900"],
+          ] as const
+        ).map(([id, label, n, tone]) => (
+          <button key={id} type="button" onClick={() => pick(id)} aria-pressed={filter === id} className="flex flex-col items-center gap-0.5 px-2 transition active:scale-[0.97]">
+            <span className={`num text-[24px] font-extrabold tracking-[-0.03em] ${tone}`}>{n ?? "–"}</span>
+            <span className={`text-[12px] font-semibold ${filter === id ? "text-stone-900" : "text-stone-500"}`}>{label}</span>
+          </button>
+        ))}
+      </section>
+
+      {/* 판정에 쓴 정보 + 선택 정보 입력 */}
+      <button type="button" onClick={() => setEditing(true)} className={`${card} flex w-full items-center gap-3 p-4 text-left transition active:bg-stone-50`}>
+        <div className="min-w-0 flex-1">
+          <p className="text-[15px] font-bold text-stone-900">
+            {data ? data.used.regionCodes.map(regionName).join("·") || "지역 미설정" : "…"}
+            <span className="font-semibold text-stone-400"> · </span>
+            {member.children.length ? data?.used.childMonths.map(ageText).join(", ") : "아이 정보 없음"}
+          </p>
+          <p className="mt-0.5 truncate text-[13px] text-stone-500">
+            {missing.length ? `${missing.join("·")}을 알려 주면 '확인 필요'가 줄어요` : "선택 정보까지 반영했어요 · 눌러서 수정"}
+          </p>
+        </div>
+        <span className="shrink-0 text-[13px] font-semibold text-emerald-700">{missing.length ? "정보 입력" : "수정"}</span>
+        <ChevronRightIcon className="h-4 w-4 shrink-0 text-stone-300" />
+      </button>
+
+      <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pt-1 [scrollbar-width:none]" role="tablist" aria-label="혜택 필터">
+        {FILTERS.map((f) => (
+          <button key={f.id} type="button" role="tab" aria-selected={filter === f.id} onClick={() => pick(f.id)} className={chip(filter === f.id, "sm")}>
+            {f.label}
+          </button>
+        ))}
+      </div>
+
+      {error && (
+        <div className={`${card} p-4 text-[14px] text-stone-600`}>
+          {error}{" "}
+          <button type="button" onClick={load} className="font-semibold text-emerald-700">
+            다시 시도
+          </button>
+        </div>
+      )}
+
+      {data && list.length === 0 && (
+        <div className={`${card} p-6 text-center text-[14px] text-stone-500`}>
+          {data.items.length === 0 ? "아직 불러온 혜택이 없어요. 공공 혜택은 매일 새벽에 새로 모아요." : "이 조건에 맞는 혜택이 없어요."}
+        </div>
+      )}
+
+      {list.length > 0 && (
+        <>
+          <div className={sectLabel}>
+            <span>{FILTERS.find((f) => f.id === filter)?.label} {list.length}건</span>
+            {data?.asOf && <span className="font-medium">{data.asOf.slice(5, 10).replace("-", ".")} 기준</span>}
+          </div>
+          <ul className={cardList}>
+            {list.slice(0, shown).map((b, i) => (
+              <BenefitRow key={b.id} b={b} first={i === 0} onOpen={() => setOpenId(b.id)} />
+            ))}
+          </ul>
+          {shown < list.length && (
+            <button type="button" onClick={() => setShown((n) => n + PAGE)} className="h-12 w-full rounded-[16px] text-[14px] font-semibold text-stone-600 transition hover:bg-white">
+              더 보기 ({list.length - shown}건)
+            </button>
+          )}
+        </>
+      )}
+
+      {editing && p && (
+        <ProfileSheet
+          initial={p}
+          defaultRegion={data?.used.regionCodes ?? []}
+          onClose={() => setEditing(false)}
+          onSaved={() => {
+            setEditing(false);
+            load();
+          }}
+        />
+      )}
+      {openId && <DetailSheet id={openId} onClose={() => setOpenId(null)} />}
+    </PageShell>
+  );
+}
+
+function StatusBadges({ b }: { b: BenefitItem }) {
+  return (
+    <span className="flex shrink-0 gap-1">
+      {b.isNew && <span className={badge("plain")}>신규</span>}
+      <span className={badge(b.status === "ELIGIBLE" ? "ok" : "warn")}>{b.status === "ELIGIBLE" ? "신청 가능" : "확인 필요"}</span>
+    </span>
+  );
+}
+
+function BenefitRow({ b, first, onOpen }: { b: BenefitItem; first: boolean; onOpen: () => void }) {
+  return (
+    <li className={`py-4 ${first ? "" : "border-t border-stone-100"}`}>
+      <button type="button" onClick={onOpen} className="block w-full text-left">
+        <div className="flex items-start gap-2">
+          <p className="min-w-0 flex-1 text-[15px] font-bold leading-snug text-stone-900">{b.name}</p>
+          <StatusBadges b={b} />
+        </div>
+        <p className="mt-1 text-[12px] text-stone-500">
+          {b.agency} · {SCOPE_LABEL[b.scope]} · {SOURCE_LABEL[b.source]}
+        </p>
+        <p className="mt-1.5 line-clamp-2 text-[13px] leading-relaxed text-stone-600">{b.summary}</p>
+        {b.checks.length > 0 && <p className="mt-1.5 text-[12px] font-semibold text-amber-700">확인할 것: {b.checks.join(" · ")}</p>}
+      </button>
+      <div className="mt-3 flex gap-2">
+        <Link
+          href={agentHref(b.id, b.status === "ELIGIBLE" ? "apply" : "check")}
+          className={`inline-flex h-9 items-center rounded-[12px] px-3.5 text-[13px] font-bold transition active:scale-[0.97] ${
+            b.status === "ELIGIBLE" ? "bg-emerald-600 text-white hover:bg-emerald-700" : "bg-stone-900 text-white hover:bg-stone-800"
+          }`}
+        >
+          {b.status === "ELIGIBLE" ? "AI로 신청하기" : "AI로 자격 확인하기"}
+        </Link>
+        <button type="button" onClick={onOpen} className="inline-flex h-9 items-center rounded-[12px] bg-stone-100 px-3.5 text-[13px] font-semibold text-stone-700 transition hover:bg-stone-200">
+          자세히
+        </button>
+      </div>
+    </li>
+  );
+}
+
+function DetailSheet({ id, onClose }: { id: string; onClose: () => void }) {
+  const [d, setD] = useState<BenefitDetail | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    api<{ benefit: BenefitDetail }>(`/api/benefits/${encodeURIComponent(id)}`)
+      .then((r) => setD(r.benefit))
+      .catch((e: Error) => setError(e.message));
+  }, [id]);
+  const ymd = d?.asOf && /^\d{8}$/.test(d.asOf) ? `${d.asOf.slice(0, 4)}.${d.asOf.slice(4, 6)}.${d.asOf.slice(6)}` : "";
+
+  return (
+    <Sheet onClose={onClose} label="혜택 자세히" height="85dvh">
+      <div className="flex items-start gap-2 px-5 pb-3 pt-5">
+        <h2 className="min-w-0 flex-1 text-[19px] font-extrabold leading-snug tracking-[-0.02em]">{d?.name ?? "불러오는 중…"}</h2>
+        <button type="button" onClick={onClose} aria-label="닫기" className="-mr-1 grid h-9 w-9 shrink-0 place-items-center rounded-full text-stone-500 hover:bg-stone-100">
+          <CloseIcon className="h-5 w-5" />
+        </button>
+      </div>
+      <div className="flex-1 space-y-3 overflow-y-auto px-5 pb-5">
+        {error && <p className="text-[14px] text-stone-600">{error}</p>}
+        {d && (
+          <>
+            <div className="flex flex-wrap items-center gap-1.5">
+              <StatusBadges b={d} />
+              <span className="text-[12px] text-stone-500">
+                {d.agency} · {SCOPE_LABEL[d.scope]}
+              </span>
+            </div>
+            {d.checks.length > 0 && (
+              <p className="rounded-[14px] bg-amber-50 px-4 py-3 text-[13px] font-semibold text-amber-800">확인할 것: {d.checks.join(" · ")}</p>
+            )}
+            {(
+              [
+                ["지원 대상", d.target],
+                ["선정 기준", d.criteria],
+                ["지원 내용", d.content],
+                ["신청 방법", d.howToApply],
+              ] as const
+            )
+              .filter(([, v]) => v?.trim())
+              .map(([k, v]) => (
+                <section key={k}>
+                  <h3 className="px-1 pb-1.5 text-[13px] font-bold text-stone-500">{k}</h3>
+                  <p className={`${inset} whitespace-pre-line px-4 py-3 text-[14px] leading-relaxed text-stone-800`}>{v}</p>
+                </section>
+              ))}
+            <div className="flex flex-wrap gap-2 pt-1">
+              {d.sourceUrl && (
+                <a href={d.sourceUrl} target="_blank" rel="noreferrer" className="inline-flex h-9 items-center gap-1.5 rounded-[12px] bg-stone-100 px-3.5 text-[13px] font-semibold text-stone-700 hover:bg-stone-200">
+                  <LinkIcon className="h-4 w-4" /> {SOURCE_LABEL[d.source]} 원문
+                </a>
+              )}
+              {d.onlineUrl && d.onlineUrl !== d.sourceUrl && (
+                <a href={d.onlineUrl} target="_blank" rel="noreferrer" className="inline-flex h-9 items-center gap-1.5 rounded-[12px] bg-stone-100 px-3.5 text-[13px] font-semibold text-stone-700 hover:bg-stone-200">
+                  <LinkIcon className="h-4 w-4" /> 온라인 신청 페이지
+                </a>
+              )}
+            </div>
+            <p className="px-1 text-[12px] text-stone-400">
+              {ymd && `원문 ${ymd} 기준 · `}
+              {d.notice}
+            </p>
+          </>
+        )}
+      </div>
+      {d && (
+        <div className="border-t border-stone-100 px-5 pb-4 pt-3">
+          <Link href={agentHref(d.id, d.status === "ELIGIBLE" ? "apply" : "check")} className={primaryBtn}>
+            {d.status === "ELIGIBLE" ? "AI로 신청하기" : "AI로 자격 확인하기"}
+          </Link>
+        </div>
+      )}
+    </Sheet>
+  );
+}
+
+function ProfileSheet({ initial, defaultRegion, onClose, onSaved }: { initial: BenefitProfile; defaultRegion: string[]; onClose: () => void; onSaved: () => void }) {
+  const [draft, setDraft] = useState<BenefitProfile>(initial);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const set = (patch: Partial<BenefitProfile>) => setDraft((d) => ({ ...d, ...patch }));
+  const toggleHousehold = (id: HouseholdId) => {
+    const cur = draft.household ?? [];
+    set({ household: cur.includes(id) ? cur.filter((h) => h !== id) : [...cur, id] });
+  };
+
+  const run = async (fn: () => Promise<unknown>) => {
+    setBusy(true);
+    setError(null);
+    try {
+      await fn();
+      onSaved();
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  const interestLabel = defaultRegion.length && !initial.regionCode ? defaultRegion.map(regionName).join("·") : "관심 동네";
+
+  return (
+    <Sheet onClose={onClose} label="혜택 판별 정보" height="88dvh">
+      <div className="flex items-start gap-2 px-5 pb-1 pt-5">
+        <div className="min-w-0 flex-1">
+          <h2 className="text-[19px] font-extrabold tracking-[-0.02em]">우리 가족 상황</h2>
+          <p className="mt-1 text-[13px] text-stone-500">모두 선택 사항이에요. 알려 준 만큼 더 정확하게 골라 드려요.</p>
+        </div>
+        <button type="button" onClick={onClose} aria-label="닫기" className="-mr-1 grid h-9 w-9 shrink-0 place-items-center rounded-full text-stone-500 hover:bg-stone-100">
+          <CloseIcon className="h-5 w-5" />
+        </button>
+      </div>
+
+      <div className="flex-1 space-y-5 overflow-y-auto px-5 pb-4 pt-3">
+        <section>
+          <h3 className="pb-2 text-[14px] font-bold">사는 곳</h3>
+          <select className={`${select} w-full`} value={draft.regionCode ?? ""} onChange={(e) => set({ regionCode: e.target.value || null })} aria-label="사는 시군구">
+            <option value="">{interestLabel} 기준 (관심 동네)</option>
+            {SIDO_GROUPS.map((g) => (
+              <optgroup key={g.sido} label={g.sido}>
+                {g.list.map((s) => (
+                  <option key={s.code} value={s.code}>
+                    {s.name}
+                  </option>
+                ))}
+              </optgroup>
+            ))}
+          </select>
+          <p className="mt-1.5 text-[12px] text-stone-400">지자체 혜택은 주민등록 주소 기준이에요.</p>
+        </section>
+
+        <section>
+          <h3 className="pb-2 text-[14px] font-bold">임신 중이신가요?</h3>
+          <div className="flex gap-2">
+            {(
+              [
+                [true, "네"],
+                [false, "아니요"],
+              ] as const
+            ).map(([v, label]) => (
+              <button key={label} type="button" onClick={() => set({ pregnant: draft.pregnant === v ? null : v })} aria-pressed={draft.pregnant === v} className={chip(draft.pregnant === v, "sm")}>
+                {label}
+              </button>
+            ))}
+          </div>
+        </section>
+
+        <section>
+          <h3 className="pb-2 text-[14px] font-bold">해당하는 가구 상황 (여러 개)</h3>
+          <div className="flex flex-wrap gap-2">
+            {HOUSEHOLD_OPTIONS.map((h) => (
+              <button key={h.id} type="button" onClick={() => toggleHousehold(h.id)} aria-pressed={!!draft.household?.includes(h.id)} className={chip(!!draft.household?.includes(h.id), "sm")}>
+                {h.label}
+              </button>
+            ))}
+            <button
+              type="button"
+              onClick={() => set({ household: draft.household?.length === 0 ? null : [] })}
+              aria-pressed={draft.household?.length === 0}
+              className={chip(draft.household?.length === 0, "sm")}
+            >
+              해당 없음
+            </button>
+          </div>
+        </section>
+
+        <section>
+          <h3 className="pb-2 text-[14px] font-bold">가구 소득 (기준 중위소득 대비)</h3>
+          <select className={`${select} w-full`} value={draft.income} onChange={(e) => set({ income: e.target.value as BenefitProfile["income"] })} aria-label="소득 구간">
+            {INCOME_OPTIONS.map((o) => (
+              <option key={o.id} value={o.id}>
+                {o.label}
+              </option>
+            ))}
+          </select>
+        </section>
+
+        <p className={`${inset} px-4 py-3 text-[12px] leading-relaxed text-stone-500`}>
+          이 정보는 암호화해 저장하고 혜택을 고르는 데만 써요. 다른 회원이나 구청에는 보이지 않아요. 아이 나이는 내 정보에서 바꿀 수 있어요.
+        </p>
+        {error && <p className="text-[13px] text-red-600">{error}</p>}
+      </div>
+
+      <div className="space-y-2 border-t border-stone-100 px-5 pb-4 pt-3">
+        <button type="button" disabled={busy} onClick={() => run(() => api("/api/me/benefit-profile", { method: "PUT", json: draft }))} className={primaryBtn}>
+          저장하고 다시 고르기
+        </button>
+        {initial.updatedAt && (
+          <button type="button" disabled={busy} onClick={() => run(() => api("/api/me/benefit-profile", { method: "DELETE" }))} className="h-10 w-full text-[13px] font-semibold text-stone-500 hover:text-stone-800">
+            입력한 정보 지우기
+          </button>
+        )}
+      </div>
+    </Sheet>
+  );
+}

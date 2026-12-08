@@ -31,10 +31,10 @@ type Part = {
 type Msg = { role: "user" | "model"; parts: Part[] };
 
 const SUGGESTIONS = [
+  "부모급여 신청 방법이랑 필요한 서류 알려줘",
   "내 주변에서 평일 저녁 8시까지 맡길 수 있는 곳 찾아줘",
   "지금 자리 있는 어린이집 알려줘",
-  "어린이집 입소 신청 방법이랑 필요한 서류 알려줘",
-  "토요일에 아이 맡길 곳이 있을까?",
+  "아이돌봄 서비스는 어떻게 신청해?",
   "아이사랑 등록대기 신청 같이 해줘",
 ];
 
@@ -402,15 +402,15 @@ export default function AgentChat({ variant = "page", actions }: { variant?: Age
                   </span>
                   <div>
                     <p className="text-[15px] font-bold text-stone-900">CareOS 상담</p>
-                    <p className="text-[12px] text-stone-400">위치·아이 연령에 맞춰 찾아 드려요</p>
+                    <p className="text-[12px] text-stone-400">돌봄 찾기부터 혜택 신청까지</p>
                   </div>
                 </div>
                 <p className={`mt-4 font-bold leading-[1.35] tracking-[-0.03em] text-stone-900 ${compact ? "text-[19px]" : "text-[22px]"}`}>
-                  언제 맡길 곳이 필요한지 말하면
+                  필요한 도움을 말하면
                   <br />
-                  <span className="text-emerald-700">갈 수 있는 곳</span>부터 알려 드려요
+                  <span className="text-emerald-700">찾고, 확인하고, 신청까지</span> 함께해요
                 </p>
-                <p className="mt-2 text-[14px] leading-relaxed text-stone-500">신청 방법·서류·창구도 최신 안내로 알려 드리고, 말로 물어봐도 돼요.</p>
+                <p className="mt-2 text-[14px] leading-relaxed text-stone-500">어린이집·돌봄, 받을 수 있는 혜택, 신청 방법과 서류까지 물어보세요. 말로 해도 돼요.</p>
               </section>
               <p className={sectLabel}>이렇게 물어보세요</p>
               <ul className={cardList}>

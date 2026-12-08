@@ -274,6 +274,9 @@ gcloud 는 Codespace 의 `~/google-cloud-sdk`(PATH: `~/.bashrc`, `~/.local/bin` 
 1. SEC-01 함수 전용 서비스 계정 (기본 compute·App Engine SA 가 Editor) — 출시 전 필수.
 2. 안 쓰는 비밀값 `ANTHROPIC_API_KEY`·`KAKAO_CLIENT_SECRET` 비활성화/삭제.
 3. GitHub Actions 배포 계정의 사용자 관리 키(2026-11-10 생성) → 키 없는 Workload Identity Federation 으로 교체.
+   - ✅ 풀 `github` / 공급자 `github-oidc`(careos-dev-1103174, 대시보드 저장소만 허용), 배포 계정에 그 저장소만 `workloadIdentityUser`
+   - ✅ 대시보드 PR #5: 두 배포 설정을 키 없는 방식으로, 저장소 변수 등록, PR 미리보기 배포로 검증 성공
+   - ⏳ PR #5 병합(사람) → `scripts/infra/finish-keyless.sh` 실행: main 배포 성공 확인 후 Secret 삭제·키 폐기 + 4번(비밀값 비활성화)·5번(삭제 보호)
 4. App Check 강제(`APP_CHECK_ENFORCE`) — reCAPTCHA Enterprise 키 등록 후.
 5. Firestore 삭제 보호·PITR(시점 복구) 켜기 — 삭제 보호는 무료, PITR 은 저장 비용.
 6. CSP `script-src 'unsafe-inline'` (Next 정적 내보내기 인라인 스크립트) — nonce/hash 방식 검토.

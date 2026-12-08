@@ -2,7 +2,7 @@
 // 행정동 코드·geohash·수집일을 붙여 저장한다. 새 소스(아이돌봄서비스 등)는 여기에 어댑터를 더한다.
 import type { Facility, FacilityKind } from "@/lib/types";
 import { seoulKiumCenter, seoulLocalCenter } from "./seoulCareCenter";
-import { childcareCpms, childcareSheet } from "./childcareNational";
+import { childcareCpms } from "./childcareNational";
 import { seoulChildcare } from "./seoulChildcare";
 import { seoulKindergarten } from "./seoulKindergarten";
 
@@ -39,8 +39,7 @@ function pending(id: string, kind: FacilityKind, label: string, todo: string): F
 
 export const SOURCES: FacilitySource[] = [
   seoulChildcare,
-  // 서울 밖 어린이집: SHEET 월 스냅샷(CHILDCARE_SHEET_URL) → cpmsapi030 키(CHILDCARE_CPMS_KEY)가 오면 그 지역은 API 로 승격
-  childcareSheet,
+  // 서울 밖 어린이집: cpmsapi030 키(CHILDCARE_CPMS_KEY)가 승인되면 켜진다 (없으면 건너뜀)
   childcareCpms,
   // 유치원: 서울시 유치원 일반현황(childSchoolInfo) + 카카오 주소 → 좌표
   seoulKindergarten,

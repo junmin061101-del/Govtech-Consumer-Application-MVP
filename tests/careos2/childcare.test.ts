@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ChildcareApiError, fetchCpms, parseCpms, parseCsv, sheetToFacilities } from "@/sources/childcare";
+import { ChildcareApiError, fetchCpms, parseCpms } from "@/sources/childcare";
 
 const OK = `<?xml version="1.0" encoding="UTF-8"?><response><item>
 <sidoname>서울특별시</sidoname><sigunname>동작구</sigunname><stcode>11590000123</stcode><crname>구립상도어린이집</crname><crtypename>국공립</crtypename>
@@ -22,13 +22,5 @@ describe("sources/childcare", () => {
     const f = (async () => new Response(BAD_KEY, { status: 200 })) as unknown as typeof fetch;
     await expect(fetchCpms("bad", "11590", f)).rejects.toThrow(/INFO-100/);
     await expect(fetchCpms("k", "1159", f)).rejects.toThrow(ChildcareApiError);
-  });
-
-  it("SHEET CSV (따옴표·BOM) → 시설, 반 정보가 없으면 0~5세", () => {
-    expect(parseCsv('a,"b,c","d ""q"""\n1,2,3')).toEqual([["a", "b,c", 'd "q"'], ["1", "2", "3"]]);
-    const csv = '﻿어린이집코드,어린이집명,어린이집유형,운영현황,주소,정원,현원,위도,경도,기준일자\n41000001,"해솔 어린이집",가정,정상,"경기도 수원시 팔달구 1",20,18,37.28,127.01,2026-11-30\n';
-    const [f] = sheetToFacilities(csv);
-    expect(f).toMatchObject({ name: "해솔 어린이집", capacity: 20, enrolled: 18, vacancy: 2, waitlist: null });
-    expect(f.ageOpen.slice(0, 6).every(Boolean)).toBe(true);
   });
 });

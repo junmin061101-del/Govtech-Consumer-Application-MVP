@@ -17,7 +17,7 @@
 | **sources/gov24** | `sources/gov24/{fields,index}.ts` · 전국 시군구 표 `data/regions/sigungu-kr.json` | 2.0 신규 · 테스트 6 (**실응답 표본**) |
 | **sources/bokjiro** | `sources/bokjiro/index.ts` | 2.0 신규 · 테스트 6 (**실응답 표본** 중앙·지자체) |
 | **수집 배치** | `lib/server/services.ts` → 함수 `servicesSync` (매일 04:30 KST) → Firestore `services` | 2.0 신규 · 테스트 3 |
-| **sources/childcare** | `sources/childcare/index.ts` · 전국 소스 `lib/server/sources/childcareNational.ts` | 2.0 신규 · 테스트 3+4 |
+| **sources/childcare** | `sources/childcare/index.ts` · 서울 밖 소스 `lib/server/sources/childcareNational.ts` (cpmsapi030) | 2.0 신규 · 테스트 2+3 |
 | **mobile (RN·Expo SDK 58)** | `mobile/` — 공유 코어 3종을 Metro 로 그대로 번들, S1 스파이크 화면 | 2.0 신규 · 타입검사·안드로이드 번들 통과 · 테스트 3 |
 | **eligibility** | `eligibility/index.ts` | 2.0 신규 · 테스트 5 |
 | **adapters/playbook** | `adapters/playbook/{index,profileKeys}.ts`, `bridge/protocol.ts` | 2.0 신규 · 테스트 5 |
@@ -41,7 +41,7 @@
  │        │                     ▲ 자체 수집 DB(services, facilities)만 조회 — 요청 때 원천 API 호출 없음 │
  │        │                     │                                                            │
  │        │   일 1회 배치: sources/gov24(11쪽 전량) · sources/bokjiro(캐시·100건/일) · ChildCareInfo │
- │        │   월 1회: sources/childcare SHEET                                                  │
+ │        │   cpmsapi030(키 승인 후)                                                        │
  │        │ 세션 쿠키 저장 금지                                                                   │
  └────────┼────────────────────────────────────────────────────────────────────────────────┘
           │ 비식별 이벤트만 (모든 이탈 지점)
@@ -106,7 +106,6 @@ bokjiro_cache/{key}  { xml, at }      bokjiro_quota/{api_day} { count }
 | 보조금24·복지로 수집 | ✅ 키 승인·실호출 확인 (2026-12-08), `servicesSync` 배포 | 첫 정기 실행 04:30 KST → `sync_runs/services` |
 | gov24 응답 키 | ✅ 실응답으로 확정 (`fields.ts`, `EXPECTED_2026_12_08`) | |
 | cpmsapi030 | 어린이집정보공개포털 키 (승인 심사 중) | 키 자리만: Secret `CHILDCARE_CPMS_KEY` (index.ts 주석 해제) |
-| SHEET 스냅샷 | 포털에서 CSV 를 받아 https 로 올리고 `CHILDCARE_SHEET_URL` 에 주소 | 머리글이 다르면 `SHEET_COLUMNS` 만 고침 |
 | B2G 분리 저장소 | ✅ 코드 / ⏳ 인프라: `scripts/infra/careos-2.sh` 의 프로젝트 생성·IAM | 실행 후 `B2G_PROJECT_ID` |
 | 볼트 KEK | ✅ 코드 / ⏳ 인프라: 같은 스크립트의 KMS 키링·키·키 단위 IAM | 실행 후 `CAREOS_KMS_KEY` |
 | 네이티브 앱 + S1 스파이크 | ✅ RN(Expo) 세팅 / ⏳ 실기기: `cd mobile && npx expo run:android` (개발 빌드) | §5.4 Go/No-Go |
@@ -181,11 +180,11 @@ Cloud KMS KEK  projects/careos-dev-1103174/locations/asia-northeast3/keyRings/ca
   자동 로그인·입력·제출 없음. iOS `LSApplicationQueriesSchemes` 에 인증 앱 스킴 등록.
 - 검증: `tsc --noEmit` 통과, `expo export --platform android` 번들 통과(공유 코어 포함 확인). 실기기 측정은 남음 → §5.4 Go/No-Go 판단.
 
-### 8.5 어린이집 전국
+### 8.5 어린이집 서울 밖
 
 - 서울: 기존 ChildCareInfo(입소대기·반 정보 포함) 유지.
-- 서울 밖: `childcare-sheet` — `CHILDCARE_SHEET_URL` 의 월 CSV(UTF-8·EUC-KR 자동), 28일에 한 번. 어린이집 코드 앞 5자리를 시군구 코드로 붙여 행정동 경계가 없는 지역도 저장.
-- `childcare-cpms` — `CHILDCARE_CPMS_KEY` 가 들어오면 `CHILDCARE_CPMS_ARCODES`(비우면 서울 밖 전 시군구)를 API 로 받고, SHEET 는 그 지역을 뺀다. 키 오류도 HTTP 200 이라 `errcode` 검사.
+- 서울 밖: `childcare-cpms` — `CHILDCARE_CPMS_KEY`(승인 심사 중)가 들어오면 `CHILDCARE_CPMS_ARCODES`(비우면 서울 밖 전 시군구)를 받는다. 어린이집 코드 앞 5자리를 시군구 코드로 붙여 행정동 경계가 없는 지역도 저장. 키 오류도 HTTP 200 이라 `errcode` 검사.
+- 월간 CSV(SHEET) 스냅샷 경로는 지금 필요 없어 뺐다 (2026-12-08 결정). 다시 필요하면 커밋 02d71cb 의 `childcareSheetSource` 참고.
 
 ## 9. 인프라 구성 (2026-12-08 적용)
 

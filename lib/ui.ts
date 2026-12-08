@@ -1,20 +1,35 @@
-// 화면 공통 스타일 조각과 API 호출. 기존 필터바의 칩·버튼 모양을 새 화면에서도 그대로 쓴다.
+// 화면 공통 스타일 조각과 API 호출. 모든 화면이 이 조각을 같이 써서 카드·칩·버튼 모양을 맞춘다.
 import { authFetch } from "./firebase";
 
-export const chip = (on: boolean) =>
-  `rounded-full border px-3.5 py-1.5 text-sm transition ${
-    on
-      ? "border-emerald-600 bg-emerald-600 font-semibold text-white"
-      : "border-stone-300 bg-white text-stone-700 hover:border-stone-400"
-  }`;
+// 색은 CareOS 팔레트 그대로: emerald 는 메인 CTA·진행률·핵심 숫자·완료 배지에만, 선택된 칩·카테고리는 stone-900(잉크) + 흰 글씨.
 
+/** 화면 바탕(Surface) 위에 띄우는 카드: 테두리 없이 흰 바탕 + 아주 옅은 그림자 */
+export const card = "rounded-[20px] bg-white shadow-card";
+/** 카드 안에 한 단계 낮춘 상자 (답변·서류·트랙 등) */
+export const inset = "rounded-[14px] bg-stone-50";
+
+/** 필터·카테고리 칩. 선택 = 잉크(stone-900), 작은 변형은 sm */
+export const chip = (on: boolean, size: "md" | "sm" = "md") =>
+  `inline-flex shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-full font-semibold transition active:scale-[0.97] ${
+    size === "sm" ? "h-8 px-3 text-[13px]" : "h-[38px] px-4 text-[14px]"
+  } ${on ? "bg-stone-900 text-white" : "bg-white text-stone-700 shadow-card hover:bg-stone-100"}`;
+
+/** 메인 CTA (화면당 하나) */
 export const primaryBtn =
-  "block w-full rounded-xl bg-emerald-600 px-4 py-3 text-center font-semibold text-white hover:bg-emerald-700 disabled:opacity-50";
+  "flex h-[54px] w-full items-center justify-center whitespace-nowrap rounded-[16px] bg-emerald-600 px-5 text-[16px] font-bold text-white transition hover:bg-emerald-700 active:scale-[0.985] disabled:opacity-40 disabled:active:scale-100";
+/** 보조 버튼 */
 export const secondaryBtn =
-  "rounded-xl border border-stone-300 px-3 py-2.5 text-center text-sm font-medium text-stone-800 disabled:opacity-50";
+  "inline-flex h-[46px] items-center justify-center whitespace-nowrap rounded-[14px] bg-stone-100 px-4 text-[15px] font-semibold text-stone-900 transition hover:bg-stone-200 active:scale-[0.985] disabled:opacity-40";
+/** 입력칸 */
 export const input =
-  "w-full rounded-lg border border-stone-300 px-3 py-2 text-sm outline-none focus:border-emerald-600";
-export const select = "rounded-lg border border-stone-300 bg-white px-3 py-2 text-sm";
+  "h-[50px] w-full rounded-[14px] border border-stone-200 bg-white px-4 text-[15px] outline-none transition placeholder:text-stone-400 focus:border-emerald-600 focus:ring-3 focus:ring-emerald-50";
+export const select =
+  "h-[46px] rounded-[14px] border border-stone-200 bg-white px-3 text-[15px] outline-none transition focus:border-emerald-600 focus:ring-3 focus:ring-emerald-50";
+/** 배지 (완료·검증 = emerald, 그 밖 = stone) */
+export const badge = (tone: "ok" | "warn" | "plain" = "plain") =>
+  `inline-flex items-center whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-semibold ${
+    tone === "ok" ? "bg-emerald-50 text-emerald-700" : tone === "warn" ? "bg-amber-50 text-amber-700" : "bg-stone-100 text-stone-600"
+  }`;
 
 /** 06:00 ~ 24:00, 30분 단위 */
 export const TIMES = Array.from({ length: 37 }, (_, i) => {

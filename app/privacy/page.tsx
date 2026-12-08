@@ -14,7 +14,7 @@ const Row = ({ k, v }: { k: string; v: React.ReactNode }) => (
 export default function Privacy() {
   return (
     <PageShell title="개인정보 처리방침" back="/login">
-      <p className="rounded-lg bg-amber-50 p-3 text-xs text-amber-900">법률 검토 전 초안이에요. 시행일 {PRIVACY_VERSION}</p>
+      <p className="rounded-[14px] bg-amber-50 px-4 py-3 text-[13px] text-amber-800">법률 검토 전 초안이에요. 시행일 {PRIVACY_VERSION}</p>
 
       <Card title="1. 수집하는 정보와 목적">
         <dl>

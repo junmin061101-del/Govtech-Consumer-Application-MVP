@@ -7,7 +7,7 @@ export const metadata = { title: "이용약관 · CareOS" };
 export default function Terms() {
   return (
     <PageShell title="이용약관" back="/login">
-      <p className="rounded-lg bg-amber-50 p-3 text-xs text-amber-900">법률 검토 전 초안이에요. 시행일 {TERMS_VERSION}</p>
+      <p className="rounded-[14px] bg-amber-50 px-4 py-3 text-[13px] text-amber-800">법률 검토 전 초안이에요. 시행일 {TERMS_VERSION}</p>
       <Card title="제1조 (목적)">
         <p className="text-sm leading-relaxed text-stone-700">
           이 약관은 CareOS(이하 “서비스”)가 제공하는 돌봄 시설 찾기·신청 안내·빈자리 알림·동네 게시판 서비스의 이용 조건과

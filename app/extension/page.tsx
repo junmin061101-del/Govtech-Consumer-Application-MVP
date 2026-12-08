@@ -5,7 +5,7 @@ export const metadata = { title: "CareOS 신청 도우미 (PC 확장 프로그�
 export default function ExtensionGuide() {
   return (
     <PageShell title="CareOS 신청 도우미" back="/agent">
-      <p className="rounded-lg bg-amber-50 p-3 text-xs text-amber-900">
+      <p className="rounded-[14px] bg-amber-50 px-4 py-3 text-[13px] text-amber-800">
         시험판(0.1)이에요. 컴퓨터의 Chrome·Edge 에서만 쓸 수 있어요 (휴대폰 브라우저는 확장 프로그램을 지원하지 않아요).
       </p>
 

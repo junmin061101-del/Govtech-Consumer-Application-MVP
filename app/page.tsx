@@ -337,17 +337,17 @@ function MapApp({ profile, regions, flags }: { profile: ProfileView | null; regi
             onClick={onHere}
             disabled={loc.busy}
             aria-pressed={usingHere}
-            className={`rounded-full px-3.5 py-2 text-sm font-semibold shadow-md ${
-              usingHere ? "bg-emerald-600 text-white" : "bg-white text-stone-800"
+            className={`h-[38px] whitespace-nowrap rounded-full px-4 text-[14px] font-semibold shadow-float transition active:scale-95 ${
+              usingHere ? "bg-stone-900 text-white" : "bg-white text-stone-800"
             }`}
           >
             {loc.busy ? "위치 확인 중…" : usingHere ? `📍 ${filters.center?.label.replace("내 위치 · ", "")} · 끄기` : "📍 내 위치"}
           </button>
-          {loc.error && <p className="max-w-56 rounded-lg bg-white/95 px-2.5 py-1.5 text-xs text-red-600 shadow">{loc.error}</p>}
+          {loc.error && <p className="max-w-56 rounded-[12px] bg-white px-3 py-2 text-[12px] text-red-600 shadow-float">{loc.error}</p>}
         </div>
       </div>
 
-      <section style={{ gridArea: "list" }} className="min-h-0 overflow-y-auto border-t border-stone-200 bg-white">
+      <section style={{ gridArea: "list" }} className="min-h-0 overflow-y-auto bg-stone-50">
         {error ? (
           <p className="p-6 text-center text-sm text-red-600">{error}</p>
         ) : !meta ? (
@@ -379,17 +379,17 @@ function MapApp({ profile, regions, flags }: { profile: ProfileView | null; regi
           />
         )}
         {compareItems.length > 0 && (
-          <div className="sticky bottom-0 z-10 flex items-center gap-2 border-t border-stone-200 bg-white/95 px-3 py-2 backdrop-blur">
-            <p className="min-w-0 flex-1 truncate text-xs text-stone-600">
+          <div className="sticky bottom-2 z-10 mx-3 flex animate-pop-in items-center gap-2 rounded-[18px] bg-stone-900 px-4 py-2.5 text-white shadow-float">
+            <p className="min-w-0 flex-1 truncate text-[13px] text-stone-200">
               비교 {compareItems.length}/{MAX_COMPARE} · {compareItems.map((m) => m.facility.name).join(", ")}
             </p>
-            <button onClick={() => setCompareItems([])} className="shrink-0 text-xs text-stone-400 underline">
+            <button onClick={() => setCompareItems([])} className="shrink-0 whitespace-nowrap text-[12px] text-stone-400 underline">
               비우기
             </button>
             <button
               onClick={() => setCompareOpen(true)}
               disabled={compareItems.length < 2}
-              className="shrink-0 rounded-full bg-emerald-600 px-3.5 py-1.5 text-xs font-semibold text-white disabled:opacity-40"
+              className="h-9 shrink-0 whitespace-nowrap rounded-full bg-emerald-600 px-4 text-[13px] font-bold text-white transition active:scale-95 disabled:opacity-40"
             >
               {compareItems.length < 2 ? "1곳 더 담기" : "비교하기"}
             </button>

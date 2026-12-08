@@ -5,7 +5,7 @@ import type { Combo } from "@/lib/combos";
 import { KIND_META } from "@/lib/kinds";
 import { availability } from "@/lib/status";
 import type { Facility, Match } from "@/lib/types";
-import { chip } from "@/lib/ui";
+import { badge, chip, primaryBtn, secondaryBtn } from "@/lib/ui";
 import type { WidenStep } from "@/lib/widen";
 import Reviews from "./Reviews";
 import BlogPosts from "./BlogPosts";
@@ -27,15 +27,15 @@ export function SummaryTiles({ matches, full }: { matches: Match[]; full: Match[
   const tiles = [
     { label: "조건에 맞는 곳", value: matches.length, tone: "text-stone-900" },
     { label: "이용 가능 확인", value: available, tone: "text-emerald-700" },
-    { label: "야간·주말 운영", value: extended, tone: "text-violet-700" },
-    full.length > 0 ? { label: "정원 찬 곳", value: full.length, tone: "text-amber-700" } : { label: "500m 안", value: near, tone: "text-sky-700" },
+    { label: "야간·주말 운영", value: extended, tone: "text-stone-900" },
+    full.length > 0 ? { label: "정원 찬 곳", value: full.length, tone: "text-amber-700" } : { label: "500m 안", value: near, tone: "text-stone-900" },
   ];
   return (
-    <dl className="grid grid-cols-4 gap-2 border-b border-stone-200 bg-stone-50 px-3 py-3">
+    <dl className="grid grid-cols-4 gap-2 px-4 pb-1 pt-3">
       {tiles.map((t) => (
-        <div key={t.label} className="rounded-xl border border-stone-200 bg-white px-2 py-2 shadow-sm">
-          <dt className="truncate text-[10px] text-stone-500">{t.label}</dt>
-          <dd className={`text-lg font-bold leading-tight ${t.tone}`}>{t.value}</dd>
+        <div key={t.label} className="rounded-[16px] bg-white px-3 py-2.5 shadow-card">
+          <dt className="truncate whitespace-nowrap text-[11px] text-stone-500">{t.label}</dt>
+          <dd className={`num text-[22px] font-extrabold leading-tight ${t.tone}`}>{t.value}</dd>
         </div>
       ))}
     </dl>
@@ -56,8 +56,8 @@ function CompareToggle({ id, compare }: { id: string; compare?: CompareState }) 
         e.stopPropagation();
         compare.toggle(id);
       }}
-      className={`shrink-0 rounded-full border px-2.5 py-1 text-[11px] font-medium disabled:opacity-40 ${
-        on ? "border-emerald-600 bg-emerald-600 text-white" : "border-stone-300 text-stone-600"
+      className={`h-8 shrink-0 whitespace-nowrap rounded-full px-3 text-[12px] font-semibold transition active:scale-95 disabled:opacity-40 ${
+        on ? "bg-stone-900 text-white" : "bg-stone-100 text-stone-600 hover:bg-stone-200"
       }`}
     >
       {on ? "✓ 비교" : "+ 비교"}
@@ -68,11 +68,7 @@ function CompareToggle({ id, compare }: { id: string; compare?: CompareState }) 
 export function StatusBadge({ facility }: { facility: Facility }) {
   const a = availability(facility);
   return (
-    <span
-      className={`inline-block rounded px-1.5 py-0.5 text-[11px] font-medium ${
-        a.status === "available" ? "bg-emerald-50 text-emerald-700" : "bg-amber-50 text-amber-800"
-      }`}
-    >
+    <span className={badge(a.status === "available" ? "ok" : "warn")}>
       {a.label}
       {a.asOf && <span className="font-normal text-stone-500"> · {a.asOf} 기준</span>}
     </span>
@@ -96,17 +92,17 @@ function Row({
   const cap = f.capacity !== null && f.enrolled !== null ? `정원 ${f.capacity} · 현원 ${f.enrolled}` : f.capacity !== null ? `정원 ${f.capacity}` : null;
   const feats = features(f);
   return (
-    <li className="relative px-3 py-1.5">
+    <li className="relative px-4 py-1">
       {/* 카드(시설 열기)와 비교 버튼은 형제로 둔다: 버튼을 카드 안에 넣으면 누를 때 카드까지 열린다 */}
       <button
         type="button"
         onClick={() => onSelect(f.id)}
-        className={`flex w-full items-center gap-3 rounded-xl border bg-white py-2.5 pl-3 text-left shadow-sm transition hover:border-emerald-300 ${
-          compare ? "pr-20" : "pr-3"
-        } ${selected ? "border-emerald-500 ring-1 ring-emerald-500" : "border-stone-200"}`}
+        className={`flex w-full items-center gap-3 rounded-[20px] bg-white py-3.5 pl-3.5 text-left shadow-card transition active:scale-[0.99] ${
+          compare ? "pr-28" : "pr-9"
+        } ${selected ? "ring-2 ring-emerald-600" : ""}`}
       >
         <span
-          className="grid h-11 w-11 shrink-0 place-items-center rounded-xl text-sm font-bold text-white"
+          className="num grid h-10 w-10 shrink-0 place-items-center rounded-[12px] text-[15px] font-bold text-white"
           style={{ background: KIND_META[f.kind].color }}
           title={f.vacancy !== null ? `빈자리(추정) ${f.vacancy}명` : KIND_META[f.kind].label}
         >
@@ -114,26 +110,29 @@ function Row({
         </span>
         <span className="min-w-0 flex-1">
           <span className="flex items-center gap-1.5">
-            <span className="truncate text-sm font-semibold text-stone-900">{f.name}</span>
+            <span className="truncate text-[15px] font-bold text-stone-900">{f.name}</span>
             {fmtDist(distanceM) && <span className="shrink-0 text-[11px] text-stone-400">{fmtDist(distanceM)}</span>}
           </span>
-          <span className="block truncate text-xs text-stone-500">
+          <span className="block truncate text-[12px] text-stone-500">
             {KIND_META[f.kind].label}
             {f.kind === "daycare" && f.type ? ` (${f.type})` : ""} · {f.address.replace("서울특별시 ", "")}
           </span>
           <span className="mt-1 flex flex-wrap items-center gap-1 text-[11px]">
             {showBadge && <StatusBadge facility={f} />}
-            {cap && <span className="rounded bg-stone-100 px-1.5 py-0.5 text-stone-600">{cap}</span>}
-            <span className="rounded bg-stone-100 px-1.5 py-0.5 text-stone-600">평일 {weekdayHours(f).replace(" (기본 보육시간)", "")}</span>
+            {cap && <span className={`${badge()} num`}>{cap}</span>}
+            <span className={`${badge()} num`}>평일 {weekdayHours(f).replace(" (기본 보육시간)", "")}</span>
             {feats.map((x) => (
-              <span key={x} className="rounded bg-violet-50 px-1.5 py-0.5 text-violet-700">
+              <span key={x} className={badge()}>
                 {x}
               </span>
             ))}
           </span>
         </span>
       </button>
-      <span className="absolute right-6 top-1/2 -translate-y-1/2">
+      <span className="pointer-events-none absolute right-8 top-1/2 -translate-y-1/2 text-[20px] text-stone-300" aria-hidden>
+        ›
+      </span>
+      <span className="absolute right-14 top-1/2 -translate-y-1/2">
         <CompareToggle id={f.id} compare={compare} />
       </span>
     </li>
@@ -192,7 +191,7 @@ export function ResultList({
           </div>
         )}
         {onAlert && (
-          <button onClick={onAlert} className="block w-full rounded-xl bg-emerald-600 px-4 py-3 text-center font-semibold text-white">
+          <button onClick={onAlert} className={primaryBtn}>
             🔔 이 조건으로 빈자리 알림 받기
           </button>
         )}
@@ -203,7 +202,7 @@ export function ResultList({
   return (
     <>
       <SummaryTiles matches={matches} full={full} />
-      <ul className="py-1.5">
+      <ul className="py-2">
         {matches.map((m) => (
           <Row key={m.facility.id} m={m} selected={m.facility.id === selectedId} onSelect={onSelect} showBadge={showBadge} compare={compare} />
         ))}
@@ -246,7 +245,7 @@ function ComboList({ combos, onSelect }: { combos: Combo[]; onSelect: (id: strin
       <p className="font-semibold text-stone-800">한 곳으로는 어렵지만, 두 곳을 이어서 맡길 수 있어요</p>
       <ul className="space-y-2">
         {combos.map((c) => (
-          <li key={`${c.first.id}-${c.second.id}`} className="rounded-xl border border-stone-200 bg-white p-3">
+          <li key={`${c.first.id}-${c.second.id}`} className="rounded-[20px] bg-white p-4 shadow-card">
             <button className="block w-full text-left" onClick={() => onSelect(c.first.id)}>
               <span className="text-xs text-stone-500">~{c.handoff}</span>{" "}
               <span className="font-semibold text-stone-900">{c.first.name}</span>
@@ -262,6 +261,32 @@ function ComboList({ combos, onSelect }: { combos: Combo[]; onSelect: (id: strin
       <p className="text-xs text-stone-500">이동은 보호자가 맡는다고 가정했어요. 두 시설 모두 운영 시간을 꼭 확인해 주세요.</p>
     </div>
   );
+}
+
+/** 시설 종류별 신청 단계와 준비 서류 (상세의 단계 가이드) */
+function applySteps(f: Facility): { steps: string[]; docs: string[] } {
+  if (f.kind === "daycare") {
+    return {
+      steps: [
+        "아이사랑에 로그인해요 (간편인증·인증서·아이디)",
+        "등록대기 아동등록으로 아이를 먼저 등록해요",
+        `등록대기 신청에서 '${f.name}'을(를) 검색해 신청해요`,
+        "우선순위(맞벌이·다자녀 등)를 고르고 증빙을 확인해요",
+        "신청현황에서 대기 순번을 확인하고, 자리가 나면 연락을 받아요",
+      ],
+      docs: ["보호자 본인 인증", "맞벌이: 부모 각각 재직·사업 증빙", "다자녀·형제 재원: 가족관계 서류", "수급·차상위·한부모·장애: 해당 증명"],
+    };
+  }
+  if (f.kind === "kindergarten") {
+    return {
+      steps: ["처음학교로에 로그인해요", `'${f.name}' 모집 요강과 일정을 확인해요`, "기간 안에 일반·우선모집을 신청해요", "선발 결과를 확인하고 등록해요"],
+      docs: ["보호자 본인 인증", "우선모집 대상이면 해당 증빙"],
+    };
+  }
+  return {
+    steps: ["시설에 전화로 이용 대상·자리 여부를 물어요", "방문 상담 일정을 잡아요", "시설 안내에 따라 이용 신청서를 내요"],
+    docs: ["시설에서 안내하는 서류 (대상 확인용 증빙 등)"],
+  };
 }
 
 export function FacilityDetail({
@@ -282,167 +307,173 @@ export function FacilityDetail({
   const { facility: f, hours } = match;
   const meta = KIND_META[f.kind];
   const dial = f.phone.replace(/[^0-9+]/g, "");
-  const btn = "flex-1 rounded-xl border border-stone-300 px-3 py-2.5 text-center text-sm font-medium text-stone-800";
+  const guide = applySteps(f);
+  const linkCard =
+    "flex items-center gap-3 rounded-[16px] border border-stone-200 bg-white px-4 py-3 transition hover:border-emerald-600 active:scale-[0.99]";
 
   return (
-    <div className="space-y-4 p-4">
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          <span
-            className="rounded px-1.5 py-0.5 text-xs font-medium text-white"
-            style={{ background: meta.color }}
-          >
-            {meta.label}
-          </span>
-          {f.kind === "daycare" && f.type && (
-            <span className="ml-1 rounded bg-stone-100 px-1.5 py-0.5 text-xs text-stone-600">{f.type}</span>
-          )}
-          <h2 className="mt-1 text-lg font-bold leading-tight text-stone-900">{f.name}</h2>
-          <p className="mt-0.5 text-sm text-stone-500">{f.address.replace("서울특별시 ", "")}</p>
-          <div className="mt-1">
-            <StatusBadge facility={f} />
+    <div className="space-y-3 p-4">
+      {/* 요약 헤더 카드 */}
+      <section className="animate-pop-in rounded-[22px] bg-white p-5 shadow-card">
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-semibold text-white" style={{ background: meta.color }}>
+                {meta.label}
+              </span>
+              {f.kind === "daycare" && f.type && <span className={badge()}>{f.type}</span>}
+              <StatusBadge facility={f} />
+            </div>
+            <h2 className="mt-2 text-[22px] font-extrabold leading-tight text-stone-900">{f.name}</h2>
+            <p className="mt-1 select-text text-[14px] text-stone-500">{f.address.replace("서울특별시 ", "")}</p>
+          </div>
+          <div className="flex shrink-0 items-center gap-1">
+            <CompareToggle id={f.id} compare={compare} />
+            <button onClick={onClose} aria-label="닫기" className="-mr-2 grid h-10 w-10 place-items-center rounded-[12px] text-stone-500 hover:bg-stone-100">
+              ✕
+            </button>
           </div>
         </div>
-        <div className="flex shrink-0 items-center gap-1">
-          <CompareToggle id={f.id} compare={compare} />
-          <button onClick={onClose} aria-label="닫기" className="-mr-1 rounded-full p-2 text-stone-500 hover:bg-stone-100">
-            ✕
-          </button>
-        </div>
-      </div>
 
-      <dl className="grid grid-cols-2 gap-3 rounded-xl bg-stone-50 p-3 text-sm">
-        <div>
-          <dt className="text-xs text-stone-500">빈자리{f.vacancy !== null && "(추정)"}</dt>
-          {f.vacancy !== null ? (
-            <>
-              <dd className="text-xl font-bold text-emerald-700">{f.vacancy}명</dd>
-              <dd className="text-xs text-stone-500">
-                정원 {f.capacity} / 현원 {f.enrolled}
-              </dd>
-            </>
-          ) : (
-            <>
-              <dd className="text-base font-bold text-stone-700">정보 없음</dd>
-              <dd className="text-xs text-stone-500">시설에 직접 문의해 주세요</dd>
-            </>
-          )}
-        </div>
-        <div>
-          <dt className="text-xs text-stone-500">요청 시간대</dt>
-          <dd className={`font-medium ${hours.confidence === "needs-check" ? "text-amber-700" : "text-stone-800"}`}>
-            {hours.confidence === "needs-check" && <span aria-hidden>⚠ </span>}
-            {hours.label}
-          </dd>
-          <dd className="text-xs text-stone-500">
-            {age !== null ? `만 ${age}세 이용 가능` : `대상 만 ${meta.ages[0]}~${meta.ages[1]}세`}
-          </dd>
-        </div>
-      </dl>
-
-      {/* 아이사랑 '정보 더보기'처럼 유형·특성·정원/현원·운영시간을 표로 */}
-      <div className="overflow-hidden rounded-xl border border-stone-200">
-        <dl className="divide-y divide-stone-100 text-sm">
-          {facts(match)
-            .filter((x) => more || ["kind", "features", "capacity", "hours", "ages"].includes(x.key))
-            .map((x) => (
-              <div key={x.key} className="grid grid-cols-[6.5rem_1fr] gap-2 px-3 py-2">
-                <dt className="text-xs text-stone-500">{x.label}</dt>
-                <dd className="text-xs font-medium text-stone-800">{x.value}</dd>
-              </div>
-            ))}
+        <dl className="mt-4 grid grid-cols-2 gap-2">
+          <div className="rounded-[14px] bg-stone-50 p-3.5">
+            <dt className="text-[12px] text-stone-500">빈자리{f.vacancy !== null && "(추정)"}</dt>
+            {f.vacancy !== null ? (
+              <>
+                <dd className="num text-[28px] font-extrabold leading-tight text-emerald-700">
+                  {f.vacancy}
+                  <span className="text-[15px] font-bold">명</span>
+                </dd>
+                <dd className="num text-[12px] text-stone-500">
+                  정원 {f.capacity} · 현원 {f.enrolled}
+                </dd>
+              </>
+            ) : (
+              <>
+                <dd className="text-[17px] font-bold text-stone-700">정보 없음</dd>
+                <dd className="text-[12px] text-stone-500">시설에 직접 문의</dd>
+              </>
+            )}
+          </div>
+          <div className="rounded-[14px] bg-stone-50 p-3.5">
+            <dt className="text-[12px] text-stone-500">요청 시간대</dt>
+            <dd className={`text-[15px] font-bold leading-snug ${hours.confidence === "needs-check" ? "text-amber-700" : "text-stone-900"}`}>
+              {hours.confidence === "needs-check" && <span aria-hidden>⚠ </span>}
+              {hours.label}
+            </dd>
+            <dd className="text-[12px] text-stone-500">{age !== null ? `만 ${age}세 이용 가능` : `대상 만 ${meta.ages[0]}~${meta.ages[1]}세`}</dd>
+          </div>
         </dl>
-        <button
-          type="button"
-          onClick={() => setMore((v) => !v)}
-          className="block w-full border-t border-stone-100 bg-stone-50 py-1.5 text-center text-xs font-medium text-stone-600"
-        >
-          {more ? "정보 접기 ▴" : "정보 더보기 ▾"}
-        </button>
-      </div>
 
-      {(f.staff != null || f.waitlist) && (
-        <p className="text-xs text-stone-600">
-          {f.staff != null && `교직원 ${f.staff}명`}
-          {f.staff != null && f.waitlist && " · "}
-          {f.waitlist &&
-            (age !== null && age <= 5
-              ? `만 ${age}세 입소대기 ${f.waitlist[age]}명`
-              : `입소대기 ${f.waitlist.reduce((a, b) => a + b, 0)}명`)}
-          {f.asOf && ` (기준일 ${f.asOf})`}
-        </p>
-      )}
-
-      <p className="text-xs leading-relaxed text-stone-500">
-        {f.vacancy !== null
-          ? `빈자리는 정원과 현원 차이로 계산한 추정치예요(기준일 ${f.asOf || "-"}). 연령별 정원·대기 순번에 따라 실제 입소는 다를 수 있으니 신청 전 시설에 확인해 주세요.`
-          : "이 시설은 정원·빈자리 공개 정보가 없어 카카오맵 등록 정보로 위치와 연락처만 보여드려요. 이용 가능 여부와 운영 시간은 시설에 확인해 주세요."}
-        {f.kind === "localcenter" && f.vacancy !== null && " 지역아동센터는 이용 대상 기준이 있을 수 있어 시설에 먼저 문의해 주세요."}
-      </p>
-
-      <div className="space-y-2">
-        {meta.apply ? (
-          <a
-            href={meta.apply.url}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="block rounded-xl bg-emerald-600 px-4 py-3 text-center font-semibold text-white hover:bg-emerald-700"
-          >
-            {meta.apply.label} ↗
-          </a>
-        ) : dial ? (
-          <a
-            href={`tel:${dial}`}
-            className="block rounded-xl bg-emerald-600 px-4 py-3 text-center font-semibold text-white hover:bg-emerald-700"
-          >
-            전화로 이용 문의하기
-          </a>
-        ) : null}
-        <div className="flex gap-2">
-          {dial && meta.apply && (
-            <a href={`tel:${dial}`} className={btn}>
-              전화
-            </a>
-          )}
-          {f.homepage && (
-            <a href={f.homepage} target="_blank" rel="noopener noreferrer" className={btn}>
-              홈페이지
-            </a>
-          )}
-          <a
-            href={`https://map.kakao.com/link/to/${encodeURIComponent(f.name)},${f.lat},${f.lng}`}
-            target="_blank"
-            rel="noopener noreferrer"
-            className={btn}
-          >
-            길찾기
-          </a>
-        </div>
         {onAlert && (
-          <button onClick={onAlert} className="block w-full rounded-xl border border-emerald-600 px-4 py-2.5 text-center text-sm font-semibold text-emerald-700">
+          <button onClick={onAlert} className={`${secondaryBtn} mt-3 w-full`}>
             🔔 이 시설 빈자리 알림 받기
           </button>
         )}
-      </div>
+      </section>
 
-      <div className="space-y-1.5">
-        <p className="text-xs font-semibold text-stone-700">후기·평판 보기</p>
+      {/* 정보·운영시간 표 */}
+      <section className="rounded-[20px] bg-white p-5 shadow-card">
+        <h3 className="mb-3 text-[15px] font-bold">시설 정보</h3>
+        <dl className="divide-y divide-stone-100 overflow-hidden rounded-[14px] bg-stone-50">
+          {facts(match)
+            .filter((x) => more || ["kind", "features", "capacity", "hours", "ages"].includes(x.key))
+            .map((x) => (
+              <div key={x.key} className="grid grid-cols-[6.5rem_1fr] gap-2 px-4 py-2.5">
+                <dt className="text-[13px] text-stone-500">{x.label}</dt>
+                <dd className="num select-text text-[13px] font-semibold text-stone-800">{x.value}</dd>
+              </div>
+            ))}
+        </dl>
+        <button type="button" onClick={() => setMore((v) => !v)} className="mt-2 w-full py-1.5 text-center text-[13px] font-semibold text-stone-500">
+          {more ? "정보 접기 ▴" : "정보 더보기 ▾"}
+        </button>
+        <p className="text-[12px] leading-relaxed text-stone-400">
+          {f.vacancy !== null
+            ? `빈자리는 정원과 현원 차이로 계산한 추정치예요(기준일 ${f.asOf || "-"}). 연령별 정원·대기 순번에 따라 실제 입소는 다를 수 있으니 신청 전 시설에 확인해 주세요.`
+            : "이 시설은 정원·빈자리 공개 정보가 없어요. 이용 가능 여부와 운영 시간은 시설에 확인해 주세요."}
+          {f.kind === "localcenter" && " 지역아동센터는 이용 대상 기준이 있을 수 있어 시설에 먼저 문의해 주세요."}
+        </p>
+      </section>
+
+      {/* 단계별 신청 가이드 */}
+      <section className="rounded-[20px] bg-white p-5 shadow-card">
+        <h3 className="mb-4 text-[15px] font-bold">이렇게 신청해요</h3>
+        <ol className="relative space-y-4">
+          {guide.steps.map((step, i) => (
+            <li key={step} className="relative flex gap-3">
+              {i < guide.steps.length - 1 && <span aria-hidden className="absolute left-[13px] top-7 h-[calc(100%-4px)] w-[2px] bg-stone-100" />}
+              <span className="num grid h-7 w-7 shrink-0 place-items-center rounded-full bg-stone-900 text-[13px] font-bold text-white">{i + 1}</span>
+              <p className="pt-1 text-[14px] leading-snug text-stone-800">{step}</p>
+            </li>
+          ))}
+        </ol>
+        <div className="mt-4 rounded-[14px] bg-stone-50 p-4">
+          <p className="mb-2 text-[13px] font-bold text-stone-700">준비 서류</p>
+          <ul className="space-y-1 text-[13px] text-stone-600">
+            {guide.docs.map((d) => (
+              <li key={d}>· {d}</li>
+            ))}
+          </ul>
+        </div>
+      </section>
+
+      {/* 공식 링크 */}
+      <section className="space-y-2">
+        {meta.apply && (
+          <a href={meta.apply.url} target="_blank" rel="noopener noreferrer" className={primaryBtn}>
+            {meta.apply.label} ↗
+          </a>
+        )}
+        {dial && (
+          <a href={`tel:${dial}`} className={linkCard}>
+            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-[12px] bg-stone-100" aria-hidden>
+              📞
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block text-[14px] font-bold text-stone-900">전화 문의</span>
+              <span className="num block text-[12px] text-stone-500">{f.phone}</span>
+            </span>
+            <span aria-hidden className="text-stone-300">
+              ›
+            </span>
+          </a>
+        )}
+        {f.homepage && (
+          <a href={f.homepage} target="_blank" rel="noopener noreferrer" className={linkCard}>
+            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-[12px] bg-stone-100" aria-hidden>
+              🏠
+            </span>
+            <span className="min-w-0 flex-1 text-[14px] font-bold text-stone-900">시설 홈페이지</span>
+            <span aria-hidden className="text-stone-300">
+              ↗
+            </span>
+          </a>
+        )}
+        <a href={`https://map.kakao.com/link/to/${encodeURIComponent(f.name)},${f.lat},${f.lng}`} target="_blank" rel="noopener noreferrer" className={linkCard}>
+          <span className="grid h-10 w-10 shrink-0 place-items-center rounded-[12px] bg-stone-100" aria-hidden>
+            🧭
+          </span>
+          <span className="min-w-0 flex-1 text-[14px] font-bold text-stone-900">길찾기 (카카오맵)</span>
+          <span aria-hidden className="text-stone-300">
+            ↗
+          </span>
+        </a>
+      </section>
+
+      {/* 후기·평판 */}
+      <section className="space-y-2.5 rounded-[20px] bg-white p-5 shadow-card">
+        <h3 className="text-[15px] font-bold">후기·평판</h3>
         <div className="flex gap-2">
           {reviewLinks(f).map((l) => (
-            <a
-              key={l.id}
-              href={l.url}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="flex-1 rounded-xl border border-stone-300 px-2 py-2 text-center text-xs font-medium text-stone-800"
-            >
+            <a key={l.id} href={l.url} target="_blank" rel="noopener noreferrer" className={`${chip(false, "sm")} flex-1 bg-stone-100 shadow-none`}>
               {l.label} ↗
             </a>
           ))}
         </div>
         <BlogPosts key={f.id} name={f.name} address={f.address} />
         <p className="text-[11px] leading-snug text-stone-400">외부 사이트로 이동해요. 블로그 후기는 개인 의견이며 협찬 글이 섞여 있을 수 있어요.</p>
-      </div>
+      </section>
 
       <Reviews facilityId={f.id} />
     </div>

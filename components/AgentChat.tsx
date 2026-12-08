@@ -137,6 +137,27 @@ function Rich({ text }: { text: string }) {
   );
 }
 
+/** 답변에 들어 있는 출처 링크를 아래에 칩으로 모아 보여 준다 */
+function SourceChips({ text }: { text: string }) {
+  const links = [...new Map([...text.matchAll(/\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/g)].map((m) => [m[2], m[1]])).entries()].slice(0, 4);
+  if (links.length === 0) return null;
+  return (
+    <div className="mt-3 flex flex-wrap gap-1.5 border-t border-stone-100 pt-2.5">
+      {links.map(([url, label]) => (
+        <a
+          key={url}
+          href={url}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="inline-flex h-7 max-w-full items-center truncate whitespace-nowrap rounded-full bg-stone-100 px-2.5 text-[12px] font-semibold text-stone-700 hover:bg-stone-200"
+        >
+          🔗 {label}
+        </a>
+      ))}
+    </div>
+  );
+}
+
 export type AgentVariant = "page" | "sheet" | "pip";
 
 /**
@@ -344,21 +365,25 @@ export default function AgentChat({ variant = "page", actions }: { variant?: Age
 
   return (
     <main className={`${compact ? "h-full" : "h-app"} flex flex-col bg-stone-50 text-stone-900`}>
-      <header className="border-b border-stone-200 bg-white">
-        <div className={`mx-auto flex max-w-2xl items-center gap-2 ${compact ? "px-3 py-2" : "px-4 py-3"}`}>
-          <h1 className={`flex-1 font-bold tracking-tight ${compact ? "text-sm" : "text-base"}`}>AI 상담</h1>
+      <header className={`bg-stone-50 ${compact ? "" : "pt-[env(safe-area-inset-top)]"}`}>
+        <div className={`mx-auto flex h-[52px] max-w-2xl items-center gap-1.5 ${compact ? "px-3" : "px-4"}`}>
+          <h1 className={`flex-1 truncate font-extrabold tracking-[-0.035em] ${compact ? "text-[17px]" : "text-[24px]"}`}>AI 상담</h1>
           <button
             onClick={toggleLocation}
             disabled={locBusy}
             aria-pressed={Boolean(here)}
-            className={`max-w-[55%] truncate rounded-full border px-3 py-1 text-xs ${
-              here ? "border-emerald-600 bg-emerald-50 text-emerald-800" : "border-stone-300 text-stone-600"
+            className={`inline-flex h-8 max-w-[50%] items-center truncate whitespace-nowrap rounded-full px-3 text-[12px] font-semibold transition active:scale-95 ${
+              here ? "bg-stone-900 text-white" : "bg-white text-stone-600 shadow-card"
             }`}
           >
             {locBusy ? "위치 확인 중…" : here ? `📍 ${here.label}` : compact ? "📍 위치" : "📍 현재 위치 사용"}
           </button>
           {messages.length > 0 && (
-            <button onClick={reset} disabled={Boolean(busy)} className="shrink-0 rounded-full border border-stone-300 px-3 py-1 text-xs text-stone-600">
+            <button
+              onClick={reset}
+              disabled={Boolean(busy)}
+              className="inline-flex h-8 shrink-0 items-center whitespace-nowrap rounded-full bg-white px-3 text-[12px] font-semibold text-stone-600 shadow-card transition active:scale-95"
+            >
               새 대화
             </button>
           )}
@@ -367,27 +392,40 @@ export default function AgentChat({ variant = "page", actions }: { variant?: Age
       </header>
 
       <div className="flex-1 overflow-y-auto">
-        <div className="mx-auto max-w-2xl space-y-3 px-4 py-4">
+        <div className="mx-auto max-w-2xl space-y-3 px-4 pb-4 pt-1">
           {view.length === 0 && (
-            <div className={`space-y-4 text-center ${compact ? "pt-2" : "pt-6"}`}>
-              <p className={`font-bold ${compact ? "text-base" : "text-lg"}`}>무엇을 도와드릴까요?</p>
-              <p className="text-sm text-stone-600">
-                필요한 요일·시간을 말하면 AI 가 현재 위치(또는 관심 지역)와 아이 연령을 반영해 시설을 찾고, 최신 안내 문서를 찾아
-                신청 방법·서류·창구를 알려 드려요.
-              </p>
-              <div className="flex flex-col gap-2">
-                {SUGGESTIONS.map((s) => (
-                  <button key={s} onClick={() => send(s)} className="rounded-xl border border-stone-200 bg-white px-4 py-3 text-left text-sm hover:border-emerald-400">
-                    {s}
-                  </button>
-                ))}
+            <div className="animate-pop-in space-y-4">
+              <section className="rounded-[22px] bg-white p-5 shadow-card">
+                <p className="text-[13px] font-semibold text-emerald-700">CareOS AI 상담</p>
+                <h2 className={`mt-1 font-extrabold leading-snug ${compact ? "text-[19px]" : "text-[22px]"}`}>
+                  언제, 어디서 맡길 곳이 필요한지
+                  <br />
+                  편하게 말해 주세요
+                </h2>
+                <p className="mt-2 text-[14px] leading-relaxed text-stone-500">
+                  현재 위치와 아이 연령에 맞춰 시설을 찾고, 신청 방법·서류·창구를 최신 안내로 알려 드려요. 🎤로 말해도 돼요.
+                </p>
+              </section>
+              <div>
+                <p className="mb-2 px-1 text-[13px] font-semibold text-stone-500">이렇게 물어보세요</p>
+                <div className="flex flex-wrap gap-2">
+                  {SUGGESTIONS.map((s) => (
+                    <button
+                      key={s}
+                      onClick={() => send(s)}
+                      className="rounded-full bg-white px-4 py-2.5 text-left text-[14px] font-medium leading-snug text-stone-800 shadow-card transition hover:bg-stone-100 active:scale-[0.98]"
+                    >
+                      {s}
+                    </button>
+                  ))}
+                </div>
               </div>
             </div>
           )}
 
           {view.map((v) =>
             v.kind === "point" ? (
-              <p key={v.key} className="text-xs text-emerald-700">
+              <p key={v.key} className="px-1 text-[12px] font-semibold text-emerald-700">
                 👉 아이사랑 화면에 &lsquo;{v.text}&rsquo; 표시
                 {!extInstalled && <span className="text-stone-400"> (PC 확장 프로그램을 설치하면 화면에 테두리로 보여요)</span>}
               </p>
@@ -396,8 +434,8 @@ export default function AgentChat({ variant = "page", actions }: { variant?: Age
             ) : v.kind === "email" ? (
               <EmailCompose key={v.key} facility={v.text} subject={v.email!.subject} body={v.email!.body} />
             ) : v.kind === "links" ? (
-              <div key={v.key} className="max-w-[92%] space-y-1.5 rounded-2xl border border-stone-200 bg-white px-3.5 py-2.5">
-                <p className="text-xs font-semibold text-stone-700">{v.text} 후기·평판</p>
+              <div key={v.key} className="max-w-[92%] space-y-2 rounded-[18px] rounded-bl-[6px] bg-white px-4 py-3 shadow-card">
+                <p className="text-[13px] font-bold text-stone-800">{v.text} 후기·평판</p>
                 <div className="flex flex-wrap gap-1.5">
                   {v.links!.map((l) => (
                     <a
@@ -405,7 +443,7 @@ export default function AgentChat({ variant = "page", actions }: { variant?: Age
                       href={l.url}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="rounded-full border border-emerald-600 px-3 py-1 text-xs font-medium text-emerald-700"
+                      className="inline-flex h-8 items-center whitespace-nowrap rounded-full bg-stone-100 px-3 text-[12px] font-semibold text-stone-800 transition hover:bg-stone-200"
                     >
                       {l.label} ↗
                     </a>
@@ -418,31 +456,43 @@ export default function AgentChat({ variant = "page", actions }: { variant?: Age
               <div key={v.key} className="flex flex-col items-end gap-1">
                 {v.image && (
                   // eslint-disable-next-line @next/next/no-img-element
-                  <img src={v.image} alt="보낸 화면 캡처" className="max-h-48 max-w-[70%] rounded-xl border border-stone-200 object-contain" />
+                  <img src={v.image} alt="보낸 화면 캡처" className="max-h-48 max-w-[70%] rounded-[16px] object-contain shadow-card" />
                 )}
                 {v.pageInfo && <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] text-emerald-800">📄 아이사랑 화면 정보 첨부</span>}
                 {v.text && (
-                  <p className="max-w-[85%] whitespace-pre-wrap rounded-2xl rounded-tr-sm bg-emerald-600 px-3.5 py-2.5 text-sm text-white">{v.text}</p>
+                  <p className="max-w-[85%] animate-pop-in select-text whitespace-pre-wrap rounded-[18px] rounded-br-[6px] bg-emerald-600 px-4 py-2.5 text-[15px] leading-relaxed text-white">
+                    {v.text}
+                  </p>
                 )}
               </div>
             ) : v.kind === "tool" ? (
-              <p key={v.key} className="text-xs text-stone-400">
+              <p key={v.key} className="px-1 text-[12px] text-stone-400">
                 🔎 {v.text}
               </p>
             ) : (
-              <div key={v.key} className="max-w-[92%] rounded-2xl rounded-tl-sm bg-white px-3.5 py-2.5 text-sm leading-relaxed shadow-sm">
+              <div key={v.key} className="max-w-[92%] animate-pop-in select-text rounded-[18px] rounded-bl-[6px] bg-white px-4 py-3 text-[15px] leading-relaxed shadow-card">
                 <Rich text={v.text} />
+                <SourceChips text={v.text} />
               </div>
             ),
           )}
 
-          {busy && <p className="animate-pulse text-xs text-emerald-700">{busy}</p>}
+          {busy && (
+            <div className="flex items-center gap-2 px-1" aria-live="polite">
+              <span className="inline-flex gap-1 rounded-[18px] rounded-bl-[6px] bg-white px-4 py-3 shadow-card" aria-hidden>
+                {[0, 1, 2].map((i) => (
+                  <span key={i} className="h-1.5 w-1.5 animate-dot rounded-full bg-stone-400" style={{ animationDelay: `${i * 160}ms` }} />
+                ))}
+              </span>
+              <span className="text-[12px] text-stone-500">{busy}</span>
+            </div>
+          )}
           {(error || locError || speech.error) && <p className="text-sm text-red-600">{error ?? locError ?? speech.error}</p>}
           <div ref={bottom} />
         </div>
       </div>
 
-      <div className="border-t border-stone-200 bg-white">
+      <div className="bg-stone-50 pb-[env(safe-area-inset-bottom)]">
         {pageInfo && !shot && (
           <div className="mx-auto flex max-w-2xl items-center gap-2 px-4 pt-3 text-[11px] text-emerald-800">
             📄 아이사랑 화면 정보가 첨부됐어요. 궁금한 걸 적거나 그대로 &lsquo;보내기&rsquo;를 눌러 주세요.
@@ -454,7 +504,7 @@ export default function AgentChat({ variant = "page", actions }: { variant?: Age
         {shot && (
           <div className="mx-auto flex max-w-2xl items-start gap-2 px-4 pt-3">
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={shot.preview} alt="보낼 화면 캡처" className="h-20 w-auto rounded-lg border border-stone-200" />
+            <img src={shot.preview} alt="보낼 화면 캡처" className="h-20 w-auto rounded-[12px] shadow-card" />
             <p className="flex-1 text-[11px] leading-snug text-amber-800">
               주민등록번호·아이 이름 같은 개인정보가 보이면 &lsquo;빼기&rsquo; 후 그 부분을 가려서 다시 찍어 주세요. 이 이미지는 답을 만들 때
               Google Gemini 로 보내고 서버에 저장하지 않아요.
@@ -483,7 +533,7 @@ export default function AgentChat({ variant = "page", actions }: { variant?: Age
           }}
         />
         <form
-          className="mx-auto flex max-w-2xl gap-2 px-4 py-3"
+          className="mx-auto flex max-w-2xl items-center gap-1.5 px-3 py-2.5"
           onSubmit={(e) => {
             e.preventDefault();
             void send(input);
@@ -496,8 +546,8 @@ export default function AgentChat({ variant = "page", actions }: { variant?: Age
               disabled={Boolean(busy)}
               aria-pressed={speech.listening}
               aria-label={speech.listening ? "음성 입력 멈추기" : "음성으로 묻기"}
-              className={`shrink-0 rounded-full border px-3 text-base disabled:opacity-50 ${
-                speech.listening ? "animate-pulse border-red-500 bg-red-50 text-red-600" : "border-stone-300 text-stone-600"
+              className={`grid h-11 w-11 shrink-0 place-items-center rounded-full text-[18px] transition active:scale-95 disabled:opacity-50 ${
+                speech.listening ? "animate-pulse bg-red-50 text-red-600 ring-2 ring-red-200" : "bg-white text-stone-600 shadow-card"
               }`}
             >
               🎤
@@ -510,12 +560,12 @@ export default function AgentChat({ variant = "page", actions }: { variant?: Age
               disabled={Boolean(busy)}
               aria-label="화면 캡처·사진 보내기"
               aria-expanded={camMenu}
-              className="h-full rounded-full border border-stone-300 px-3 text-base text-stone-600 disabled:opacity-50"
+              className="grid h-11 w-11 place-items-center rounded-full bg-white text-[18px] text-stone-600 shadow-card transition active:scale-95 disabled:opacity-50"
             >
               📷
             </button>
             {camMenu && (
-              <div className="absolute bottom-full left-0 z-20 mb-2 w-48 overflow-hidden rounded-xl border border-stone-200 bg-white text-xs shadow-lg">
+              <div className="absolute bottom-full left-0 z-20 mb-2 w-52 animate-pop-in overflow-hidden rounded-[16px] bg-white text-[13px] shadow-float">
                 <button
                   type="button"
                   className="block w-full px-3 py-2.5 text-left hover:bg-stone-50"
@@ -541,18 +591,22 @@ export default function AgentChat({ variant = "page", actions }: { variant?: Age
             )}
           </div>
           <input
-            className="w-full rounded-full border border-stone-300 px-4 py-2.5 text-sm outline-none focus:border-emerald-600"
+            className="h-11 w-full min-w-0 rounded-full border border-stone-200 bg-white px-4 text-[15px] outline-none transition placeholder:text-stone-400 focus:border-emerald-600 focus:ring-3 focus:ring-emerald-50"
             placeholder={speech.listening ? "듣고 있어요… 말을 마치면 바로 보내요" : "예: 상도동에서 평일 7시~21시 만 3세"}
             value={input}
             maxLength={500}
             onChange={(e) => setInput(e.target.value)}
             disabled={Boolean(busy)}
           />
-          <button className="shrink-0 rounded-full bg-emerald-600 px-4 text-sm font-semibold text-white disabled:opacity-50" disabled={Boolean(busy) || (!input.trim() && !shot && !pageInfo)}>
-            보내기
+          <button
+            aria-label="보내기"
+            className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-emerald-600 text-[18px] font-bold text-white transition hover:bg-emerald-700 active:scale-95 disabled:bg-stone-300"
+            disabled={Boolean(busy) || (!input.trim() && !shot && !pageInfo)}
+          >
+            ↑
           </button>
         </form>
-        <p className={`mx-auto max-w-2xl px-4 pb-3 text-[11px] leading-snug text-stone-400 ${compact ? "line-clamp-2" : ""}`}>
+        <p className={`mx-auto max-w-2xl px-5 pb-2.5 text-[11px] leading-snug text-stone-400 ${compact ? "line-clamp-2" : "line-clamp-3"}`}>
           AI 답변은 틀릴 수 있어요. 빈자리는 공개자료 기준 추정이니 시설에 꼭 확인하고, 자격·입소 여부는 공식 창구에서 확인해 주세요.
           아이 이름·연락처 같은 개인정보는 적지 마세요. 입력한 문장은 답변을 만들 때 Google Gemini(Vertex AI)로 보내요.{" "}
           {speech.supported && "음성 입력은 브라우저(Google·Apple 등)의 음성 인식으로 글자로 바뀌어요. "}

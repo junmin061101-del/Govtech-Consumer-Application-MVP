@@ -5,7 +5,7 @@ import { searchPlaces, type PlaceHit } from "@/lib/kakao";
 import { walkMinToM } from "@/lib/filter";
 import { useAuth } from "./AuthProvider";
 import { KIND_META, KIND_ORDER } from "@/lib/kinds";
-import { chip, TIMES } from "@/lib/ui";
+import { chip, input, primaryBtn, select, TIMES } from "@/lib/ui";
 import { WALK_STEPS } from "@/lib/widen";
 import { AGES, type Day, type FacilityKind, type Filters } from "@/lib/types";
 
@@ -70,26 +70,22 @@ export default function FilterBar({
   const walkMin = Math.round(filters.radiusM / 67);
 
   return (
-    <div className="border-b border-stone-200 bg-white">
-      <div className="flex items-center justify-between px-4 pt-3">
-        <div className="flex min-w-0 items-center gap-2">
-          <h1 className="shrink-0 text-base font-bold tracking-tight text-stone-900">
-            CareOS <span className="font-medium text-stone-500">돌봄지도</span>
-          </h1>
-        </div>
-        <span className="shrink-0 pl-2 text-xs text-stone-500" aria-live="polite">
+    <div className="bg-stone-50 pt-[env(safe-area-inset-top)]">
+      <div className="flex h-[52px] items-center justify-between gap-2 px-4">
+        <h1 className="shrink-0 text-[24px] font-extrabold tracking-[-0.035em] text-stone-900">돌봄지도</h1>
+        <span className="min-w-0 truncate text-[13px] text-stone-500" aria-live="polite">
           {dirty ? (
-            <span className="font-medium text-amber-700">조건이 바뀌었어요 · 검색을 눌러 주세요</span>
+            <span className="font-semibold text-amber-700">조건이 바뀌었어요 · 검색을 눌러 주세요</span>
           ) : (
             <>
-              이용 가능 <b className="text-emerald-700">{resultCount}</b>곳
+              이용 가능 <b className="num text-[17px] font-extrabold text-emerald-700">{resultCount}</b>곳
             </>
           )}
         </span>
       </div>
 
-      <div className="flex items-center gap-2 px-4 py-3">
-        <div className="flex min-w-0 flex-1 gap-2 overflow-x-auto [scrollbar-width:none]">
+      <div className="flex items-center gap-2 pb-3 pl-4 pr-4">
+        <div className="-ml-4 flex min-w-0 flex-1 gap-2 overflow-x-auto py-0.5 pl-4 scrollbar-none">
           <SummaryChip active={open === "age"} filled={filters.age !== null} onClick={() => toggle("age")}>
             {filters.age === null ? "아이 나이" : `만 ${filters.age}세`}
           </SummaryChip>
@@ -105,8 +101,8 @@ export default function FilterBar({
         </div>
         <button
           onClick={search}
-          className={`shrink-0 rounded-full px-4 py-1.5 text-sm font-semibold text-white ${
-            dirty ? "bg-emerald-600 ring-2 ring-emerald-200" : "bg-emerald-600"
+          className={`h-[38px] shrink-0 whitespace-nowrap rounded-full bg-emerald-600 px-4 text-[14px] font-bold text-white transition hover:bg-emerald-700 active:scale-[0.97] ${
+            dirty ? "ring-3 ring-emerald-100" : ""
           }`}
         >
           검색
@@ -114,10 +110,10 @@ export default function FilterBar({
       </div>
 
       {open && (
-        <div className="border-t border-stone-100 px-4 pb-4 pt-3">
+        <div className="mx-4 mb-3 animate-pop-in rounded-[20px] bg-white p-4 shadow-card">
           {open === "age" && (
             <div>
-              <p className="mb-2 text-xs text-stone-500">만 나이 기준으로 이용할 수 있는 시설만 보여줘요. (만 0~8세)</p>
+              <p className="mb-3 text-[13px] text-stone-500">만 나이 기준으로 이용할 수 있는 시설만 보여줘요. (만 0~8세)</p>
               <div className="flex flex-wrap gap-2">
                 <button className={chip(filters.age === null)} onClick={() => onChange({ age: null })}>
                   전체
@@ -148,10 +144,7 @@ export default function FilterBar({
             />
           )}
 
-          <button
-            onClick={search}
-            className="mt-4 w-full rounded-xl bg-emerald-600 py-3 text-center font-semibold text-white hover:bg-emerald-700"
-          >
+          <button onClick={search} className={`${primaryBtn} mt-4`}>
             이 조건으로 검색
           </button>
         </div>
@@ -175,15 +168,14 @@ function SummaryChip({
     <button
       onClick={onClick}
       aria-expanded={active}
-      className={`shrink-0 whitespace-nowrap rounded-full border px-3.5 py-1.5 text-sm ${
-        active
-          ? "border-emerald-600 bg-emerald-50 text-emerald-800"
-          : filled
-            ? "border-stone-800 bg-stone-900 text-white"
-            : "border-stone-300 bg-white text-stone-600"
+      className={`inline-flex h-[38px] max-w-[70vw] shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-4 text-[14px] font-semibold transition active:scale-[0.97] ${
+        active ? "bg-stone-900 text-white ring-3 ring-stone-200" : filled ? "bg-stone-900 text-white" : "bg-white text-stone-600 shadow-card"
       }`}
     >
-      {children} <span aria-hidden>▾</span>
+      <span className="truncate">{children}</span>
+      <span aria-hidden className={`text-[10px] transition ${active ? "rotate-180" : ""}`}>
+        ▼
+      </span>
     </button>
   );
 }
@@ -198,18 +190,14 @@ function KindSection({
 
   return (
     <div>
-      <p className="mb-2 text-xs text-stone-500">여러 개를 고를 수 있어요. 고르지 않으면 모든 종류를 보여줘요.</p>
+      <p className="mb-3 text-[13px] text-stone-500">여러 개를 고를 수 있어요. 고르지 않으면 모든 종류를 보여줘요.</p>
       <div className="flex flex-wrap gap-2">
         <button className={chip(filters.kinds.length === 0)} onClick={() => onChange({ kinds: [] })}>
           전체
         </button>
         {KIND_ORDER.filter((k) => availableKinds.includes(k)).map((k) => (
           <button key={k} className={chip(filters.kinds.includes(k))} onClick={() => toggleKind(k)}>
-            <span
-              aria-hidden
-              className="mr-1.5 inline-block h-2.5 w-2.5 rounded-full align-middle"
-              style={{ background: KIND_META[k].color }}
-            />
+            <span aria-hidden className="inline-block h-2 w-2 rounded-full" style={{ background: KIND_META[k].color }} />
             {KIND_META[k].label}
           </button>
         ))}
@@ -227,7 +215,6 @@ function TimeSection({ filters, onChange }: Pick<Props, "filters" | "onChange">)
     const idx = TIMES.indexOf(end);
     onChange({ end, ...(TIMES.indexOf(filters.start) >= idx ? { start: TIMES[Math.max(idx - 2, 0)] } : {}) });
   };
-  const select = "rounded-lg border border-stone-300 bg-white px-3 py-2 text-sm";
 
   return (
     <div className="space-y-3">
@@ -251,7 +238,7 @@ function TimeSection({ filters, onChange }: Pick<Props, "filters" | "onChange">)
           ))}
         </select>
       </div>
-      <p className="text-xs text-stone-500">
+      <p className="rounded-[14px] bg-stone-50 p-3 text-[12px] leading-relaxed text-stone-500">
         그 시간에 운영하는 시설만 보여요. 평일 19:30 이후·주말은 야간연장형·휴일보육 어린이집만 표시돼요. 정확한 운영
         시간은 시설에 확인해 주세요.
       </p>
@@ -303,14 +290,14 @@ function PlaceSection({
           value={q}
           onChange={(e) => setQ(e.target.value)}
           placeholder="집·직장·역 이름 검색 (예: 시청역)"
-          className="w-full rounded-lg border border-stone-300 px-3 py-2 text-sm outline-none focus:border-emerald-600"
+          className={input}
         />
         {hits.length > 0 && (
-          <ul className="absolute z-20 mt-1 max-h-56 w-full overflow-auto rounded-lg border border-stone-200 bg-white shadow-lg">
+          <ul className="absolute z-20 mt-1.5 max-h-56 w-full animate-pop-in overflow-auto rounded-[16px] bg-white py-1 shadow-float">
             {hits.map((h) => (
               <li key={`${h.label}${h.lat}`}>
                 <button
-                  className="block w-full px-3 py-2 text-left hover:bg-stone-50"
+                  className="block w-full px-4 py-2.5 text-left hover:bg-stone-50"
                   onClick={() => {
                     onChange({ center: { lat: h.lat, lng: h.lng, label: h.label } });
                     setQ("");
@@ -326,7 +313,7 @@ function PlaceSection({
         )}
       </div>
 
-      {quickPlaces.length > 0 && <p className="-mb-1 text-xs text-stone-500">관심 지역</p>}
+      {quickPlaces.length > 0 && <p className="-mb-1 text-[13px] font-semibold text-stone-500">관심 지역</p>}
       <div className="flex flex-wrap gap-2">
         {quickPlaces.map((p) => (
           <button
@@ -356,7 +343,7 @@ function PlaceSection({
       {msg && <p className="text-xs text-red-600">{msg}</p>}
 
       <div>
-        <p className="mb-1.5 text-xs text-stone-500">이동 범위</p>
+        <p className="mb-2 text-[13px] font-semibold text-stone-500">이동 범위</p>
         <div className="flex flex-wrap gap-2">
           {WALK_STEPS.map((m) => (
             <button

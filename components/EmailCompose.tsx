@@ -55,15 +55,16 @@ export default function EmailCompose({ facility, subject: s0, body: b0 }: { faci
     }
   };
 
-  const input = "w-full rounded-lg border border-stone-300 px-2.5 py-1.5 text-xs outline-none focus:border-emerald-600";
+  const input =
+    "w-full rounded-[12px] border border-stone-200 bg-white px-3 py-2 text-[14px] outline-none transition focus:border-emerald-600 focus:ring-3 focus:ring-emerald-50";
   const btn = "flex-1 rounded-full border px-3 py-1.5 text-xs font-semibold disabled:opacity-40";
 
   if (msg?.ok) {
-    return <p className="max-w-[92%] rounded-2xl border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-xs text-emerald-800">✓ {msg.text}</p>;
+    return <p className="max-w-[92%] rounded-[18px] rounded-bl-[6px] bg-emerald-50 px-4 py-3 text-[13px] font-semibold text-emerald-800">✓ {msg.text}</p>;
   }
 
   return (
-    <div className="max-w-[92%] space-y-2 rounded-2xl border border-stone-200 bg-white px-3.5 py-3 shadow-sm">
+    <div className="max-w-[92%] space-y-2.5 rounded-[18px] rounded-bl-[6px] bg-white px-4 py-3.5 shadow-card">
       <p className="text-xs font-semibold text-stone-700">✉️ {facility} 에 보낼 메일 (초안)</p>
       <label className="block text-[11px] text-stone-500">
         받는 사람 (어린이집 이메일)
@@ -103,7 +104,7 @@ export default function EmailCompose({ facility, subject: s0, body: b0 }: { faci
       )}
 
       {mode === "confirm-gmail" && (
-        <div className="space-y-1.5 rounded-xl bg-stone-50 p-2.5 text-xs">
+        <div className="space-y-2 rounded-[14px] bg-stone-50 p-3 text-[13px]">
           <p className="font-semibold text-stone-800">Gmail 로 {mail.to} 에게 보낼까요?</p>
           <p className="text-[11px] text-stone-500">Google 로그인 창에서 &lsquo;메일 보내기&rsquo; 권한만 허용해요. 받은편지함은 읽지 않고, 권한은 보낸 뒤 바로 해제해요.</p>
           <div className="flex gap-1.5">
@@ -119,7 +120,7 @@ export default function EmailCompose({ facility, subject: s0, body: b0 }: { faci
 
       {mode === "naver" && (
         <form
-          className="space-y-1.5 rounded-xl bg-stone-50 p-2.5 text-xs"
+          className="space-y-2 rounded-[14px] bg-stone-50 p-3 text-[13px]"
           onSubmit={(e) => {
             e.preventDefault();
             void run(

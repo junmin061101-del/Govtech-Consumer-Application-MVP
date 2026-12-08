@@ -39,7 +39,7 @@ export default function BlogPosts({ name, address = "" }: { name: string; addres
           type="button"
           onClick={load}
           disabled={busy}
-          className="w-full rounded-xl border border-stone-300 px-3 py-2 text-center text-xs font-medium text-stone-800 disabled:opacity-50"
+          className="flex h-10 w-full items-center justify-center rounded-[12px] bg-stone-100 px-3 text-[13px] font-semibold text-stone-800 transition hover:bg-stone-200 disabled:opacity-50"
         >
           {busy ? "블로그 글 불러오는 중…" : "📝 네이버 블로그 글 바로 보기"}
         </button>
@@ -56,14 +56,14 @@ export default function BlogPosts({ name, address = "" }: { name: string; addres
   }
 
   return (
-    <div className="space-y-2 rounded-xl border border-stone-200 bg-stone-50 p-2.5">
+    <div className="space-y-2 rounded-[14px] bg-stone-50 p-3">
       <p className="text-[11px] font-semibold text-stone-600">네이버 블로그 검색 결과 · &lsquo;{name}&rsquo;</p>
       {state.posts.length === 0 ? (
         <p className="text-xs text-stone-500">검색된 블로그 글이 없어요.</p>
       ) : (
         <ul className="space-y-2">
           {state.posts.map((p) => (
-            <li key={p.link} className="rounded-lg bg-white p-2">
+            <li key={p.link} className="select-text rounded-[12px] bg-white p-3 shadow-card">
               <a href={p.link} target="_blank" rel="noopener noreferrer" className="block text-xs font-semibold text-emerald-800 underline-offset-2 hover:underline">
                 {p.title} ↗
               </a>

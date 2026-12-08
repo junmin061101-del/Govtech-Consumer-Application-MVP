@@ -40,7 +40,7 @@ export default function Reviews({ facilityId }: { facilityId: string }) {
 
   if (!enabled) {
     return (
-      <section className="border-t border-stone-100 pt-4">
+      <section className="rounded-[20px] bg-white p-5 shadow-card">
         <h3 className="text-sm font-bold text-stone-900">리뷰</h3>
         <p className="mt-2 text-xs text-stone-500">리뷰 기능은 곧 열려요.</p>
       </section>
@@ -48,7 +48,7 @@ export default function Reviews({ facilityId }: { facilityId: string }) {
   }
 
   return (
-    <section className="border-t border-stone-100 pt-4">
+    <section className="rounded-[20px] bg-white p-5 shadow-card">
       <div className="flex items-baseline justify-between">
         <h3 className="text-sm font-bold text-stone-900">리뷰 {reviews ? count : ""}</h3>
         {count > 0 && (
@@ -67,7 +67,7 @@ export default function Reviews({ facilityId }: { facilityId: string }) {
 
       <ul className="mt-3 space-y-3">
         {reviews?.map((r) => (
-          <li key={r.id} className="rounded-xl bg-stone-50 p-3 text-sm">
+          <li key={r.id} className="select-text rounded-[14px] bg-stone-50 p-4 text-[14px]">
             <div className="flex items-center justify-between">
               <span className="font-medium text-stone-800">
                 {maskNickname(r.nickname)}
@@ -99,9 +99,9 @@ export default function Reviews({ facilityId }: { facilityId: string }) {
         ) : (
           <button
             onClick={signIn}
-            className="w-full rounded-xl bg-[#FEE500] px-4 py-3 text-center text-sm font-semibold text-[#191919]"
+            className="flex h-[46px] w-full items-center justify-center rounded-[14px] bg-stone-100 px-4 text-[15px] font-semibold text-stone-900"
           >
-            카카오로 로그인하고 리뷰 남기기
+            로그인하고 리뷰 남기기
           </button>
         )}
       </div>
@@ -153,7 +153,7 @@ function ReviewForm({
   };
 
   return (
-    <div className="space-y-3 rounded-xl border border-stone-200 p-3">
+    <div className="space-y-3 rounded-[14px] bg-stone-50 p-4">
       <p className="text-sm font-semibold text-stone-800">{mine ? "내 리뷰 수정" : "리뷰 남기기"}</p>
 
       <div className="flex gap-1" role="radiogroup" aria-label="별점">
@@ -192,7 +192,7 @@ function ReviewForm({
           onChange={(e) => setText(e.target.value.slice(0, MAX_TEXT))}
           rows={3}
           placeholder="이용해 본 경험을 자유롭게 적어 주세요 (선택)"
-          className="w-full resize-none rounded-lg border border-stone-300 px-3 py-2 text-sm outline-none focus:border-emerald-600"
+          className="w-full resize-none rounded-[14px] border border-stone-200 bg-white px-4 py-3 text-[15px] outline-none transition focus:border-emerald-600 focus:ring-3 focus:ring-emerald-50"
         />
         <p className="text-right text-xs text-stone-400">
           {text.length}/{MAX_TEXT}
@@ -207,12 +207,12 @@ function ReviewForm({
         <button
           onClick={submit}
           disabled={busy}
-          className="flex-1 rounded-xl bg-emerald-600 py-2.5 text-sm font-semibold text-white disabled:opacity-50"
+          className="h-[46px] flex-1 rounded-[14px] bg-emerald-600 text-[15px] font-bold text-white transition active:scale-[0.985] disabled:opacity-40"
         >
           {mine ? "수정하기" : "등록하기"}
         </button>
         {mine && (
-          <button onClick={remove} disabled={busy} className="rounded-xl border border-stone-300 px-4 text-sm text-stone-600">
+          <button onClick={remove} disabled={busy} className="h-[46px] whitespace-nowrap rounded-[14px] bg-white px-4 text-[15px] font-semibold text-stone-600">
             삭제
           </button>
         )}

@@ -6,9 +6,11 @@
 //    아이사랑 같은 다른 사이트에서 신청하면서도 옆에 띄워 두고 물어볼 수 있다. 지원하지 않는 브라우저에서는 버튼을 숨긴다.
 // 휴대폰에서 다른 앱 위에 떠 있는 '말풍선'은 웹으로는 만들 수 없어(안드로이드 네이티브 앱 필요), 홈 화면 설치 + 바로가기로 대신한다.
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import AgentChat from "./AgentChat";
+import Sheet from "./Sheet";
 import { OPEN_PIP_EVENT } from "./IsarangGuideCard";
 
 const POS_KEY = "careos:fab:v1";
@@ -53,6 +55,8 @@ export default function FloatingAgent({ hidden = false }: { hidden?: boolean }) 
   const [canPip, setCanPip] = useState(false);
   // 버튼 위치: 오른쪽 가장자리 가운데쯤이 기본(목록 카드의 버튼을 가리지 않게). 끌어서 옮기면 이 기기에 기억한다
   const [pos, setPos] = useState<{ x: number; y: number } | null>(null);
+  // 지도는 아래 목록 카드의 버튼을 가리지 않게 오른쪽 가운데, 그 밖 화면은 탭바 위 오른쪽 아래
+  const onMap = (usePathname().replace(/\/$/, "") || "/") === "/";
   const drag = useRef<{ dx: number; dy: number; moved: boolean } | null>(null);
 
   useEffect(() => {
@@ -127,7 +131,7 @@ export default function FloatingAgent({ hidden = false }: { hidden?: boolean }) 
   };
 
   openPipRef.current = openPip;
-  const btn = "shrink-0 rounded-full border border-stone-300 px-2.5 py-1 text-xs text-stone-600";
+  const btn = "inline-flex h-8 shrink-0 items-center whitespace-nowrap rounded-full bg-stone-100 px-3 text-[12px] font-semibold text-stone-700 transition hover:bg-stone-200 active:scale-95";
   const style = pos ? { left: pos.x, top: pos.y } : undefined;
 
   return (
@@ -141,8 +145,8 @@ export default function FloatingAgent({ hidden = false }: { hidden?: boolean }) 
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
         style={style}
-        className={`fixed z-40 flex h-14 w-14 touch-none select-none items-center justify-center rounded-full bg-emerald-600 text-2xl text-white shadow-lg ring-4 ring-white/70 active:scale-95 ${
-          pos ? "" : "top-[42vh] right-3"
+        className={`fixed z-40 flex h-14 w-14 touch-none select-none items-center justify-center rounded-full bg-emerald-600 text-2xl text-white shadow-float ring-4 ring-white/70 active:scale-95 ${
+          pos ? "" : onMap ? "right-3 top-[42vh]" : "bottom-[calc(var(--tabbar-h)+16px)] right-4"
         } ${pip ? "opacity-60" : ""}`}
       >
         {open ? "✕" : "💬"}
@@ -150,14 +154,8 @@ export default function FloatingAgent({ hidden = false }: { hidden?: boolean }) 
       )}
 
       {open && !pip && !hidden && (
-        <div className="fixed inset-0 z-50 flex flex-col justify-end bg-black/30" onClick={() => setOpen(false)}>
-          <div
-            role="dialog"
-            aria-label="AI 상담"
-            className="mx-auto h-[80vh] w-full max-w-2xl overflow-hidden rounded-t-2xl bg-white shadow-2xl"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <AgentChat
+        <Sheet onClose={() => setOpen(false)} label="AI 상담" height="82dvh" maxWidth="max-w-2xl md:h-[78dvh]">
+          <AgentChat
               variant="sheet"
               actions={
                 <>
@@ -175,8 +173,7 @@ export default function FloatingAgent({ hidden = false }: { hidden?: boolean }) 
                 </>
               }
             />
-          </div>
-        </div>
+        </Sheet>
       )}
 
       {pip &&

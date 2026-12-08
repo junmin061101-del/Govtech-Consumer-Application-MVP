@@ -2,6 +2,7 @@
 
 // 시설 비교 (최대 3곳). 아이사랑 '비교하기'처럼 항목별로 나란히 보고, 가장 나은 값(빈자리 최다·가장 가까움·대기 최소)을 표시한다.
 import { bestIds, facts } from "@/lib/facilityFacts";
+import Sheet from "./Sheet";
 import { KIND_META } from "@/lib/kinds";
 import type { Match } from "@/lib/types";
 
@@ -21,20 +22,17 @@ export default function CompareSheet({
   const keys = rows[0]?.map((r) => ({ key: r.key, label: r.label })) ?? [];
 
   return (
-    <div className="fixed inset-0 z-50 flex flex-col justify-end bg-black/30 sm:items-center sm:justify-center" onClick={onClose}>
-      <div
-        role="dialog"
-        aria-label="시설 비교"
-        className="max-h-[88vh] w-full overflow-hidden rounded-t-2xl bg-white shadow-2xl sm:max-w-3xl sm:rounded-2xl"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="flex items-center justify-between border-b border-stone-200 px-4 py-3">
-          <h2 className="text-base font-bold">시설 비교 ({items.length})</h2>
-          <button onClick={onClose} aria-label="닫기" className="rounded-full p-2 text-stone-500 hover:bg-stone-100">
+    <Sheet onClose={onClose} label="시설 비교" maxWidth="max-w-3xl">
+      <div>
+        <div className="flex items-center justify-between px-5 pb-2 pt-1 md:pt-4">
+          <h2 className="text-[20px] font-bold">
+            시설 비교 <span className="num text-emerald-700">{items.length}</span>
+          </h2>
+          <button onClick={onClose} aria-label="닫기" className="grid h-10 w-10 place-items-center rounded-[12px] text-stone-500 hover:bg-stone-100">
             ✕
           </button>
         </div>
-        <div className="max-h-[calc(88vh-3.5rem)] overflow-auto">
+        <div className="overflow-auto">
           <table className="w-full min-w-[520px] table-fixed border-collapse text-sm">
             <thead className="sticky top-0 z-10 bg-white">
               <tr>
@@ -82,6 +80,6 @@ export default function CompareSheet({
           </p>
         </div>
       </div>
-    </div>
+    </Sheet>
   );
 }

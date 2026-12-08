@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { KIND_META } from "@/lib/kinds";
 import type { Day, FacilityKind } from "@/lib/types";
 import { api, primaryBtn, secondaryBtn } from "@/lib/ui";
+import Sheet from "./Sheet";
 import { DongPicker } from "./RegionPicker";
 
 export type AlertDraft =
@@ -57,15 +58,9 @@ export default function AlertSheet({ draft, onClose }: { draft: AlertDraft; onCl
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 md:items-center" onClick={onClose}>
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-label="빈자리 알림 받기"
-        className="max-h-[90dvh] w-full max-w-md space-y-3 overflow-y-auto rounded-t-2xl bg-white p-4 md:rounded-2xl"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <h2 className="text-base font-bold">빈자리 알림 받기</h2>
+    <Sheet onClose={onClose} label="빈자리 알림 받기" maxWidth="max-w-md">
+      <div className="space-y-4 px-5 pb-5 pt-2 md:pt-5">
+        <h2 className="text-[20px] font-bold">빈자리 알림 받기</h2>
         {done ? (
           <>
             <p className="text-sm text-stone-700">
@@ -101,7 +96,7 @@ export default function AlertSheet({ draft, onClose }: { draft: AlertDraft; onCl
                 <DongPicker value={dong} onChange={setDong} />
               </div>
             )}
-            <p className="rounded-lg bg-stone-50 p-2.5 text-xs text-stone-600">
+            <p className="rounded-[14px] bg-stone-50 p-3 text-xs leading-relaxed text-stone-600">
               계정당 3개까지 · 90일 동안 · 알림톡 수신 동의와 휴대폰 인증을 했다면 알림톡으로, 아니면 앱 알림함으로 보내요.
               공개자료 기준이라 자리 여부는 시설에 꼭 확인해 주세요.
             </p>
@@ -117,6 +112,6 @@ export default function AlertSheet({ draft, onClose }: { draft: AlertDraft; onCl
           </>
         )}
       </div>
-    </div>
+    </Sheet>
   );
 }

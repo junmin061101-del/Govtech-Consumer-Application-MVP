@@ -39,14 +39,14 @@ export default function InstallApp() {
             await prompt.userChoice.catch(() => null);
             setPrompt(null);
           }}
-          className="w-full rounded-xl bg-emerald-600 px-4 py-2.5 font-semibold text-white"
+          className="flex h-[54px] w-full items-center justify-center rounded-[16px] bg-emerald-600 text-[16px] font-bold text-white transition active:scale-[0.985]"
         >
           홈 화면에 추가
         </button>
       ) : ios ? (
-        <p className="rounded-lg bg-stone-100 p-2.5 text-xs">Safari 아래쪽 공유 버튼(□↑) → &lsquo;홈 화면에 추가&rsquo;를 눌러 주세요.</p>
+        <p className="rounded-[14px] bg-stone-50 p-3.5 text-[13px]">Safari 아래쪽 공유 버튼(□↑) → &lsquo;홈 화면에 추가&rsquo;를 눌러 주세요.</p>
       ) : (
-        <p className="rounded-lg bg-stone-100 p-2.5 text-xs">브라우저 메뉴(⋮)에서 &lsquo;앱 설치&rsquo; 또는 &lsquo;홈 화면에 추가&rsquo;를 눌러 주세요.</p>
+        <p className="rounded-[14px] bg-stone-50 p-3.5 text-[13px]">브라우저 메뉴(⋮)에서 &lsquo;앱 설치&rsquo; 또는 &lsquo;홈 화면에 추가&rsquo;를 눌러 주세요.</p>
       )}
       <p className="text-xs text-stone-500">
         컴퓨터(Chrome·Edge)에서는 💬 버튼 → &lsquo;작게 띄우기&rsquo;로, 다른 사이트(아이사랑 등)를 보면서도 AI 상담 창을 항상 위에 띄워 둘 수 있어요.{" "}

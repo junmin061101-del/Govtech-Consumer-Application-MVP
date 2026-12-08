@@ -15,7 +15,7 @@ export default function IsarangGuideCard({ task, facility, onCapture }: { task: 
   if (!g) return null;
 
   return (
-    <div className="max-w-[92%] space-y-2.5 rounded-2xl border border-emerald-200 bg-white px-3.5 py-3 shadow-sm">
+    <div className="max-w-[92%] space-y-3 rounded-[18px] rounded-bl-[6px] bg-white px-4 py-3.5 shadow-card">
       <p className="text-xs font-semibold text-emerald-800">🧭 아이사랑 같이 하기 · {g.title}</p>
       <div className="flex flex-wrap gap-1.5">
         {g.links.map((l) => (
@@ -24,7 +24,7 @@ export default function IsarangGuideCard({ task, facility, onCapture }: { task: 
             href={l.url}
             target="_blank"
             rel="noopener noreferrer"
-            className="rounded-full border border-emerald-600 px-3 py-1 text-xs font-medium text-emerald-700"
+            className="inline-flex h-8 items-center whitespace-nowrap rounded-full bg-stone-900 px-3 text-[12px] font-semibold text-white"
           >
             {l.label} ↗
           </a>
@@ -52,16 +52,16 @@ export default function IsarangGuideCard({ task, facility, onCapture }: { task: 
           <button
             type="button"
             onClick={() => window.dispatchEvent(new CustomEvent(OPEN_PIP_EVENT))}
-            className="rounded-full border border-stone-300 px-3 py-1 text-xs text-stone-700"
+            className="inline-flex h-8 items-center whitespace-nowrap rounded-full bg-stone-100 px-3 text-[12px] font-semibold text-stone-700 hover:bg-stone-200"
             title="아이사랑을 보면서도 이 상담 창이 항상 위에 떠 있어요"
           >
             🪟 상담 창 작게 띄우기
           </button>
         )}
-        <button type="button" onClick={onCapture} className="rounded-full border border-stone-300 px-3 py-1 text-xs text-stone-700">
+        <button type="button" onClick={onCapture} className="inline-flex h-8 items-center whitespace-nowrap rounded-full bg-stone-100 px-3 text-[12px] font-semibold text-stone-700 hover:bg-stone-200">
           📷 막히면 화면 보내기
         </button>
-        <a href="/extension" target="_blank" rel="noopener" className="rounded-full border border-stone-300 px-3 py-1 text-xs text-stone-700">
+        <a href="/extension" target="_blank" rel="noopener" className="inline-flex h-8 items-center whitespace-nowrap rounded-full bg-stone-100 px-3 text-[12px] font-semibold text-stone-700 hover:bg-stone-200">
           🧩 PC 신청 도우미
         </a>
       </div>

@@ -1,24 +1,104 @@
 @import "tailwindcss";
 
-:root {
-  /* 하단 탭바 높이 (components/BottomNav.tsx 의 h-16 + 아이폰 홈 표시줄) */
-  --tabbar-h: calc(4rem + env(safe-area-inset-bottom));
+/* 디자인 토큰. 색은 CareOS 기존 팔레트(emerald·stone)만 쓴다 — 교환가자식 레이아웃·위계·모션만 가져왔다 */
+@theme {
+  /* 영문·숫자 Plus Jakarta Sans(layout.tsx 의 --font-jakarta) → 한글 Pretendard Variable */
+  --font-sans: var(--font-jakarta), "Pretendard Variable", Pretendard, -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif;
+  --shadow-card: 0 1px 3px rgba(28, 25, 23, 0.04);
+  --shadow-float: 0 8px 28px rgba(28, 25, 23, 0.12);
+  --ease-sheet: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --animate-sheet-up: sheet-up 320ms var(--ease-sheet);
+  --animate-pop-in: pop-in 220ms var(--ease-sheet);
+  --animate-fade-in: fade-in 200ms ease-out;
+  --animate-dot: dot 1.2s ease-in-out infinite;
+
+  @keyframes sheet-up {
+    from { transform: translateY(100%); }
+    to { transform: translateY(0); }
+  }
+  @keyframes pop-in {
+    from { opacity: 0; transform: translateY(8px) scale(0.98); }
+    to { opacity: 1; transform: none; }
+  }
+  @keyframes fade-in {
+    from { opacity: 0; }
+    to { opacity: 1; }
+  }
+  @keyframes dot {
+    0%, 80%, 100% { opacity: 0.25; transform: translateY(0); }
+    40% { opacity: 1; transform: translateY(-3px); }
+  }
 }
 
-/* 탭바가 있는 화면: 꽉 찬 화면(지도·AI 상담)은 탭바만큼 줄이고, 스크롤 화면은 아래 여백을 둔다 */
+@utility scrollbar-none {
+  scrollbar-width: none;
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+/* 숫자 강조 (카운트·통계): 고정폭 숫자 + 약간 좁은 자간 */
+@utility num {
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+}
+
+:root {
+  /* 하단 탭바 높이 (components/BottomNav.tsx 의 h-16 + 아이폰 홈 표시줄). 데스크톱은 왼쪽 레일이라 0 */
+  --tabbar-h: calc(4rem + env(safe-area-inset-bottom));
+  --rail-w: 0px;
+}
+@media (min-width: 768px) {
+  :root {
+    --tabbar-h: 0px;
+    --rail-w: 88px;
+  }
+}
+
+/* 앱 셸: 모바일 앱처럼 고정 (당겨서 새로고침·바운스 없음, 두 번 탭 확대 없음) */
+html,
+body {
+  overscroll-behavior: none;
+}
+body {
+  background: var(--color-stone-50);
+  color: var(--color-stone-900);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  font-variant-numeric: tabular-nums;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  /* 한글은 어절 단위로 줄바꿈 */
+  word-break: keep-all;
+  overflow-wrap: break-word;
+  /* UI 크롬은 선택되지 않게 하고, 글을 읽고 옮기는 곳만 연다 (.select-text) */
+  user-select: none;
+  -webkit-user-select: none;
+}
+input,
+textarea,
+[contenteditable="true"],
+.select-text {
+  user-select: text;
+  -webkit-user-select: text;
+}
+h1,
+h2,
+h3 {
+  letter-spacing: -0.03em;
+  text-wrap: balance;
+}
+
+/* 탭바가 있는 화면: 꽉 찬 화면(지도·AI 상담)은 탭바만큼 줄이고, 스크롤 화면은 아래 여백을 둔다. 데스크톱은 왼쪽 레일만큼 민다 */
 .has-tabbar {
   padding-bottom: var(--tabbar-h);
+  padding-left: var(--rail-w);
 }
 .h-app {
   height: 100dvh;
 }
 .has-tabbar .h-app {
   height: calc(100dvh - var(--tabbar-h));
-}
-
-body {
-  font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", sans-serif;
-  -webkit-font-smoothing: antialiased;
 }
 
 /* 모바일: 필터 / 지도 / 목록 세로 배치. 데스크톱: 왼쪽 필터+목록, 오른쪽 지도 */
@@ -91,4 +171,9 @@ body {
   border: 3px solid #fff;
   box-shadow: 0 0 0 2px rgb(37 99 235 / 0.35);
   transform: translate(-50%, -50%);
+}
+
+/* 내 정보 메뉴처럼 #id 로 이동할 때 상단 바에 가리지 않게 */
+section[id] {
+  scroll-margin-top: 64px;
 }

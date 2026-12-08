@@ -24,3 +24,26 @@ describe("sources/childcare", () => {
     await expect(fetchCpms("k", "1159", f)).rejects.toThrow(ChildcareApiError);
   });
 });
+
+describe("서울 어린이집 보강 (cpmsapi030, 가상 데이터)", () => {
+  it("같은 어린이집 코드에 입소대기·현원을 덧씌우고, 실패한 구는 서울시 자료 그대로", async () => {
+    const { enrichWithCpms } = await import("@/lib/server/sources/seoulChildcare");
+    const { normalizeRows } = await import("@/lib/normalize");
+    const seoulRows = [
+      { STCODE: "11590000001", CRNAME: "가상 해님 어린이집", CRSTATUSNAME: "정상", CRTYPENAME: "국공립", CRADDR: "서울특별시 동작구 가상로 1", CRCAPAT: "40", CRCHCNT: "38", LA: "37.50", LO: "126.95" },
+      { STCODE: "11110000002", CRNAME: "가상 달님 어린이집", CRSTATUSNAME: "정상", CRTYPENAME: "가정", CRADDR: "서울특별시 종로구 가상로 2", CRCAPAT: "20", CRCHCNT: "20", LA: "37.57", LO: "126.98" },
+    ];
+    const f = (async (url: string) => {
+      const arcode = new URL(url).searchParams.get("arcode");
+      if (arcode === "11590")
+        return new Response(`<response><item><stcode>11590000001</stcode><crchcnt>35</crchcnt><ew_cnt_00>4</ew_cnt_00><ew_cnt_01>2</ew_cnt_01><crname></crname></item></response>`);
+      if (arcode === "11110") return new Response("<response><errcode>INFO-100</errcode><errmsg>키 오류</errmsg></response>");
+      return new Response("<response></response>");
+    }) as unknown as typeof fetch;
+    const { rows, part } = await enrichWithCpms(seoulRows as never, "k", f);
+    expect(part).toMatchObject({ key: "cpms", count: 1, error: expect.stringContaining("종로구") });
+    const [a, b] = normalizeRows(rows);
+    expect(a).toMatchObject({ name: "가상 해님 어린이집", enrolled: 35, vacancy: 5, waitlist: [4, 2, 0, 0, 0, 0] });
+    expect(b).toMatchObject({ name: "가상 달님 어린이집", enrolled: 20, waitlist: null });
+  });
+});

@@ -1,7 +1,7 @@
 // 어린이집 데이터 (§3.3)
 //  A. 기본정보 API cpmsapi030 — 어린이집정보공개포털 별도 키(승인심의). 입소대기 ew_cnt_* 포함
-//  B. 서울 ChildCareInfo — 기존 파이프라인(lib/server/sources/seoulChildcare.ts) 그대로
-// 서울 밖은 cpmsapi030 키가 승인되면 연다 (월간 CSV 스냅샷 경로는 2026-12-08 결정으로 뺐다).
+//  B. 서울 ChildCareInfo — 기존 파이프라인(lib/server/sources/seoulChildcare.ts)
+// 범위는 서울만(2026-12-08 결정). A 는 B 로 받은 서울 어린이집에 입소대기·최신 반/현원 등을 덧붙이는 보강용이다.
 // 주의: cpmsapi030 은 키 오류에도 HTTP 200 + <errcode>INFO-100</errcode> 를 돌려준다 → errcode 를 반드시 검사한다.
 import { XMLParser } from "fast-xml-parser";
 import { normalizeRows, type RawRow } from "@/lib/normalize";
@@ -50,6 +50,14 @@ export function parseCpms(xml: string): RawRow[] {
 /** 시군구(5자리) 단위 조회 URL */
 export const cpmsUrl = (key: string, arcode: string, stcode?: string) =>
   `${CPMS_URL}?${new URLSearchParams({ key, arcode, ...(stcode ? { stcode } : {}) })}`;
+
+/** 시군구 하나의 가공 전 행 (대문자 필드) */
+export async function fetchCpmsRows(key: string, arcode: string, f: typeof fetch = fetch): Promise<RawRow[]> {
+  if (!/^\d{5}$/.test(arcode)) throw new ChildcareApiError("ARG", "arcode 는 시군구 5자리");
+  const res = await f(cpmsUrl(key, arcode), { signal: AbortSignal.timeout(30_000) });
+  if (!res.ok) throw new ChildcareApiError(String(res.status), "HTTP 오류");
+  return parseCpms(await res.text()); // HTTP 200 이어도 errcode 를 검사한다
+}
 
 export async function fetchCpms(key: string, arcode: string, f: typeof fetch = fetch): Promise<Facility[]> {
   if (!/^\d{5}$/.test(arcode)) throw new ChildcareApiError("ARG", "arcode 는 시군구 5자리");

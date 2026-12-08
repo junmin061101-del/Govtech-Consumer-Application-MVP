@@ -90,3 +90,14 @@ describe("볼트 봉투 암호화 (KMS KEK → 사용자별 DEK → 컬럼)", ()
     await expect(createVault({ wrapper: w, store }).keyFor("users:b")).rejects.toThrow(/KMS decrypt 실패 \(400\)/);
   });
 });
+
+describe("볼트 매일 점검 (가상 데이터)", () => {
+  it("로컬 KEK 로 시스템 DEK 를 만들고 가상 문자열 왕복 · AAD 교차 거부", async () => {
+    const { fresh } = await import("../helpers");
+    fresh();
+    process.env.CAREOS_VAULT_KEY = btoa(String.fromCharCode(...globalThis.crypto.getRandomValues(new Uint8Array(32))));
+    const { vaultHealth } = await import("@/lib/server/vault");
+    expect(await vaultHealth()).toEqual({ ok: true, kek: "local", aadSwapRejected: true });
+    delete process.env.CAREOS_VAULT_KEY;
+  });
+});

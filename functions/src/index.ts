@@ -85,7 +85,7 @@ export const dailySync = onSchedule(
   async () => {
     dropPlaceholders();
     const r = await runDaily();
-    console.info("dailySync", JSON.stringify({ total: r.sync.total, changes: r.sync.changes, alerts: r.alerts }));
+    console.info("dailySync", JSON.stringify({ total: r.sync.total, changes: r.sync.changes, alerts: r.alerts, b2g: r.b2g, vault: r.vault }));
   },
 );
 

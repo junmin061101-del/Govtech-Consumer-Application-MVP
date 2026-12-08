@@ -110,6 +110,7 @@ bokjiro_cache/{key}  { xml, at }      bokjiro_quota/{api_day} { count }
 | B2G 분리 저장소 | ✅ 코드 / ⏳ 인프라: `scripts/infra/careos-2.sh` 의 프로젝트 생성·IAM | 실행 후 `B2G_PROJECT_ID` |
 | 볼트 KEK | ✅ 코드 / ⏳ 인프라: 같은 스크립트의 KMS 키링·키·키 단위 IAM | 실행 후 `CAREOS_KMS_KEY` |
 | 네이티브 앱 + S1 스파이크 | ✅ RN(Expo) 세팅 / ⏳ 실기기: `cd mobile && npx expo run:android` (개발 빌드) | §5.4 Go/No-Go |
+| **🔒 필수 보안 과제 SEC-01 (출시 전 차단 조건)** | 함수 전용 서비스 계정 분리 + 최소 권한 | 현재 함수 3종(`api`·`dailySync`·`servicesSync`)이 기본 compute SA(`1017614215629-compute@`)로 돌고, 이 SA 는 앱 프로젝트 **Editor**. 개발 환경에서는 유지(2026-12-08 결정), 출시 전 §9.4 절차로 교체 |
 | 법·약관 확인 | C1(주민번호 처리 근거), C2(대리 인증 금지선), C6(사이트별 자동화 금지) | 출시 전 |
 
 ## 7. 구현 중 둔 가정 (스펙에 없던 선택)
@@ -185,3 +186,53 @@ Cloud KMS KEK  projects/careos-dev-1103174/locations/asia-northeast3/keyRings/ca
 - 서울: 기존 ChildCareInfo(입소대기·반 정보 포함) 유지.
 - 서울 밖: `childcare-sheet` — `CHILDCARE_SHEET_URL` 의 월 CSV(UTF-8·EUC-KR 자동), 28일에 한 번. 어린이집 코드 앞 5자리를 시군구 코드로 붙여 행정동 경계가 없는 지역도 저장.
 - `childcare-cpms` — `CHILDCARE_CPMS_KEY` 가 들어오면 `CHILDCARE_CPMS_ARCODES`(비우면 서울 밖 전 시군구)를 API 로 받고, SHEET 는 그 지역을 뺀다. 키 오류도 HTTP 200 이라 `errcode` 검사.
+
+## 9. 인프라 구성 (2026-12-08 적용)
+
+### 9.1 스크립트
+
+| 파일 | 하는 일 |
+|---|---|
+| `scripts/infra/careos-2.sh check` | 읽기 전용 점검: gcloud·firebase 로그인, 앱 프로젝트 결제·역할, 함수 실행 SA, KMS·B2G 존재 여부, 결제 계정별 연결 수 |
+| `scripts/infra/careos-2.sh plan` | check + 생성 계획 출력 (아무것도 만들지 않음) |
+| `scripts/infra/careos-2.sh apply` | plan 출력 → `yes` 입력 시 생성. 이미 있는 리소스는 건너뛴다(다시 실행해도 안전) |
+| `scripts/infra/verify-careos-2.sh` | 검증: KMS 회전·키 IAM·암복호화·AAD 거부, B2G 결제·위치·IAM·반대 방향 권한 없음·TTL·규칙·무인증 거부·가상 이벤트 쓰기/읽기/삭제, 예산, 기존 서비스 응답 |
+
+변수: `BILLING_ACCOUNT`(필수, apply·plan), `B2G_PROJECT_ID`(기본 `careos-b2g-dev-1103174`), `BUDGET_KRW`(기본 30000).
+gcloud 는 Codespace 의 `~/google-cloud-sdk`(PATH: `~/.bashrc`, `~/.local/bin` 링크). 인증은 사람이 `gcloud auth login --no-launch-browser`.
+
+### 9.2 만든 리소스와 상태
+
+| 리소스 | 값 | 상태 |
+|---|---|---|
+| KMS 키링 | `careos-vault` (asia-northeast3, 앱 프로젝트) | ✅ 생성 · 삭제 불가 |
+| KMS 키 | `dek-kek` ENCRYPT_DECRYPT · SOFTWARE · 회전 90일(다음 2027-03-08) | ✅ |
+| 키 IAM | `1017614215629-compute@developer.gserviceaccount.com` → `roles/cloudkms.cryptoKeyEncrypterDecrypter` (이 키 하나) | ✅ |
+| 함수 환경변수 | `CAREOS_KMS_KEY` = 위 키 리소스 이름 (`functions/.env.careos-dev-1103174`, 비밀 아님) | ✅ 재배포 |
+| 결제 예산 | `CareOS 월 예산` 30,000원/월, 결제 계정 `017FBD-…`(Firebase 결제) 전체, 실제 50/90/100% + 예측 100% → 결제 관리자 메일. 알림만, 사용 중단 없음 | ✅ |
+| B2G 프로젝트 | `careos-b2g-dev-1103174` | ⏳ **미생성**: 계정 프로젝트 생성 한도 초과(활성 6개). `B2G_PROJECT_ID` 는 주석 상태 → 코드상 B2G 적재는 멈춤(앱 DB 로 대체 쓰기 없음) |
+
+### 9.3 검증 결과 (가상 데이터만)
+
+| 항목 | 결과 |
+|---|---|
+| 함수 SA → KMS (운영 `dailySync` 실행) | `vault: { ok: true, kek: "kms", aadSwapRejected: true }` — 시스템 전용 DEK `vault_keys/system:healthcheck` 를 KMS 로 감싸 저장, 가상 문자열 왕복 |
+| KMS REST (사람 계정) | encrypt/decrypt 왕복 일치, 다른 AAD → 400 |
+| 결제 예산 | 있음 |
+| 기존 서비스 | `/`, `/community/`, `/me/`, `/api/regions/locate` 200 · 전체 테스트 203 통과 |
+| B2G DB 권한·규칙·TTL | ⏳ 프로젝트 생성 후 `verify-careos-2.sh` 재실행 |
+
+매일 `dailySync` 가 같은 KMS 점검을 돌리고 로그(`dailySync {… vault …}`)에 남긴다. 두 번째 실행부터는 KMS decrypt 경로를 탄다.
+
+### 9.4 SEC-01: 함수 전용 서비스 계정 분리 (출시 전 필수)
+
+지금은 기본 compute SA(앱 프로젝트 Editor)를 그대로 쓴다(개발 환경 한정 결정). 출시 전에:
+
+1. 전용 SA 생성: `careos-fn@careos-dev-1103174.iam.gserviceaccount.com`
+2. 필요한 역할만 부여 (프로젝트 수준)
+   - `roles/datastore.user` (Firestore), `roles/secretmanager.secretAccessor` (사용하는 비밀값에만, 비밀 단위 IAM 권장)
+   - `roles/aiplatform.user` (Gemini/Vertex), `roles/firebaseauth.admin` (탈퇴·계정 관리), `roles/logging.logWriter`
+   - KMS: `dek-kek` 키 단위 `cryptoKeyEncrypterDecrypter` / B2G 프로젝트 `roles/datastore.user`
+3. `functions/src/index.ts` 의 `setGlobalOptions` 에 `serviceAccount: "careos-fn@…"` → 재배포
+4. 기본 compute SA 에서 위 키·B2G 바인딩 제거, Editor 역할 축소 검토 (다른 서비스가 쓰는지 확인 후)
+5. `verify-careos-2.sh` 와 운영 스모크 재실행, 결과를 이 절에 기록

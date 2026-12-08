@@ -39,3 +39,21 @@ export function serverVault(env: Record<string, string | undefined> = process.en
 
 /** 사용자 범위 이름 */
 export const userScope = (uid: string) => `users:${uid}`;
+
+/**
+ * 매일 점검: 실제 KEK(운영은 Cloud KMS)로 시스템 전용 DEK 를 풀고, 가상 문자열을 암·복호화해 본다.
+ * 부모·아동 개인정보는 쓰지 않는다. 처음엔 DEK 를 만들며 KMS encrypt, 이후 실행부터는 KMS decrypt 를 거친다.
+ */
+export async function vaultHealth(): Promise<{ ok: boolean; kek: "kms" | "local"; aadSwapRejected: boolean }> {
+  const { aadFor, decryptField, encryptField } = await import("@/crypto/vault");
+  const v = await serverVault();
+  const key = await v.keyFor("system:healthcheck");
+  const sample = "가상-점검-데이터";
+  const field = await encryptField(sample, key, aadFor("system", "healthcheck", "daily"));
+  const back = await decryptField(field, key, aadFor("system", "healthcheck", "daily"));
+  const aadSwapRejected = await decryptField(field, key, aadFor("system", "healthcheck", "other")).then(
+    () => false,
+    () => true,
+  );
+  return { ok: back === sample && aadSwapRejected, kek: process.env.CAREOS_KMS_KEY?.trim() ? "kms" : "local", aadSwapRejected };
+}

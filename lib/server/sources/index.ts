@@ -41,8 +41,7 @@ export const SOURCES: FacilitySource[] = [
   seoulChildcare,
   // 유치원: 서울시 유치원 일반현황(childSchoolInfo) + 카카오 주소 → 좌표
   seoulKindergarten,
-  // 지역아동센터: 서울시 지역아동센터 시설현황정보(OA-20967). 공공데이터포털 전국 표준데이터 어댑터(localCenterStd.ts)는
-  // 서울 자료가 이쪽과 겹쳐 쓰지 않는다 (다른 시·도로 넓힐 때 쓴다).
+  // 지역아동센터: 서울시 지역아동센터 시설현황정보(OA-20967)
   seoulLocalCenter,
   // 우리동네키움센터: 서울시 우리동네키움센터 시설현황정보(OA-20965)
   seoulKiumCenter,

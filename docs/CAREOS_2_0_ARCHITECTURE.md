@@ -104,7 +104,7 @@ bokjiro_cache/{key}  { xml, at }      bokjiro_quota/{api_day} { count }
 | 항목 | 필요 | 비고 |
 |---|---|---|
 | 보조금24·복지로 수집 | ✅ 키 승인·실호출 확인 (2026-12-08), `servicesSync` 배포 | 첫 정기 실행 04:30 KST → `sync_runs/services` |
-| gov24 응답 키 | ✅ 실응답으로 확정 (`fields.ts`, `EXPECTED_2026_12_08`) | |
+| gov24 응답 키 | ✅ 실응답으로 확정 (`fields.ts`, 실측 건수는 §8.1) | |
 | cpmsapi030 | 어린이집정보공개포털 키 (승인 심사 중) — **서울 어린이집 상세 보강용** | Secret `CHILDCARE_CPMS_KEY` 넣고 index.ts 주석 해제 → 입소대기·최신 현원 등 |
 | B2G 분리 저장소 | ✅ 코드 / ⏳ 인프라: `scripts/infra/careos-2.sh` 의 프로젝트 생성·IAM | 실행 후 `B2G_PROJECT_ID` |
 | 볼트 KEK | ✅ 코드 / ⏳ 인프라: 같은 스크립트의 KMS 키링·키·키 단위 IAM | 실행 후 `CAREOS_KMS_KEY` |

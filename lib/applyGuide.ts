@@ -98,14 +98,3 @@ export function parseGuide(raw: string, fallbackId = ""): Guide {
   return g;
 }
 
-/** 고른 우선순위에 맞는 서류 목록 (공통 서류 + 해당 서류) */
-export function documentsFor(guide: Pick<Guide, "documents">, priorities: string[]): GuideItem[] {
-  return guide.documents.filter((d) => d.when.length === 0 || d.when.some((w) => priorities.includes(w)));
-}
-
-/** 시설 종류 → 지침 문서 ID */
-export function guideIdForKind(kind: FacilityKind): string {
-  if (kind === "daycare") return "daycare";
-  if (kind === "kindergarten") return "kindergarten";
-  return "school-age";
-}

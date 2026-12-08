@@ -46,8 +46,7 @@ export const F = {
 /** CareOS 가 보는 분야 (§3.1 검증 기준값: 보육·교육 1,502 / 임신·출산 913 / 보호·돌봄 635 = 3,050, 2026-12-08 실측) */
 export const CARE_FIELDS = ["보육·교육", "임신·출산", "보호·돌봄"] as const;
 
-/** 실측 기준값 (수집 결과 점검용). 키워드 건수는 서비스명 기준 실측(스펙 103·20 은 다른 기준으로 센 값으로 보임) */
-export const EXPECTED_2026_12_08 = { total: 10892, childcareEdu: 1502, pregnancy: 913, care: 635, careFields: 3050, nameDaycare: 45, nameIdolbom: 9 } as const;
+
 
 /** supportConditions 불리언 코드 (§3.1 표). 연령(JA0110/JA0111)만 수치형 */
 export const COND = {

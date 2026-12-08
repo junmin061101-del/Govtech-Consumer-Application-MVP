@@ -55,8 +55,6 @@ export function toPost(r: RawItem): BlogPost | null {
   };
 }
 
-export const naverConfigured = () => Boolean(process.env.NAVER_API_HUB_CLIENT_ID?.trim() && process.env.NAVER_API_HUB_CLIENT_SECRET?.trim());
-
 /** 정확도순 상위 몇 건. 네이버가 준 순서 그대로 돌려준다 */
 export async function searchBlog(query: string, f: typeof fetch = fetch): Promise<{ posts: BlogPost[]; total: number }> {
   const id = process.env.NAVER_API_HUB_CLIENT_ID?.trim();

@@ -33,6 +33,7 @@ export default function KakaoMap({
 }: Props) {
   const box = useRef<HTMLDivElement>(null);
   const kakaoRef = useRef<Kakao>(null);
+  const selectedRef = useRef<{ lat: number; lng: number } | null>(null);
   const mapRef = useRef<any>(null);
   const pins = useRef<any[]>([]);
   const area = useRef<any[]>([]);
@@ -70,7 +71,12 @@ export default function KakaoMap({
         kakao.maps.event.addListener(map, "idle", report);
         report();
         // 필터 패널이 열리고 닫히며 컨테이너 크기가 바뀔 때 타일이 깨지지 않게
-        ro = new ResizeObserver(() => map.relayout());
+        // 시설 상세가 열려 지도가 작아지면 선택한 시설을 다시 가운데로
+        ro = new ResizeObserver(() => {
+          map.relayout();
+          const sel = selectedRef.current;
+          if (sel) map.setCenter(new kakao.maps.LatLng(sel.lat, sel.lng));
+        });
         ro.observe(box.current);
         setReady(true);
       })
@@ -149,8 +155,10 @@ export default function KakaoMap({
   useEffect(() => {
     const kakao = kakaoRef.current;
     const map = mapRef.current;
+    if (!selectedId) selectedRef.current = null;
     if (!ready || !map || !selectedId) return;
     const hit = matches.find((m) => m.facility.id === selectedId);
+    selectedRef.current = hit ? { lat: hit.facility.lat, lng: hit.facility.lng } : null;
     if (hit) map.panTo(new kakao.maps.LatLng(hit.facility.lat, hit.facility.lng));
     // matches 변화로 다시 이동하지 않도록 selectedId 에만 반응
     // eslint-disable-next-line react-hooks/exhaustive-deps

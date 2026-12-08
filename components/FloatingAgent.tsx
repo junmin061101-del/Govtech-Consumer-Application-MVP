@@ -11,6 +11,7 @@ import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import AgentChat from "./AgentChat";
 import Sheet from "./Sheet";
+import { ChatIcon, PlusIcon } from "./icons";
 import { OPEN_PIP_EVENT } from "./IsarangGuideCard";
 
 const POS_KEY = "careos:fab:v1";
@@ -146,10 +147,10 @@ export default function FloatingAgent({ hidden = false }: { hidden?: boolean }) 
         onPointerUp={onPointerUp}
         style={style}
         className={`fixed z-40 flex h-14 w-14 touch-none select-none items-center justify-center rounded-full bg-emerald-600 text-2xl text-white shadow-float ring-4 ring-white/70 active:scale-95 ${
-          pos ? "" : onMap ? "right-3 top-[42vh]" : "bottom-[calc(var(--tabbar-h)+16px)] right-4"
+          pos ? "" : onMap ? "right-3 top-[calc(env(safe-area-inset-top)+148px)]" : "bottom-[calc(var(--tabbar-h)+16px)] right-4"
         } ${pip ? "opacity-60" : ""}`}
       >
-        {open ? "✕" : "💬"}
+        {open ? <PlusIcon className="h-6 w-6 rotate-45" /> : <ChatIcon className="h-6 w-6" />}
       </button>
       )}
 

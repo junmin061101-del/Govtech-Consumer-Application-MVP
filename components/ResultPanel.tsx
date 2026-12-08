@@ -19,29 +19,6 @@ export interface CompareState {
   toggle: (id: string) => void;
 }
 
-/** 대시보드 요약 타일: 조건에 맞는 곳·이용 가능·야간/주말·정원 찬 곳 */
-export function SummaryTiles({ matches, full }: { matches: Match[]; full: Match[] }) {
-  const available = matches.filter((m) => availability(m.facility).status === "available").length;
-  const extended = matches.filter((m) => features(m.facility).length > 0).length;
-  const near = matches.filter((m) => m.distanceM !== null && m.distanceM <= 500).length;
-  const tiles = [
-    { label: "조건에 맞는 곳", value: matches.length, tone: "text-stone-900" },
-    { label: "이용 가능 확인", value: available, tone: "text-emerald-700" },
-    { label: "야간·주말 운영", value: extended, tone: "text-stone-900" },
-    full.length > 0 ? { label: "정원 찬 곳", value: full.length, tone: "text-amber-700" } : { label: "500m 안", value: near, tone: "text-stone-900" },
-  ];
-  return (
-    <dl className="grid grid-cols-4 gap-2 px-4 pb-1 pt-3">
-      {tiles.map((t) => (
-        <div key={t.label} className="rounded-[16px] bg-white px-3 py-2.5 shadow-card">
-          <dt className="truncate whitespace-nowrap text-[11px] text-stone-500">{t.label}</dt>
-          <dd className={`num text-[22px] font-extrabold leading-tight ${t.tone}`}>{t.value}</dd>
-        </div>
-      ))}
-    </dl>
-  );
-}
-
 function CompareToggle({ id, compare }: { id: string; compare?: CompareState }) {
   if (!compare) return null;
   const on = compare.ids.includes(id);
@@ -65,12 +42,12 @@ function CompareToggle({ id, compare }: { id: string; compare?: CompareState }) 
   );
 }
 
-export function StatusBadge({ facility }: { facility: Facility }) {
+export function StatusBadge({ facility, compact = false }: { facility: Facility; compact?: boolean }) {
   const a = availability(facility);
   return (
     <span className={badge(a.status === "available" ? "ok" : "warn")}>
       {a.label}
-      {a.asOf && <span className="font-normal text-stone-500"> · {a.asOf} 기준</span>}
+      {a.asOf && !compact && <span className="font-normal text-stone-500"> · {a.asOf} 기준</span>}
     </span>
   );
 }
@@ -97,7 +74,7 @@ function Row({
       <button
         type="button"
         onClick={() => onSelect(f.id)}
-        className={`flex w-full items-center gap-3 rounded-[20px] bg-white py-3.5 pl-3.5 text-left shadow-card transition active:scale-[0.99] ${
+        className={`flex w-full items-center gap-3 rounded-[20px] bg-white py-3 pl-3.5 text-left shadow-card transition active:scale-[0.99] ${
           compare ? "pr-28" : "pr-9"
         } ${selected ? "ring-2 ring-emerald-600" : ""}`}
       >
@@ -117,10 +94,11 @@ function Row({
             {KIND_META[f.kind].label}
             {f.kind === "daycare" && f.type ? ` (${f.type})` : ""} · {f.address.replace("서울특별시 ", "")}
           </span>
-          <span className="mt-1 flex flex-wrap items-center gap-1 text-[11px]">
-            {showBadge && <StatusBadge facility={f} />}
-            {cap && <span className={`${badge()} num`}>{cap}</span>}
-            <span className={`${badge()} num`}>평일 {weekdayHours(f).replace(" (기본 보육시간)", "")}</span>
+          <span className="num mt-0.5 block truncate text-[12px] text-stone-500">
+            {[cap, `평일 ${weekdayHours(f).replace(" (기본 보육시간)", "")}`].filter(Boolean).join(" · ")}
+          </span>
+          <span className="mt-1.5 flex flex-wrap items-center gap-1">
+            {showBadge && <StatusBadge facility={f} compact />}
             {feats.map((x) => (
               <span key={x} className={badge()}>
                 {x}
@@ -201,7 +179,6 @@ export function ResultList({
   }
   return (
     <>
-      <SummaryTiles matches={matches} full={full} />
       <ul className="py-2">
         {matches.map((m) => (
           <Row key={m.facility.id} m={m} selected={m.facility.id === selectedId} onSelect={onSelect} showBadge={showBadge} compare={compare} />

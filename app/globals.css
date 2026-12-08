@@ -108,6 +108,19 @@ h3 {
   grid-template-rows: auto minmax(0, 1fr) minmax(0, 38%);
   grid-template-areas: "filter" "map" "list";
 }
+/* 휴대폰: 시설을 고르면 상세가 화면의 약 70%(탭바 위 영역의 77%)를 차지하고 지도는 위로 줄어든다 */
+@media (max-width: 767px) {
+  .app-grid {
+    transition: grid-template-rows 320ms var(--ease-sheet);
+  }
+  .app-grid[data-detail="true"] {
+    grid-template-rows: auto minmax(0, 1fr) 77%;
+  }
+  .app-grid[data-detail="true"] > section {
+    border-radius: 24px 24px 0 0;
+    box-shadow: 0 -6px 20px rgba(28, 25, 23, 0.08);
+  }
+}
 @media (min-width: 768px) {
   .app-grid {
     grid-template-columns: 400px minmax(0, 1fr);

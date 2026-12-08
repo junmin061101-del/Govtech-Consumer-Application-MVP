@@ -8,7 +8,8 @@ import { reviewLinks } from "@/lib/reviewLinks";
 import BlogPosts from "@/components/BlogPosts";
 import EmailCompose from "@/components/EmailCompose";
 import IsarangGuideCard from "@/components/IsarangGuideCard";
-import { canCaptureScreen, shotFromDataUrl, shotFromFile, shotFromScreen, type Shot } from "@/lib/capture";
+import { canCaptureScreen, IMAGE_ACCEPT, PDF_ACCEPT, shotFromDataUrl, shotFromFile, shotFromScreen, type Shot } from "@/lib/capture";
+import { CameraIcon, FileIcon, ImageIcon, LocateIcon, MicIcon, PlusIcon, ScreenIcon, SendIcon, StopIcon } from "@/components/icons";
 import { useSpeechInput } from "@/components/useSpeechInput";
 import type { ReactNode } from "react";
 
@@ -178,6 +179,8 @@ export default function AgentChat({ variant = "page", actions }: { variant?: Age
   const [extInstalled, setExtInstalled] = useState(false);
   useEffect(() => setExtInstalled(Boolean(document.documentElement.dataset.careosExt)), []);
   const fileRef = useRef<HTMLInputElement>(null);
+  const cameraRef = useRef<HTMLInputElement>(null);
+  const pdfRef = useRef<HTMLInputElement>(null);
   const [error, setError] = useState<string | null>(null);
   const bottom = useRef<HTMLDivElement>(null);
   // 현재 위치 (지도 화면과 같은 설정을 쓴다)
@@ -220,11 +223,8 @@ export default function AgentChat({ variant = "page", actions }: { variant?: Age
   }, [id]);
 
   // 음성 입력: 말하는 동안 입력칸에 글자가 차고, 말을 마치면 바로 보낸다
-  const sendRef = useRef<(t: string) => void>(() => {});
-  const speech = useSpeechInput((text, final) => {
-    setInput(text);
-    if (final) sendRef.current(text);
-  });
+  // 음성 입력: 듣는 동안 글자를 입력칸에 채운다. 보내기는 부모가 누른다(멈춘 뒤 고칠 수 있게)
+  const speech = useSpeechInput((text) => setInput(text));
   // 중괄호 필수: 최신 브라우저의 scrollIntoView 는 Promise 를 돌려줘서, 그대로 반환하면 React 가 정리 함수로 부르다 터진다
   useEffect(() => {
     void bottom.current?.scrollIntoView({ behavior: "smooth" });
@@ -237,7 +237,7 @@ export default function AgentChat({ variant = "page", actions }: { variant?: Age
   const capture = async (from: "screen" | "file", file?: File) => {
     setError(null);
     if (shotsUsed >= MAX_SHOTS) {
-      setError(`화면 캡처는 대화당 ${MAX_SHOTS}장까지예요. '새 대화'로 이어서 물어봐 주세요.`);
+      setError(`사진·파일은 대화당 ${MAX_SHOTS}개까지예요. '새 대화'로 이어서 물어봐 주세요.`);
       return;
     }
     try {
@@ -292,7 +292,6 @@ export default function AgentChat({ variant = "page", actions }: { variant?: Age
     }
   };
 
-  sendRef.current = (t: string) => void send(t);
 
   const reset = () => {
     setMessages([]);
@@ -372,11 +371,12 @@ export default function AgentChat({ variant = "page", actions }: { variant?: Age
             onClick={toggleLocation}
             disabled={locBusy}
             aria-pressed={Boolean(here)}
-            className={`inline-flex h-8 max-w-[50%] items-center truncate whitespace-nowrap rounded-full px-3 text-[12px] font-semibold transition active:scale-95 ${
+            className={`inline-flex h-8 max-w-[50%] items-center gap-1 whitespace-nowrap rounded-full px-3 text-[12px] font-semibold transition active:scale-95 ${
               here ? "bg-stone-900 text-white" : "bg-white text-stone-600 shadow-card"
             }`}
           >
-            {locBusy ? "위치 확인 중…" : here ? `📍 ${here.label}` : compact ? "📍 위치" : "📍 현재 위치 사용"}
+            <LocateIcon className="h-3.5 w-3.5 shrink-0" filled={Boolean(here)} />
+            <span className="truncate">{locBusy ? "위치 확인 중…" : here ? here.label : compact ? "위치" : "현재 위치 사용"}</span>
           </button>
           {messages.length > 0 && (
             <button
@@ -502,12 +502,19 @@ export default function AgentChat({ variant = "page", actions }: { variant?: Age
           </div>
         )}
         {shot && (
-          <div className="mx-auto flex max-w-2xl items-start gap-2 px-4 pt-3">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={shot.preview} alt="보낼 화면 캡처" className="h-20 w-auto rounded-[12px] shadow-card" />
+          <div className="mx-auto flex max-w-2xl items-start gap-2.5 px-4 pt-3">
+            {shot.preview ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={shot.preview} alt="보낼 화면 캡처" className="h-16 w-auto rounded-[12px] shadow-card" />
+            ) : (
+              <span className="flex h-16 w-28 shrink-0 flex-col items-center justify-center gap-1 rounded-[12px] bg-white px-2 text-stone-600 shadow-card">
+                <FileIcon className="h-5 w-5" />
+                <span className="w-full truncate text-center text-[10px]">{shot.name ?? "PDF 문서"}</span>
+              </span>
+            )}
             <p className="flex-1 text-[11px] leading-snug text-amber-800">
-              주민등록번호·아이 이름 같은 개인정보가 보이면 &lsquo;빼기&rsquo; 후 그 부분을 가려서 다시 찍어 주세요. 이 이미지는 답을 만들 때
-              Google Gemini 로 보내고 서버에 저장하지 않아요.
+              주민등록번호·아이 이름 같은 개인정보가 보이면 &lsquo;빼기&rsquo; 후 가려서 다시 올려 주세요. 답을 만들 때만 Google Gemini 로 보내고
+              서버에 저장하지 않아요.
             </p>
             <button
               type="button"
@@ -515,95 +522,132 @@ export default function AgentChat({ variant = "page", actions }: { variant?: Age
                 setShot(null);
                 setPageInfo(null);
               }}
-              className="shrink-0 text-xs text-stone-500 underline"
+              className="shrink-0 whitespace-nowrap text-[12px] font-semibold text-stone-500"
             >
               빼기
             </button>
           </div>
         )}
-        <input
-          ref={fileRef}
-          type="file"
-          accept="image/*"
-          className="hidden"
-          onChange={(e) => {
-            const f = e.target.files?.[0];
-            e.target.value = "";
-            if (f) void capture("file", f);
-          }}
-        />
+        {/* 사진 찍기 / 사진·이미지 / PDF 파일 — 형식은 capture.ts 에서 제한 */}
+        {(
+          [
+            [cameraRef, IMAGE_ACCEPT, "environment"],
+            [fileRef, IMAGE_ACCEPT, undefined],
+            [pdfRef, PDF_ACCEPT, undefined],
+          ] as const
+        ).map(([ref, accept, cap], i) => (
+          <input
+            key={i}
+            ref={ref}
+            type="file"
+            accept={accept}
+            capture={cap}
+            className="hidden"
+            onChange={(e) => {
+              const f = e.target.files?.[0];
+              e.target.value = "";
+              if (f) void capture("file", f);
+            }}
+          />
+        ))}
         <form
-          className="mx-auto flex max-w-2xl items-center gap-1.5 px-3 py-2.5"
+          className="mx-auto flex max-w-2xl items-center gap-2 px-3 py-2.5"
           onSubmit={(e) => {
             e.preventDefault();
+            if (speech.listening) speech.stop();
             void send(input);
           }}
         >
-          {speech.supported && (
-            <button
-              type="button"
-              onClick={() => (speech.listening ? speech.stop() : speech.start())}
-              disabled={Boolean(busy)}
-              aria-pressed={speech.listening}
-              aria-label={speech.listening ? "음성 입력 멈추기" : "음성으로 묻기"}
-              className={`grid h-11 w-11 shrink-0 place-items-center rounded-full text-[18px] transition active:scale-95 disabled:opacity-50 ${
-                speech.listening ? "animate-pulse bg-red-50 text-red-600 ring-2 ring-red-200" : "bg-white text-stone-600 shadow-card"
-              }`}
-            >
-              🎤
-            </button>
-          )}
           <div className="relative shrink-0">
             <button
               type="button"
-              onClick={() => (canCaptureScreen() ? setCamMenu((v) => !v) : fileRef.current?.click())}
+              onClick={() => setCamMenu((v) => !v)}
               disabled={Boolean(busy)}
-              aria-label="화면 캡처·사진 보내기"
+              aria-label="사진·파일 첨부"
               aria-expanded={camMenu}
-              className="grid h-11 w-11 place-items-center rounded-full bg-white text-[18px] text-stone-600 shadow-card transition active:scale-95 disabled:opacity-50"
+              className={`grid h-11 w-11 place-items-center rounded-full transition active:scale-95 disabled:opacity-50 ${
+                camMenu ? "bg-stone-900 text-white" : "bg-white text-stone-600 shadow-card"
+              }`}
             >
-              📷
+              <PlusIcon className={`h-5 w-5 transition ${camMenu ? "rotate-45" : ""}`} />
             </button>
             {camMenu && (
-              <div className="absolute bottom-full left-0 z-20 mb-2 w-52 animate-pop-in overflow-hidden rounded-[16px] bg-white text-[13px] shadow-float">
-                <button
-                  type="button"
-                  className="block w-full px-3 py-2.5 text-left hover:bg-stone-50"
-                  onClick={() => {
-                    setCamMenu(false);
-                    void capture("screen");
-                  }}
-                >
-                  🖥️ 다른 탭 화면 캡처
-                  <span className="block text-[10px] text-stone-400">공유 창에서 아이사랑 탭을 고르면 한 장만 찍어요</span>
-                </button>
-                <button
-                  type="button"
-                  className="block w-full border-t border-stone-100 px-3 py-2.5 text-left hover:bg-stone-50"
-                  onClick={() => {
-                    setCamMenu(false);
-                    fileRef.current?.click();
-                  }}
-                >
-                  🖼️ 사진·캡처 파일 고르기
-                </button>
+              <div className="absolute bottom-full left-0 z-20 mb-2 w-60 animate-pop-in overflow-hidden rounded-[18px] bg-white p-1.5 text-[14px] shadow-float">
+                {[
+                  { icon: <CameraIcon />, label: "사진 찍기", sub: "카메라로 서류·화면 찍기", on: () => cameraRef.current?.click() },
+                  { icon: <ImageIcon />, label: "사진·이미지", sub: "JPG·PNG·WEBP", on: () => fileRef.current?.click() },
+                  { icon: <FileIcon />, label: "PDF 파일", sub: "안내문·서류 (1MB 이하)", on: () => pdfRef.current?.click() },
+                  ...(canCaptureScreen()
+                    ? [{ icon: <ScreenIcon />, label: "다른 탭 화면 캡처", sub: "아이사랑 탭을 고르면 한 장만", on: () => void capture("screen") }]
+                    : []),
+                ].map((m) => (
+                  <button
+                    key={m.label}
+                    type="button"
+                    className="flex w-full items-center gap-3 rounded-[12px] px-3 py-2.5 text-left transition hover:bg-stone-50"
+                    onClick={() => {
+                      setCamMenu(false);
+                      m.on();
+                    }}
+                  >
+                    <span className="grid h-9 w-9 shrink-0 place-items-center rounded-[10px] bg-stone-100 text-stone-700">{m.icon}</span>
+                    <span className="min-w-0">
+                      <span className="block font-semibold text-stone-900">{m.label}</span>
+                      <span className="block text-[12px] text-stone-400">{m.sub}</span>
+                    </span>
+                  </button>
+                ))}
               </div>
             )}
           </div>
-          <input
-            className="h-11 w-full min-w-0 rounded-full border border-stone-200 bg-white px-4 text-[15px] outline-none transition placeholder:text-stone-400 focus:border-emerald-600 focus:ring-3 focus:ring-emerald-50"
-            placeholder={speech.listening ? "듣고 있어요… 말을 마치면 바로 보내요" : "예: 상도동에서 평일 7시~21시 만 3세"}
-            value={input}
-            maxLength={500}
-            onChange={(e) => setInput(e.target.value)}
-            disabled={Boolean(busy)}
-          />
+
+          {/* 입력칸 + 마이크 (듣는 중이면 ●●●●● 표시, 마이크 자리는 ■ 멈춤) */}
+          <div
+            className={`flex h-11 min-w-0 flex-1 items-center rounded-full border bg-white pl-4 pr-1 transition focus-within:border-emerald-600 focus-within:ring-3 focus-within:ring-emerald-50 ${
+              speech.listening ? "border-stone-900" : "border-stone-200"
+            }`}
+          >
+            {speech.listening ? (
+              <div className="flex min-w-0 flex-1 items-center gap-2" aria-live="polite">
+                <span className="flex shrink-0 items-center gap-1" aria-hidden>
+                  {[0, 1, 2, 3, 4].map((i) => (
+                    <span key={i} className="h-1.5 w-1.5 animate-dot rounded-full bg-stone-900" style={{ animationDelay: `${i * 120}ms` }} />
+                  ))}
+                </span>
+                <span className="truncate text-[15px] text-stone-500">{input || "듣고 있어요"}</span>
+              </div>
+            ) : (
+              <input
+                className="h-full w-full min-w-0 bg-transparent text-[15px] outline-none placeholder:text-stone-400"
+                placeholder="예: 상도동에서 평일 7시~21시 만 3세"
+                value={input}
+                maxLength={500}
+                onChange={(e) => setInput(e.target.value)}
+                disabled={Boolean(busy)}
+              />
+            )}
+            {speech.supported && (
+              <button
+                type="button"
+                onClick={() => (speech.listening ? speech.stop() : speech.start())}
+                disabled={Boolean(busy)}
+                aria-pressed={speech.listening}
+                aria-label={speech.listening ? "음성 입력 멈추기" : "음성으로 입력"}
+                className={`grid h-9 w-9 shrink-0 place-items-center rounded-full transition active:scale-95 disabled:opacity-40 ${
+                  speech.listening ? "bg-stone-900 text-white" : "text-stone-500 hover:bg-stone-100"
+                }`}
+              >
+                {speech.listening ? <StopIcon className="h-4 w-4" /> : <MicIcon className="h-5 w-5" />}
+              </button>
+            )}
+          </div>
+
           <button
             aria-label="보내기"
-            className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-emerald-600 text-[18px] font-bold text-white transition hover:bg-emerald-700 active:scale-95 disabled:bg-stone-300"
+            className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-emerald-600 text-white transition hover:bg-emerald-700 active:scale-95 disabled:bg-stone-300"
             disabled={Boolean(busy) || (!input.trim() && !shot && !pageInfo)}
           >
-            ↑
+            <SendIcon className="h-5 w-5" />
           </button>
         </form>
         <p className={`mx-auto max-w-2xl px-5 pb-2.5 text-[11px] leading-snug text-stone-400 ${compact ? "line-clamp-2" : "line-clamp-3"}`}>

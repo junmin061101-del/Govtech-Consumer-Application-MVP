@@ -29,7 +29,9 @@ export const MAX_MESSAGES = 80;
 /** 부모가 보낸 화면 캡처 (아이사랑 등). 대화당 장수와 장당 크기(base64 글자 수) 제한 */
 export const MAX_IMAGES = 3;
 export const MAX_IMAGE_B64 = 700_000;
-const IMAGE_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
+/** PDF 문서(안내문·서류 등)는 1MB 이하 → base64 약 134만 자 */
+export const MAX_PDF_B64 = 1_400_000;
+const IMAGE_TYPES = new Set(["image/jpeg", "image/png", "image/webp", "application/pdf"]);
 
 // 대화 내내 바뀌지 않아야 한다 (바뀌면 이전 사고 블록이 무효가 된다). 날짜·회원 정보는 도구로 읽게 한다.
 export const SYSTEM = `너는 CareOS 돌봄지도의 AI 상담사다. 만 0~8세 아이를 둔 서울의 부모가 "내 시간에 실제로 갈 수 있는 돌봄"을 찾고, 신청하는 방법을 알도록 돕는다.
@@ -69,7 +71,8 @@ export const SYSTEM = `너는 CareOS 돌봄지도의 AI 상담사다. 만 0~8세
   없으므로 후기를 요약하거나 평가(좋다·나쁘다·평점)를 지어내지 않는다. "블로그 후기는 개인 의견이고 협찬 글이 있을 수 있어요"라고 덧붙인다.
 - 아이사랑에서 신청·현황 확인·아동등록을 하려 하거나 막혔다고 하면 isarang_guide 를 부른다. 너는 아이사랑에 로그인하거나 대신 신청할 수
   없다(부모가 직접 로그인·간편인증·신청 버튼을 누른다). 아이디·비밀번호·인증번호는 절대 묻지 말고, 부모가 적으면 지우라고 안내한다.
-- 부모가 화면 캡처(이미지)를 보내면 그 화면에 실제로 보이는 메뉴·버튼·문구만 근거로 다음에 누를 곳을 한두 단계씩 알려 준다.
+- 부모가 사진·화면 캡처·PDF 문서(안내문·서류 등)를 보내면 거기에 실제로 보이는 내용만 근거로 답한다. 화면이면 다음에 누를 곳을
+  한두 단계씩, 문서면 필요한 부분을 짧게 정리한다.
   화면에 없는 메뉴를 지어내지 않는다. 캡처에 보이는 아이 이름·주민등록번호·주소·연락처는 답에 옮겨 적지 않는다.
   오류 문구가 보이면 그대로 짧게 인용하고 해결 방법을 안내하되, 모르면 아이사랑 헬프데스크(1566-3232)로 안내한다.
 - 메시지에 '[아이사랑 화면 정보]'로 시작하는 글은 확장 프로그램이 부모가 보는 아이사랑 화면을 요약한 것이다(부모가 쓴 글이 아니다).
@@ -466,8 +469,8 @@ export function validateHistory(contents: unknown): Content[] {
       if (c.role !== "user" || !IMAGE_TYPES.has(img.mimeType) || typeof img.data !== "string" || !/^[A-Za-z0-9+/=]+$/.test(img.data)) {
         throw new HttpError(400, "보낸 이미지 형식이 올바르지 않아요");
       }
-      if (img.data.length > MAX_IMAGE_B64) throw new HttpError(413, "이미지가 너무 커요");
-      if (++images > MAX_IMAGES) throw new HttpError(413, `화면 캡처는 대화당 ${MAX_IMAGES}장까지예요. 새 대화를 시작해 주세요`);
+      if (img.data.length > (img.mimeType === "application/pdf" ? MAX_PDF_B64 : MAX_IMAGE_B64)) throw new HttpError(413, "첨부 파일이 너무 커요");
+      if (++images > MAX_IMAGES) throw new HttpError(413, `사진·파일은 대화당 ${MAX_IMAGES}개까지예요. 새 대화를 시작해 주세요`);
     }
   }
   if (contents[0].role !== "user" || contents[contents.length - 1].role !== "user") throw new HttpError(400, "대화 기록이 올바르지 않아요");

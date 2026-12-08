@@ -27,11 +27,14 @@ describe("화면 캡처 보내기", () => {
     const h = [user({ text: "이 화면 뭐야" }, img()), model("..."), user({ text: "다음" }, img()), model("..."), user({ text: "또" }, img())];
     expect(validateHistory(h)).toHaveLength(5);
     expect(MAX_IMAGES).toBe(3);
-    expect(() => validateHistory([...h, model("..."), user({ text: "넷째" }, img())])).toThrow("3장");
+    expect(() => validateHistory([...h, model("..."), user({ text: "넷째" }, img())])).toThrow("3개");
   });
 
   it("다른 형식·너무 큰 이미지·AI 쪽 이미지는 막는다, 이미지 크기는 글자 기록 한도에 넣지 않는다", () => {
-    expect(() => validateHistory([user({ inlineData: { mimeType: "application/pdf", data: "QUJD" } })])).toThrow("형식");
+    expect(() => validateHistory([user({ inlineData: { mimeType: "application/zip", data: "QUJD" } })])).toThrow("형식");
+    // PDF 문서는 1MB(base64 약 134만 자)까지
+    expect(validateHistory([user({ text: "안내문" }, { inlineData: { mimeType: "application/pdf", data: "A".repeat(1_000_000) } })])).toHaveLength(1);
+    expect(() => validateHistory([user({ text: "x" }, { inlineData: { mimeType: "application/pdf", data: "A".repeat(1_500_000) } })])).toThrow("너무 커요");
     expect(() => validateHistory([user({ text: "x" }, img("A".repeat(MAX_IMAGE_B64 + 4)))])).toThrow("너무 커요");
     expect(() => validateHistory([user({ text: "x" }), { role: "model", parts: [img()] }, user({ text: "y" })])).toThrow("형식");
     expect(() => validateHistory([user({ text: "x" }, img("<script>"))])).toThrow("형식");

@@ -7,6 +7,7 @@ import FilterBar, { type QuickPlace } from "@/components/FilterBar";
 import KakaoMap from "@/components/KakaoMap";
 import { FacilityDetail, ResultList } from "@/components/ResultPanel";
 import CompareSheet from "@/components/CompareSheet";
+import { LocateIcon } from "@/components/icons";
 import { MAX_COMPARE } from "@/lib/facilityFacts";
 import { useRegions } from "@/components/RegionPicker";
 import { useCurrentLocation, type Here } from "@/components/useCurrentLocation";
@@ -160,6 +161,11 @@ function MapApp({ profile, regions, flags }: { profile: ProfileView | null; regi
   // 비교 담기 (최대 3곳). 담은 시점의 정보를 들고 있어 지도를 옮겨도 남는다
   const [compareItems, setCompareItems] = useState<Match[]>([]);
   const [compareOpen, setCompareOpen] = useState(false);
+  // 시설을 고르면 상세를 맨 위부터 보여 준다 (휴대폰은 상세가 화면의 70%까지 커진다 — globals.css .app-grid[data-detail])
+  const listRef = useRef<HTMLElement>(null);
+  useEffect(() => {
+    listRef.current?.scrollTo({ top: 0 });
+  }, [selectedId]);
   const selected =
     pins.find((m) => m.facility.id === selectedId) ??
     full.find((m) => m.facility.id === selectedId) ??
@@ -212,7 +218,7 @@ function MapApp({ profile, regions, flags }: { profile: ProfileView | null; regi
     setSearchSeq((n) => n + 1);
   }, [draft]);
 
-  // 현재 위치: 지도 위 '📍 내 위치' 버튼, 또는 '현재 위치 사용' 설정이 켜져 있으면 처음부터 현재 위치로 찾는다
+  // 현재 위치: 지도 위 '내 위치' 버튼, 또는 '현재 위치 사용' 설정이 켜져 있으면 처음부터 현재 위치로 찾는다
   const loc = useCurrentLocation();
   const hereCenter = (h: Here) => ({ lat: h.lat, lng: h.lng, label: `내 위치 · ${h.label.split(" ").pop()}` });
   const usingHere = Boolean(filters.center?.label.startsWith("내 위치"));
@@ -289,7 +295,7 @@ function MapApp({ profile, regions, flags }: { profile: ProfileView | null; regi
   const zoomedOut = view.level > MAX_LEVEL_FOR_FETCH;
 
   return (
-    <main className="app-grid h-app bg-stone-50 text-stone-900">
+    <main className="app-grid h-app bg-stone-50 text-stone-900" data-detail={selected ? "true" : undefined}>
       <div style={{ gridArea: "filter" }} className="relative z-30">
         <FilterBar
           filters={draft}
@@ -337,17 +343,18 @@ function MapApp({ profile, regions, flags }: { profile: ProfileView | null; regi
             onClick={onHere}
             disabled={loc.busy}
             aria-pressed={usingHere}
-            className={`h-[38px] whitespace-nowrap rounded-full px-4 text-[14px] font-semibold shadow-float transition active:scale-95 ${
+            className={`inline-flex h-9 items-center gap-1.5 whitespace-nowrap rounded-full px-3.5 text-[13px] font-semibold shadow-float transition active:scale-95 ${
               usingHere ? "bg-stone-900 text-white" : "bg-white text-stone-800"
             }`}
           >
-            {loc.busy ? "위치 확인 중…" : usingHere ? `📍 ${filters.center?.label.replace("내 위치 · ", "")} · 끄기` : "📍 내 위치"}
+            <LocateIcon className="h-4 w-4" filled={usingHere} />
+            {loc.busy ? "위치 확인 중…" : usingHere ? `${filters.center?.label.replace("내 위치 · ", "")} · 끄기` : "내 위치"}
           </button>
           {loc.error && <p className="max-w-56 rounded-[12px] bg-white px-3 py-2 text-[12px] text-red-600 shadow-float">{loc.error}</p>}
         </div>
       </div>
 
-      <section style={{ gridArea: "list" }} className="min-h-0 overflow-y-auto bg-stone-50">
+      <section ref={listRef} style={{ gridArea: "list" }} className="min-h-0 overflow-y-auto bg-stone-50">
         {error ? (
           <p className="p-6 text-center text-sm text-red-600">{error}</p>
         ) : !meta ? (

@@ -3,11 +3,20 @@
 // 이미지는 답을 만들 때 Gemini 로만 보내고 CareOS 서버에 저장하지 않는다(대화 기록은 이 브라우저 탭에만).
 
 export const MAX_B64 = 700_000;
+/** 올릴 수 있는 형식: 사진(JPG·PNG·WEBP, 아이폰 HEIC 는 JPG 로 바꿔서)과 PDF 문서(1MB 이하). 서버도 같은 제한을 건다 */
+export const IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp", "image/heic", "image/heif"];
+export const MAX_PDF_BYTES = 1_000_000;
+export const IMAGE_ACCEPT = "image/jpeg,image/png,image/webp,image/heic,image/heif";
+export const PDF_ACCEPT = "application/pdf";
+const FORMAT_MSG = "JPG·PNG·WEBP 사진이나 PDF 문서(1MB 이하)만 올릴 수 있어요";
 
 export interface Shot {
-  mimeType: "image/jpeg";
+  mimeType: "image/jpeg" | "application/pdf";
   data: string; // base64 (data: 접두사 없음)
-  preview: string; // data URL
+  /** 사진 미리보기 data URL (PDF 는 없음) */
+  preview?: string;
+  /** 파일 이름 (화면 표시용) */
+  name?: string;
 }
 
 function fromCanvas(canvas: HTMLCanvasElement): Shot {
@@ -30,8 +39,18 @@ function draw(src: CanvasImageSource, w: number, h: number): HTMLCanvasElement {
 
 /** 사진·캡처 파일 */
 export async function shotFromFile(file: File): Promise<Shot> {
-  if (!file.type.startsWith("image/")) throw new Error("이미지 파일만 보낼 수 있어요");
-  const bmp = await createImageBitmap(file);
+  if (file.type === "application/pdf" || /\.pdf$/i.test(file.name)) {
+    if (file.size > MAX_PDF_BYTES) throw new Error("PDF 는 1MB 이하만 올릴 수 있어요. 필요한 쪽만 저장해 올려 주세요");
+    const buf = new Uint8Array(await file.arrayBuffer());
+    if (String.fromCharCode(...buf.slice(0, 5)) !== "%PDF-") throw new Error(FORMAT_MSG);
+    let bin = "";
+    for (let i = 0; i < buf.length; i += 0x8000) bin += String.fromCharCode(...buf.subarray(i, i + 0x8000));
+    return { mimeType: "application/pdf", data: btoa(bin), name: file.name.slice(0, 60) };
+  }
+  if (!IMAGE_TYPES.includes(file.type.toLowerCase()) && !/\.(jpe?g|png|webp|heic|heif)$/i.test(file.name)) throw new Error(FORMAT_MSG);
+  const bmp = await createImageBitmap(file).catch(() => {
+    throw new Error(/heic|heif/i.test(file.type + file.name) ? "이 브라우저는 HEIC 사진을 열 수 없어요. JPG 로 바꿔 올려 주세요" : FORMAT_MSG);
+  });
   try {
     return fromCanvas(draw(bmp, bmp.width, bmp.height));
   } finally {

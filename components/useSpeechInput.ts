@@ -36,7 +36,8 @@ export function useSpeechInput(onText: (text: string, final: boolean) => void) {
     const r: Recognition = new Ctor();
     r.lang = "ko-KR";
     r.interimResults = true;
-    r.continuous = false;
+    // 멈춤(■)을 누를 때까지 계속 듣는다. 글자는 입력칸에 채우고, 보내기는 부모가 누른다
+    r.continuous = true;
     r.maxAlternatives = 1;
     r.onresult = (e: any) => {
       let text = "";

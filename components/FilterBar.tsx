@@ -6,6 +6,7 @@ import { walkMinToM } from "@/lib/filter";
 import { useAuth } from "./AuthProvider";
 import { KIND_META, KIND_ORDER } from "@/lib/kinds";
 import { chip, input, primaryBtn, select, TIMES } from "@/lib/ui";
+import { LocateIcon } from "./icons";
 import { WALK_STEPS } from "@/lib/widen";
 import { AGES, type Day, type FacilityKind, type Filters } from "@/lib/types";
 
@@ -71,8 +72,8 @@ export default function FilterBar({
 
   return (
     <div className="bg-stone-50 pt-[env(safe-area-inset-top)]">
-      <div className="flex h-[52px] items-center justify-between gap-2 px-4">
-        <h1 className="shrink-0 text-[24px] font-extrabold tracking-[-0.035em] text-stone-900">돌봄지도</h1>
+      <div className="flex h-12 items-center justify-between gap-2 px-4">
+        <h1 className="shrink-0 text-[22px] font-extrabold tracking-[-0.035em] text-stone-900">돌봄지도</h1>
         <span className="min-w-0 truncate text-[13px] text-stone-500" aria-live="polite">
           {dirty ? (
             <span className="font-semibold text-amber-700">조건이 바뀌었어요 · 검색을 눌러 주세요</span>
@@ -84,8 +85,8 @@ export default function FilterBar({
         </span>
       </div>
 
-      <div className="flex items-center gap-2 pb-3 pl-4 pr-4">
-        <div className="-ml-4 flex min-w-0 flex-1 gap-2 overflow-x-auto py-0.5 pl-4 scrollbar-none">
+      <div className="flex items-center gap-1.5 pb-2.5 pl-4 pr-4">
+        <div className="-ml-4 flex min-w-0 flex-1 gap-1.5 overflow-x-auto py-0.5 pl-4 scrollbar-none">
           <SummaryChip active={open === "age"} filled={filters.age !== null} onClick={() => toggle("age")}>
             {filters.age === null ? "아이 나이" : `만 ${filters.age}세`}
           </SummaryChip>
@@ -101,7 +102,7 @@ export default function FilterBar({
         </div>
         <button
           onClick={search}
-          className={`h-[38px] shrink-0 whitespace-nowrap rounded-full bg-emerald-600 px-4 text-[14px] font-bold text-white transition hover:bg-emerald-700 active:scale-[0.97] ${
+          className={`h-8 shrink-0 whitespace-nowrap rounded-full bg-emerald-600 px-3.5 text-[13px] font-bold text-white transition hover:bg-emerald-700 active:scale-[0.97] ${
             dirty ? "ring-3 ring-emerald-100" : ""
           }`}
         >
@@ -168,14 +169,14 @@ function SummaryChip({
     <button
       onClick={onClick}
       aria-expanded={active}
-      className={`inline-flex h-[38px] max-w-[70vw] shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-4 text-[14px] font-semibold transition active:scale-[0.97] ${
+      className={`inline-flex h-8 max-w-[60vw] shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-3 text-[13px] font-semibold transition active:scale-[0.97] ${
         active ? "bg-stone-900 text-white ring-3 ring-stone-200" : filled ? "bg-stone-900 text-white" : "bg-white text-stone-600 shadow-card"
       }`}
     >
       <span className="truncate">{children}</span>
-      <span aria-hidden className={`text-[10px] transition ${active ? "rotate-180" : ""}`}>
-        ▼
-      </span>
+      <svg aria-hidden viewBox="0 0 12 12" className={`h-2.5 w-2.5 shrink-0 transition ${active ? "rotate-180" : ""}`} fill="none" stroke="currentColor" strokeWidth="1.8">
+        <path d="m3 4.5 3 3 3-3" strokeLinecap="round" strokeLinejoin="round" />
+      </svg>
     </button>
   );
 }
@@ -328,7 +329,7 @@ function PlaceSection({
 
       <div className="flex flex-wrap gap-2">
         <button className={chip(false)} onClick={useHere}>
-          📍 내 위치
+          <LocateIcon className="h-4 w-4" /> 내 위치
         </button>
         <button className={chip(pickMode)} onClick={() => onPickMode(!pickMode)}>
           🗺 지도에서 찍기

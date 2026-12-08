@@ -3,6 +3,7 @@
 // 시설 비교 (최대 3곳). 아이사랑 '비교하기'처럼 항목별로 나란히 보고, 가장 나은 값(빈자리 최다·가장 가까움·대기 최소)을 표시한다.
 import { bestIds, facts } from "@/lib/facilityFacts";
 import Sheet from "./Sheet";
+import { CloseIcon } from "./icons";
 import { KIND_META } from "@/lib/kinds";
 import type { Match } from "@/lib/types";
 
@@ -29,7 +30,7 @@ export default function CompareSheet({
             시설 비교 <span className="num text-emerald-700">{items.length}</span>
           </h2>
           <button onClick={onClose} aria-label="닫기" className="grid h-10 w-10 place-items-center rounded-[12px] text-stone-500 hover:bg-stone-100">
-            ✕
+            <CloseIcon className="h-5 w-5" />
           </button>
         </div>
         <div className="overflow-auto">

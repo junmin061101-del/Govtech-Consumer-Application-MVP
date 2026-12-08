@@ -6,7 +6,7 @@ import { walkMinToM } from "@/lib/filter";
 import { useAuth } from "./AuthProvider";
 import { KIND_META, KIND_ORDER } from "@/lib/kinds";
 import { chip, input, primaryBtn, select, TIMES } from "@/lib/ui";
-import { LocateIcon } from "./icons";
+import { LocateIcon, MapPinIcon } from "./icons";
 import { WALK_STEPS } from "@/lib/widen";
 import { AGES, type Day, type FacilityKind, type Filters } from "@/lib/types";
 
@@ -33,6 +33,8 @@ interface Props {
   quickPlaces: QuickPlace[];
   /** 장소 검색 기준점 (지도 중심) */
   searchCenter: { lat: number; lng: number };
+  /** 조건 패널이 열리고 닫힐 때 (떠 있는 AI 버튼을 숨기는 데 쓴다) */
+  onPanelChange?: (open: boolean) => void;
 }
 
 const DAYS: { id: Day; label: string }[] = [
@@ -54,8 +56,10 @@ export default function FilterBar({
   onSearch,
   quickPlaces,
   searchCenter,
+  onPanelChange,
 }: Props) {
   const [open, setOpen] = useState<Section | null>(null);
+  useEffect(() => onPanelChange?.(open !== null), [open, onPanelChange]);
 
   const toggle = (s: Section) => {
     setOpen((cur) => (cur === s ? null : s));
@@ -71,7 +75,7 @@ export default function FilterBar({
   const walkMin = Math.round(filters.radiusM / 67);
 
   return (
-    <div className="bg-stone-50 pt-[env(safe-area-inset-top)]">
+    <div className="bg-stone-100 pt-[env(safe-area-inset-top)]">
       <div className="flex h-12 items-center justify-between gap-2 px-4">
         <h1 className="shrink-0 text-[22px] font-extrabold tracking-[-0.035em] text-stone-900">돌봄지도</h1>
         <span className="min-w-0 truncate text-[13px] text-stone-500" aria-live="polite">
@@ -239,7 +243,7 @@ function TimeSection({ filters, onChange }: Pick<Props, "filters" | "onChange">)
           ))}
         </select>
       </div>
-      <p className="rounded-[14px] bg-stone-50 p-3 text-[12px] leading-relaxed text-stone-500">
+      <p className="rounded-[14px] bg-stone-100 p-3 text-[12px] leading-relaxed text-stone-500">
         그 시간에 운영하는 시설만 보여요. 평일 19:30 이후·주말은 야간연장형·휴일보육 어린이집만 표시돼요. 정확한 운영
         시간은 시설에 확인해 주세요.
       </p>
@@ -314,9 +318,11 @@ function PlaceSection({
         )}
       </div>
 
-      {quickPlaces.length > 0 && <p className="-mb-1 text-[13px] font-semibold text-stone-500">관심 지역</p>}
-      <div className="flex flex-wrap gap-2">
-        {quickPlaces.map((p) => (
+      {quickPlaces.length > 0 && (
+        <div>
+          <p className="mb-2 text-[13px] font-semibold text-stone-500">관심 지역</p>
+          <div className="flex flex-wrap gap-2">
+            {quickPlaces.map((p) => (
           <button
             key={p.label}
             className={chip(filters.center?.label === p.label)}
@@ -325,20 +331,25 @@ function PlaceSection({
             {p.label}
           </button>
         ))}
-      </div>
+          </div>
+        </div>
+      )}
 
-      <div className="flex flex-wrap gap-2">
+      <div>
+        <p className="mb-2 text-[13px] font-semibold text-stone-500">다른 위치</p>
+        <div className="flex flex-wrap gap-2">
         <button className={chip(false)} onClick={useHere}>
           <LocateIcon className="h-4 w-4" /> 내 위치
         </button>
         <button className={chip(pickMode)} onClick={() => onPickMode(!pickMode)}>
-          🗺 지도에서 찍기
+          <MapPinIcon className="h-4 w-4" /> 지도에서 찍기
         </button>
         {filters.center && (
           <button className={chip(false)} onClick={() => onChange({ center: null })}>
             위치 해제
           </button>
         )}
+        </div>
       </div>
       {pickMode && <p className="text-xs text-emerald-700">지도를 탭하면 그 위치가 선택돼요.</p>}
       {msg && <p className="text-xs text-red-600">{msg}</p>}

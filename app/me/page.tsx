@@ -7,6 +7,7 @@ import { useAuth } from "@/components/AuthProvider";
 import ChildAgesInput, { fromMonths, toMonths, type ChildDraft } from "@/components/ChildAgesInput";
 import PageShell, { Card } from "@/components/PageShell";
 import InstallApp from "@/components/InstallApp";
+import { ChatIcon, ChevronRightIcon } from "@/components/icons";
 import PhoneVerify from "@/components/PhoneVerify";
 import { DongPicker, useRegions } from "@/components/RegionPicker";
 import { ageText, currentMonths, MAX_INTEREST_DONGS } from "@/lib/profile";
@@ -48,7 +49,7 @@ export default function Me() {
       {/* 프로필 요약 */}
       <section className="rounded-[20px] bg-white p-5 shadow-card">
         <div className="flex items-center gap-3.5">
-          <span className="grid h-14 w-14 shrink-0 place-items-center rounded-full bg-stone-100 text-[22px] font-bold text-stone-600" aria-hidden>
+          <span className="grid h-14 w-14 shrink-0 place-items-center rounded-full bg-emerald-50 text-[22px] font-bold text-emerald-700" aria-hidden>
             {profile.nickname.split(" ")[1]?.[0] ?? profile.nickname.slice(0, 1)}
           </span>
           <div className="min-w-0">
@@ -57,11 +58,11 @@ export default function Me() {
           </div>
         </div>
         <dl className="mt-4 grid grid-cols-2 gap-2">
-          <div className="rounded-[14px] bg-stone-50 p-3">
+          <div className="rounded-[14px] bg-stone-100 p-3">
             <dt className="text-[12px] text-stone-500">아이</dt>
             <dd className="num text-[14px] font-bold text-stone-900">{profile.children.map((c) => ageText(currentMonths(c))).join(", ")}</dd>
           </div>
-          <div className="rounded-[14px] bg-stone-50 p-3">
+          <div className="rounded-[14px] bg-stone-100 p-3">
             <dt className="text-[12px] text-stone-500">관심 지역</dt>
             <dd className="truncate text-[14px] font-bold text-stone-900">{profile.interestDongs.map((c) => dongLabel(regions, c).split(" ").pop()).join(", ")}</dd>
           </div>
@@ -70,17 +71,15 @@ export default function Me() {
 
       {/* 주요 액션 */}
       {flags.agent && (
-        <Link href="/agent" className="flex items-center gap-3 rounded-[20px] bg-emerald-600 p-5 text-white shadow-card transition active:scale-[0.99]">
-          <span className="grid h-11 w-11 shrink-0 place-items-center rounded-[14px] bg-white/15 text-[20px]" aria-hidden>
-            💬
+        <Link href="/agent" className="flex items-center gap-3 rounded-[20px] bg-white p-4 shadow-card transition active:bg-stone-50">
+          <span className="grid h-11 w-11 shrink-0 place-items-center rounded-[14px] bg-emerald-50 text-emerald-700" aria-hidden>
+            <ChatIcon className="h-5 w-5" />
           </span>
           <span className="min-w-0 flex-1">
-            <span className="block text-[16px] font-bold">AI 상담으로 신청 도움 받기</span>
-            <span className="block text-[13px] text-emerald-50">시설 찾기 · 아이사랑 등록대기 · 어린이집 메일</span>
+            <span className="block text-[15px] font-bold text-stone-900">신청이 막히면 AI 상담</span>
+            <span className="block text-[13px] text-stone-500">시설 찾기 · 아이사랑 등록대기 · 어린이집 메일</span>
           </span>
-          <span aria-hidden className="text-[22px]">
-            ›
-          </span>
+          <ChevronRightIcon className="h-4 w-4 text-stone-300" />
         </Link>
       )}
 
@@ -96,9 +95,7 @@ export default function Me() {
         ].map((m) => (
           <a key={m.href} href={m.href} className="flex items-center justify-between border-b border-stone-100 py-4 text-[15px] font-semibold text-stone-800 last:border-0">
             {m.label}
-            <span aria-hidden className="text-[18px] text-stone-300">
-              ›
-            </span>
+            <ChevronRightIcon className="h-4 w-4 text-stone-300" />
           </a>
         ))}
       </nav>
@@ -273,7 +270,7 @@ function Alerts({ regionsLabel }: { regionsLabel: (code: string) => string }) {
           {alerts.map((a) => {
             const left = daysLeft(a.expires_at);
             return (
-              <li key={a.id} className="rounded-[14px] bg-stone-50 p-4 text-[14px]">
+              <li key={a.id} className="rounded-[14px] bg-stone-100 p-4 text-[14px]">
                 <p className="font-medium">
                   {a.target.type === "facility"
                     ? a.target.facilityName
@@ -323,7 +320,7 @@ function Inbox() {
       ) : (
         <ul className="space-y-2">
           {items.map((n) => (
-            <li key={n.id} className="rounded-[14px] bg-stone-50 p-4 text-[14px]">
+            <li key={n.id} className="rounded-[14px] bg-stone-100 p-4 text-[14px]">
               <p className="font-semibold">{n.title}</p>
               <p className="mt-0.5 text-stone-700">{n.body}</p>
               <p className="mt-1 text-xs text-stone-400">{new Date(n.created_at).toLocaleString("ko-KR")}</p>

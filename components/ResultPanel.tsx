@@ -1,11 +1,12 @@
 "use client";
 
+import { AlertIcon, BellIcon, ChevronRightIcon, CloseIcon, HomeIcon, PhoneIcon, RouteIcon } from "@/components/icons";
 import { useState } from "react";
 import type { Combo } from "@/lib/combos";
 import { KIND_META } from "@/lib/kinds";
 import { availability } from "@/lib/status";
 import type { Facility, Match } from "@/lib/types";
-import { badge, chip, primaryBtn, secondaryBtn } from "@/lib/ui";
+import { badge, cardList, chip, primaryBtn, secondaryBtn, sectLabel } from "@/lib/ui";
 import type { WidenStep } from "@/lib/widen";
 import Reviews from "./Reviews";
 import BlogPosts from "./BlogPosts";
@@ -33,11 +34,11 @@ function CompareToggle({ id, compare }: { id: string; compare?: CompareState }) 
         e.stopPropagation();
         compare.toggle(id);
       }}
-      className={`h-8 shrink-0 whitespace-nowrap rounded-full px-3 text-[12px] font-semibold transition active:scale-95 disabled:opacity-40 ${
-        on ? "bg-stone-900 text-white" : "bg-stone-100 text-stone-600 hover:bg-stone-200"
+      className={`h-8 shrink-0 whitespace-nowrap rounded-full border px-3 text-[12px] font-semibold transition active:scale-95 disabled:opacity-40 ${
+        on ? "border-stone-900 bg-stone-900 text-white" : "border-stone-200 bg-white text-stone-600"
       }`}
     >
-      {on ? "✓ 비교" : "+ 비교"}
+      {on ? "비교 중" : "비교"}
     </button>
   );
 }
@@ -69,48 +70,45 @@ function Row({
   const cap = f.capacity !== null && f.enrolled !== null ? `정원 ${f.capacity} · 현원 ${f.enrolled}` : f.capacity !== null ? `정원 ${f.capacity}` : null;
   const feats = features(f);
   return (
-    <li className="relative px-4 py-1">
-      {/* 카드(시설 열기)와 비교 버튼은 형제로 둔다: 버튼을 카드 안에 넣으면 누를 때 카드까지 열린다 */}
+    <li className="relative border-b border-stone-100 last:border-0">
+      {/* 줄(시설 열기)과 비교 버튼은 형제로 둔다: 버튼을 줄 안에 넣으면 누를 때 상세까지 열린다 */}
       <button
         type="button"
         onClick={() => onSelect(f.id)}
-        className={`flex w-full items-center gap-3 rounded-[20px] bg-white py-3 pl-3.5 text-left shadow-card transition active:scale-[0.99] ${
-          compare ? "pr-28" : "pr-9"
-        } ${selected ? "ring-2 ring-emerald-600" : ""}`}
+        className={`-mx-4 flex w-[calc(100%+2rem)] items-center gap-3 px-4 py-3.5 text-left transition active:bg-stone-50 ${compare ? "pr-[84px]" : ""} ${
+          selected ? "bg-emerald-50/60" : ""
+        }`}
       >
         <span
-          className="num grid h-10 w-10 shrink-0 place-items-center rounded-[12px] text-[15px] font-bold text-white"
-          style={{ background: KIND_META[f.kind].color }}
+          className="num grid h-10 w-10 shrink-0 place-items-center rounded-[12px] bg-stone-100 text-[15px] font-extrabold"
+          style={{ color: KIND_META[f.kind].color }}
           title={f.vacancy !== null ? `빈자리(추정) ${f.vacancy}명` : KIND_META[f.kind].label}
         >
           {f.vacancy ?? KIND_META[f.kind].short}
         </span>
         <span className="min-w-0 flex-1">
-          <span className="flex items-center gap-1.5">
-            <span className="truncate text-[15px] font-bold text-stone-900">{f.name}</span>
-            {fmtDist(distanceM) && <span className="shrink-0 text-[11px] text-stone-400">{fmtDist(distanceM)}</span>}
-          </span>
-          <span className="block truncate text-[12px] text-stone-500">
+          <span className="block truncate text-[15px] font-bold text-stone-900">{f.name}</span>
+          <span className="block truncate text-[13px] text-stone-500">
             {KIND_META[f.kind].label}
-            {f.kind === "daycare" && f.type ? ` (${f.type})` : ""} · {f.address.replace("서울특별시 ", "")}
+            {f.kind === "daycare" && f.type ? `·${f.type}` : ""}
+            {fmtDist(distanceM) ? ` · ${fmtDist(distanceM)}` : ""}
           </span>
-          <span className="num mt-0.5 block truncate text-[12px] text-stone-500">
+          <span className="num block truncate text-[12px] text-stone-400">
             {[cap, `평일 ${weekdayHours(f).replace(" (기본 보육시간)", "")}`].filter(Boolean).join(" · ")}
           </span>
-          <span className="mt-1.5 flex flex-wrap items-center gap-1">
-            {showBadge && <StatusBadge facility={f} compact />}
-            {feats.map((x) => (
-              <span key={x} className={badge()}>
-                {x}
-              </span>
-            ))}
-          </span>
+          {(showBadge || feats.length > 0) && (
+            <span className="mt-1.5 flex flex-wrap items-center gap-1">
+              {showBadge && <StatusBadge facility={f} compact />}
+              {feats.map((x) => (
+                <span key={x} className={badge()}>
+                  {x}
+                </span>
+              ))}
+            </span>
+          )}
         </span>
       </button>
-      <span className="pointer-events-none absolute right-8 top-1/2 -translate-y-1/2 text-[20px] text-stone-300" aria-hidden>
-        ›
-      </span>
-      <span className="absolute right-14 top-1/2 -translate-y-1/2">
+      <span className="absolute right-0 top-1/2 -translate-y-1/2">
         <CompareToggle id={f.id} compare={compare} />
       </span>
     </li>
@@ -170,7 +168,7 @@ export function ResultList({
         )}
         {onAlert && (
           <button onClick={onAlert} className={primaryBtn}>
-            🔔 이 조건으로 빈자리 알림 받기
+            <BellIcon className="h-5 w-5" /> 이 조건으로 빈자리 알림 받기
           </button>
         )}
         {full.length > 0 && <FullList full={full} selectedId={selectedId} onSelect={onSelect} compare={compare} />}
@@ -179,11 +177,17 @@ export function ResultList({
   }
   return (
     <>
-      <ul className="py-2">
+      <div className="px-4 pb-4">
+        <p className={sectLabel}>
+          조건에 맞는 곳
+          <span className="num font-medium text-stone-400">{matches.length}곳 · 가까운 순</span>
+        </p>
+        <ul className={cardList}>
         {matches.map((m) => (
           <Row key={m.facility.id} m={m} selected={m.facility.id === selectedId} onSelect={onSelect} showBadge={showBadge} compare={compare} />
         ))}
-      </ul>
+        </ul>
+      </div>
       {full.length > 0 && (
         <div className="border-t border-stone-200 px-4 py-3">
           <button className="text-xs font-medium text-stone-600" onClick={() => setShowFull((v) => !v)}>
@@ -208,7 +212,7 @@ function FullList({
   compare?: CompareState;
 }) {
   return (
-    <ul className="-mx-3 mt-2">
+    <ul className={`${cardList} mt-2`}>
       {full.slice(0, 30).map((m) => (
         <Row key={m.facility.id} m={m} selected={m.facility.id === selectedId} onSelect={onSelect} showBadge compare={compare} />
       ))}
@@ -285,8 +289,6 @@ export function FacilityDetail({
   const meta = KIND_META[f.kind];
   const dial = f.phone.replace(/[^0-9+]/g, "");
   const guide = applySteps(f);
-  const linkCard =
-    "flex items-center gap-3 rounded-[16px] border border-stone-200 bg-white px-4 py-3 transition hover:border-emerald-600 active:scale-[0.99]";
 
   return (
     <div className="space-y-3 p-4">
@@ -307,13 +309,13 @@ export function FacilityDetail({
           <div className="flex shrink-0 items-center gap-1">
             <CompareToggle id={f.id} compare={compare} />
             <button onClick={onClose} aria-label="닫기" className="-mr-2 grid h-10 w-10 place-items-center rounded-[12px] text-stone-500 hover:bg-stone-100">
-              ✕
+              <CloseIcon className="h-5 w-5" />
             </button>
           </div>
         </div>
 
         <dl className="mt-4 grid grid-cols-2 gap-2">
-          <div className="rounded-[14px] bg-stone-50 p-3.5">
+          <div className="rounded-[14px] bg-stone-100 p-3.5">
             <dt className="text-[12px] text-stone-500">빈자리{f.vacancy !== null && "(추정)"}</dt>
             {f.vacancy !== null ? (
               <>
@@ -332,10 +334,10 @@ export function FacilityDetail({
               </>
             )}
           </div>
-          <div className="rounded-[14px] bg-stone-50 p-3.5">
+          <div className="rounded-[14px] bg-stone-100 p-3.5">
             <dt className="text-[12px] text-stone-500">요청 시간대</dt>
             <dd className={`text-[15px] font-bold leading-snug ${hours.confidence === "needs-check" ? "text-amber-700" : "text-stone-900"}`}>
-              {hours.confidence === "needs-check" && <span aria-hidden>⚠ </span>}
+              {hours.confidence === "needs-check" && <AlertIcon className="mb-0.5 mr-1 inline h-4 w-4" />}
               {hours.label}
             </dd>
             <dd className="text-[12px] text-stone-500">{age !== null ? `만 ${age}세 이용 가능` : `대상 만 ${meta.ages[0]}~${meta.ages[1]}세`}</dd>
@@ -344,7 +346,7 @@ export function FacilityDetail({
 
         {onAlert && (
           <button onClick={onAlert} className={`${secondaryBtn} mt-3 w-full`}>
-            🔔 이 시설 빈자리 알림 받기
+            <BellIcon className="h-5 w-5" /> 이 시설 빈자리 알림 받기
           </button>
         )}
       </section>
@@ -352,7 +354,7 @@ export function FacilityDetail({
       {/* 정보·운영시간 표 */}
       <section className="rounded-[20px] bg-white p-5 shadow-card">
         <h3 className="mb-3 text-[15px] font-bold">시설 정보</h3>
-        <dl className="divide-y divide-stone-100 overflow-hidden rounded-[14px] bg-stone-50">
+        <dl className="divide-y divide-white overflow-hidden rounded-[14px] bg-stone-100">
           {facts(match)
             .filter((x) => more || ["kind", "features", "capacity", "hours", "ages"].includes(x.key))
             .map((x) => (
@@ -385,7 +387,7 @@ export function FacilityDetail({
             </li>
           ))}
         </ol>
-        <div className="mt-4 rounded-[14px] bg-stone-50 p-4">
+        <div className="mt-4 rounded-[14px] bg-stone-100 p-4">
           <p className="mb-2 text-[13px] font-bold text-stone-700">준비 서류</p>
           <ul className="space-y-1 text-[13px] text-stone-600">
             {guide.docs.map((d) => (
@@ -399,43 +401,37 @@ export function FacilityDetail({
       <section className="space-y-2">
         {meta.apply && (
           <a href={meta.apply.url} target="_blank" rel="noopener noreferrer" className={primaryBtn}>
-            {meta.apply.label} ↗
+            {meta.apply.label}
           </a>
         )}
-        {dial && (
-          <a href={`tel:${dial}`} className={linkCard}>
-            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-[12px] bg-stone-100" aria-hidden>
-              📞
-            </span>
-            <span className="min-w-0 flex-1">
-              <span className="block text-[14px] font-bold text-stone-900">전화 문의</span>
-              <span className="num block text-[12px] text-stone-500">{f.phone}</span>
-            </span>
-            <span aria-hidden className="text-stone-300">
-              ›
-            </span>
-          </a>
-        )}
-        {f.homepage && (
-          <a href={f.homepage} target="_blank" rel="noopener noreferrer" className={linkCard}>
-            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-[12px] bg-stone-100" aria-hidden>
-              🏠
-            </span>
-            <span className="min-w-0 flex-1 text-[14px] font-bold text-stone-900">시설 홈페이지</span>
-            <span aria-hidden className="text-stone-300">
-              ↗
-            </span>
-          </a>
-        )}
-        <a href={`https://map.kakao.com/link/to/${encodeURIComponent(f.name)},${f.lat},${f.lng}`} target="_blank" rel="noopener noreferrer" className={linkCard}>
-          <span className="grid h-10 w-10 shrink-0 place-items-center rounded-[12px] bg-stone-100" aria-hidden>
-            🧭
-          </span>
-          <span className="min-w-0 flex-1 text-[14px] font-bold text-stone-900">길찾기 (카카오맵)</span>
-          <span aria-hidden className="text-stone-300">
-            ↗
-          </span>
-        </a>
+        <ul className={cardList}>
+          {[
+            ...(dial ? [{ href: `tel:${dial}`, icon: <PhoneIcon className="h-5 w-5" />, label: "전화 문의", sub: f.phone, ext: false }] : []),
+            ...(f.homepage ? [{ href: f.homepage, icon: <HomeIcon className="h-5 w-5" />, label: "시설 홈페이지", sub: null, ext: true }] : []),
+            {
+              href: `https://map.kakao.com/link/to/${encodeURIComponent(f.name)},${f.lat},${f.lng}`,
+              icon: <RouteIcon className="h-5 w-5" />,
+              label: "길찾기",
+              sub: "카카오맵",
+              ext: true,
+            },
+          ].map((l) => (
+            <li key={l.label} className="border-b border-stone-100 last:border-0">
+              <a
+                href={l.href}
+                {...(l.ext ? { target: "_blank", rel: "noopener noreferrer" } : {})}
+                className="-mx-4 flex items-center gap-3 px-4 py-3.5 transition active:bg-stone-50"
+              >
+                <span className="grid h-10 w-10 shrink-0 place-items-center rounded-[12px] bg-stone-100 text-stone-600">{l.icon}</span>
+                <span className="min-w-0 flex-1">
+                  <span className="block text-[15px] font-semibold text-stone-900">{l.label}</span>
+                  {l.sub && <span className="num block text-[12px] text-stone-400">{l.sub}</span>}
+                </span>
+                <ChevronRightIcon className="h-4 w-4 text-stone-300" />
+              </a>
+            </li>
+          ))}
+        </ul>
       </section>
 
       {/* 후기·평판 */}
@@ -443,8 +439,8 @@ export function FacilityDetail({
         <h3 className="text-[15px] font-bold">후기·평판</h3>
         <div className="flex gap-2">
           {reviewLinks(f).map((l) => (
-            <a key={l.id} href={l.url} target="_blank" rel="noopener noreferrer" className={`${chip(false, "sm")} flex-1 bg-stone-100 shadow-none`}>
-              {l.label} ↗
+            <a key={l.id} href={l.url} target="_blank" rel="noopener noreferrer" className={`${chip(false, "sm")} flex-1 border border-stone-200`}>
+              {l.label}
             </a>
           ))}
         </div>

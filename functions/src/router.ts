@@ -4,6 +4,9 @@ import * as agent from "@/server/api/agent/route";
 import * as alertById from "@/server/api/alerts/[id]/route";
 import * as alerts from "@/server/api/alerts/route";
 import * as authDev from "@/server/api/auth/dev/route";
+import * as commentById from "@/server/api/community/comments/[id]/route";
+import * as postComments from "@/server/api/community/posts/[id]/comments/route";
+import * as postLike from "@/server/api/community/posts/[id]/like/route";
 import * as postById from "@/server/api/community/posts/[id]/route";
 import * as posts from "@/server/api/community/posts/route";
 import * as config from "@/server/api/config/route";
@@ -30,7 +33,10 @@ export const ROUTES: [pattern: string, mod: RouteModule][] = [
   ["/api/alerts/:id", alertById as RouteModule],
   ["/api/alerts", alerts],
   ["/api/auth/dev", authDev],
+  ["/api/community/posts/:id/comments", postComments as RouteModule],
+  ["/api/community/posts/:id/like", postLike as RouteModule],
   ["/api/community/posts/:id", postById as RouteModule],
+  ["/api/community/comments/:id", commentById as RouteModule],
   ["/api/community/posts", posts],
   ["/api/config", config as RouteModule],
   ["/api/cron/daily", cronDaily as RouteModule],

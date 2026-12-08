@@ -113,7 +113,7 @@ export default function AuthProvider({ children }: { children: React.ReactNode }
 
   if (!firebaseConfigured) {
     return (
-      <main className="grid h-dvh place-items-center bg-stone-50 p-6 text-center text-sm text-stone-600">
+      <main className="grid h-dvh place-items-center bg-stone-100 p-6 text-center text-sm text-stone-600">
         Firebase 웹 설정(NEXT_PUBLIC_FIREBASE_*)이 없어요. 로컬에서는 NEXT_PUBLIC_USE_EMULATORS=true 로 에뮬레이터를 쓰세요.
       </main>
     );
@@ -140,5 +140,5 @@ export default function AuthProvider({ children }: { children: React.ReactNode }
 }
 
 function Splash() {
-  return <p className="grid h-dvh place-items-center bg-stone-50 text-sm text-stone-500">불러오는 중…</p>;
+  return <p className="grid h-dvh place-items-center bg-stone-100 text-sm text-stone-500">불러오는 중…</p>;
 }

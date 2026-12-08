@@ -79,7 +79,7 @@ export default function Login() {
   };
 
   return (
-    <main className="flex min-h-dvh flex-col justify-center bg-stone-50 px-5 pb-[calc(env(safe-area-inset-bottom)+24px)] pt-[calc(env(safe-area-inset-top)+24px)] text-stone-900">
+    <main className="flex min-h-dvh flex-col justify-center bg-stone-100 px-5 pb-[calc(env(safe-area-inset-bottom)+24px)] pt-[calc(env(safe-area-inset-top)+24px)] text-stone-900">
       <div className="mx-auto w-full max-w-sm animate-pop-in space-y-6">
         <div className="space-y-3">
           <span className="grid h-14 w-14 place-items-center rounded-[18px] bg-emerald-600 text-[24px] font-extrabold text-white shadow-card" aria-hidden>
@@ -136,7 +136,7 @@ export default function Login() {
               onChange={(e) => setPassword(e.target.value)}
             />
             {msg && (
-              <p className="rounded-[12px] bg-stone-50 px-3 py-2 text-[13px] text-stone-700" role="status">
+              <p className="rounded-[12px] bg-stone-100 px-3 py-2 text-[13px] text-stone-700" role="status">
                 {msg}
               </p>
             )}

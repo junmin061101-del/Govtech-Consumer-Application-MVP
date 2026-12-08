@@ -41,7 +41,7 @@ export default function PhoneVerify({ onVerified }: { onVerified: () => void }) 
     }
   };
 
-  if (done) return <p className="text-sm font-medium text-emerald-700">✓ 휴대폰 인증 완료</p>;
+  if (done) return <p className="text-sm font-semibold text-emerald-700">휴대폰 인증 완료</p>;
 
   return (
     <div className="space-y-2">

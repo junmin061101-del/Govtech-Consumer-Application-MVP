@@ -24,8 +24,8 @@ export default function PageShell({
 }) {
   const col = wide ? "max-w-2xl" : "max-w-lg";
   return (
-    <main className="min-h-dvh bg-stone-50 text-stone-900">
-      <header className="sticky top-0 z-20 bg-stone-50/90 pt-[env(safe-area-inset-top)] backdrop-blur">
+    <main className="min-h-dvh bg-stone-100 text-stone-900">
+      <header className="sticky top-0 z-20 bg-stone-100/90 pt-[env(safe-area-inset-top)] backdrop-blur">
         <div className={`mx-auto flex h-[52px] items-center gap-1 px-4 ${col}`}>
           {back ? (
             <>

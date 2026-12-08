@@ -2,6 +2,7 @@
 
 // AI 가 쓴 어린이집 메일 초안을 부모가 고치고, 직접 '보내기'를 눌러야 보낸다.
 // [아이 이름] 같은 빈칸은 여기서만 채운다 (AI 에게는 보내지 않는다). 받는 주소는 이 기기에 시설별로 기억한다.
+import { MailIcon } from "@/components/icons";
 import { useState } from "react";
 import { gmailClientId, mailtoUrl, sendWithGmail } from "@/lib/gmail";
 import { api } from "@/lib/ui";
@@ -60,12 +61,14 @@ export default function EmailCompose({ facility, subject: s0, body: b0 }: { faci
   const btn = "flex-1 rounded-full border px-3 py-1.5 text-xs font-semibold disabled:opacity-40";
 
   if (msg?.ok) {
-    return <p className="max-w-[92%] rounded-[18px] rounded-bl-[6px] bg-emerald-50 px-4 py-3 text-[13px] font-semibold text-emerald-800">✓ {msg.text}</p>;
+    return <p className="max-w-[92%] rounded-[18px] rounded-bl-[6px] bg-emerald-50 px-4 py-3 text-[13px] font-semibold text-emerald-800">{msg.text}</p>;
   }
 
   return (
     <div className="max-w-[92%] space-y-2.5 rounded-[18px] rounded-bl-[6px] bg-white px-4 py-3.5 shadow-card">
-      <p className="text-xs font-semibold text-stone-700">✉️ {facility} 에 보낼 메일 (초안)</p>
+      <p className="flex items-center gap-1.5 text-[13px] font-bold text-stone-900">
+        <MailIcon className="h-4 w-4 text-stone-500" /> {facility} 에 보낼 메일 (초안)
+      </p>
       <label className="block text-[11px] text-stone-500">
         받는 사람 (어린이집 이메일)
         <input className={input} type="email" inputMode="email" placeholder="예: daycare@example.com" value={to} onChange={(e) => setTo(e.target.value)} />
@@ -104,7 +107,7 @@ export default function EmailCompose({ facility, subject: s0, body: b0 }: { faci
       )}
 
       {mode === "confirm-gmail" && (
-        <div className="space-y-2 rounded-[14px] bg-stone-50 p-3 text-[13px]">
+        <div className="space-y-2 rounded-[14px] bg-stone-100 p-3 text-[13px]">
           <p className="font-semibold text-stone-800">Gmail 로 {mail.to} 에게 보낼까요?</p>
           <p className="text-[11px] text-stone-500">Google 로그인 창에서 &lsquo;메일 보내기&rsquo; 권한만 허용해요. 받은편지함은 읽지 않고, 권한은 보낸 뒤 바로 해제해요.</p>
           <div className="flex gap-1.5">
@@ -120,7 +123,7 @@ export default function EmailCompose({ facility, subject: s0, body: b0 }: { faci
 
       {mode === "naver" && (
         <form
-          className="space-y-2 rounded-[14px] bg-stone-50 p-3 text-[13px]"
+          className="space-y-2 rounded-[14px] bg-stone-100 p-3 text-[13px]"
           onSubmit={(e) => {
             e.preventDefault();
             void run(

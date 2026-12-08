@@ -1,5 +1,6 @@
 "use client";
 
+import { CloseIcon } from "@/components/icons";
 import { MAX_CHILD_MONTHS, MAX_CHILDREN } from "@/lib/profile";
 import { secondaryBtn, select } from "@/lib/ui";
 
@@ -37,7 +38,7 @@ export default function ChildAgesInput({ value, onChange }: { value: ChildDraft[
           </select>
           {value.length > 1 && (
             <button type="button" aria-label="삭제" className="rounded-full p-2 text-stone-400 hover:bg-stone-100" onClick={() => onChange(value.filter((_, j) => j !== i))}>
-              ✕
+              <CloseIcon className="h-4 w-4" />
             </button>
           )}
         </div>

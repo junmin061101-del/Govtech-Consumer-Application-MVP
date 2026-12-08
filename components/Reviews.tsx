@@ -67,7 +67,7 @@ export default function Reviews({ facilityId }: { facilityId: string }) {
 
       <ul className="mt-3 space-y-3">
         {reviews?.map((r) => (
-          <li key={r.id} className="select-text rounded-[14px] bg-stone-50 p-4 text-[14px]">
+          <li key={r.id} className="select-text rounded-[14px] bg-stone-100 p-4 text-[14px]">
             <div className="flex items-center justify-between">
               <span className="font-medium text-stone-800">
                 {maskNickname(r.nickname)}
@@ -153,7 +153,7 @@ function ReviewForm({
   };
 
   return (
-    <div className="space-y-3 rounded-[14px] bg-stone-50 p-4">
+    <div className="space-y-3 rounded-[14px] bg-stone-100 p-4">
       <p className="text-sm font-semibold text-stone-800">{mine ? "내 리뷰 수정" : "리뷰 남기기"}</p>
 
       <div className="flex gap-1" role="radiogroup" aria-label="별점">

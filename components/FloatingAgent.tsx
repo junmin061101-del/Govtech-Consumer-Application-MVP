@@ -11,7 +11,7 @@ import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import AgentChat from "./AgentChat";
 import Sheet from "./Sheet";
-import { ChatIcon, PlusIcon } from "./icons";
+import { ChatIcon, CloseIcon, PlusIcon } from "./icons";
 import { OPEN_PIP_EVENT } from "./IsarangGuideCard";
 
 const POS_KEY = "careos:fab:v1";
@@ -146,7 +146,7 @@ export default function FloatingAgent({ hidden = false }: { hidden?: boolean }) 
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
         style={style}
-        className={`fixed z-40 flex h-14 w-14 touch-none select-none items-center justify-center rounded-full bg-emerald-600 text-2xl text-white shadow-float ring-4 ring-white/70 active:scale-95 ${
+        className={`careos-fab fixed z-40 flex h-14 w-14 touch-none select-none items-center justify-center rounded-full bg-emerald-600 text-2xl text-white shadow-float ring-4 ring-white/70 transition duration-200 active:scale-95 ${
           pos ? "" : onMap ? "right-3 top-[calc(env(safe-area-inset-top)+148px)]" : "bottom-[calc(var(--tabbar-h)+16px)] right-4"
         } ${pip ? "opacity-60" : ""}`}
       >
@@ -169,7 +169,7 @@ export default function FloatingAgent({ hidden = false }: { hidden?: boolean }) 
                     크게
                   </Link>
                   <button type="button" onClick={() => setOpen(false)} className={btn} aria-label="닫기">
-                    ✕
+                    <CloseIcon className="h-4 w-4" />
                   </button>
                 </>
               }
@@ -183,7 +183,7 @@ export default function FloatingAgent({ hidden = false }: { hidden?: boolean }) 
             variant="pip"
             actions={
               <button type="button" onClick={() => pip.close()} className={btn} aria-label="작은 창 닫기">
-                ✕
+                <CloseIcon className="h-4 w-4" />
               </button>
             }
           />,

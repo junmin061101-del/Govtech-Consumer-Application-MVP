@@ -6,13 +6,17 @@ import { authFetch } from "./firebase";
 /** 화면 바탕(Surface) 위에 띄우는 카드: 테두리 없이 흰 바탕 + 아주 옅은 그림자 */
 export const card = "rounded-[20px] bg-white shadow-card";
 /** 카드 안에 한 단계 낮춘 상자 (답변·서류·트랙 등) */
-export const inset = "rounded-[14px] bg-stone-50";
+export const inset = "rounded-[14px] bg-stone-100";
+/** 카드 하나 안에 줄로 나눈 목록 (교환가자 card-list) */
+export const cardList = "overflow-hidden rounded-[20px] bg-white px-4 shadow-card";
+/** 섹션 머리말: 13px 굵은 회색 + 오른쪽 보조 정보 */
+export const sectLabel = "flex items-baseline justify-between px-1 pb-2.5 pt-5 text-[13px] font-bold text-stone-500";
 
 /** 필터·카테고리 칩. 선택 = 잉크(stone-900), 작은 변형은 sm */
 export const chip = (on: boolean, size: "md" | "sm" = "md") =>
   `inline-flex shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-full font-semibold transition active:scale-[0.97] ${
     size === "sm" ? "h-8 px-3 text-[13px]" : "h-[38px] px-4 text-[14px]"
-  } ${on ? "bg-stone-900 text-white" : "bg-white text-stone-700 shadow-card hover:bg-stone-100"}`;
+  } ${on ? "border border-stone-900 bg-stone-900 text-white" : "border border-stone-200 bg-white text-stone-600 hover:border-stone-300 hover:text-stone-900"}`;
 
 /** 메인 CTA (화면당 하나) */
 export const primaryBtn =
@@ -27,7 +31,7 @@ export const select =
   "h-[46px] rounded-[14px] border border-stone-200 bg-white px-3 text-[15px] outline-none transition focus:border-emerald-600 focus:ring-3 focus:ring-emerald-50";
 /** 배지 (완료·검증 = emerald, 그 밖 = stone) */
 export const badge = (tone: "ok" | "warn" | "plain" = "plain") =>
-  `inline-flex items-center whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-semibold ${
+  `inline-flex h-[22px] items-center whitespace-nowrap rounded-[6px] px-2 text-[11px] font-bold ${
     tone === "ok" ? "bg-emerald-50 text-emerald-700" : tone === "warn" ? "bg-amber-50 text-amber-700" : "bg-stone-100 text-stone-600"
   }`;
 

@@ -43,7 +43,7 @@ export default function Home() {
   const { profile, flags, loading } = useAuth();
   const regions = useRegions();
   if (loading || !regions) {
-    return <p className="grid h-dvh place-items-center bg-stone-50 text-sm text-stone-500">불러오는 중…</p>;
+    return <p className="grid h-dvh place-items-center bg-stone-100 text-sm text-stone-500">불러오는 중…</p>;
   }
   return <MapApp profile={profile} regions={regions} flags={flags} />;
 }
@@ -161,8 +161,43 @@ function MapApp({ profile, regions, flags }: { profile: ProfileView | null; regi
   // 비교 담기 (최대 3곳). 담은 시점의 정보를 들고 있어 지도를 옮겨도 남는다
   const [compareItems, setCompareItems] = useState<Match[]>([]);
   const [compareOpen, setCompareOpen] = useState(false);
-  // 시설을 고르면 상세를 맨 위부터 보여 준다 (휴대폰은 상세가 화면의 70%까지 커진다 — globals.css .app-grid[data-detail])
-  const listRef = useRef<HTMLElement>(null);
+  // 시설을 고르면 상세를 맨 위부터 보여 준다
+  const listRef = useRef<HTMLDivElement>(null);
+  // 휴대폰: 목록·상세는 끌어 올리고 내리는 바텀시트 (높이 = 탭바 위 영역의 %). 상세를 열면 77%, 닫으면 38%
+  const SNAPS = [22, 45, 77, 92];
+  const [sheetPct, setSheetPct] = useState(38);
+  const [dragging, setDragging] = useState(false);
+  const mainRef = useRef<HTMLElement>(null);
+  const drag = useRef<{ y: number; pct: number; moved: boolean } | null>(null);
+  useEffect(() => setSheetPct(selectedId ? 77 : 38), [selectedId]);
+  const onGrabDown = (e: React.PointerEvent) => {
+    drag.current = { y: e.clientY, pct: sheetPct, moved: false };
+    (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+    setDragging(true);
+  };
+  const onGrabMove = (e: React.PointerEvent) => {
+    const d = drag.current;
+    const h = mainRef.current?.clientHeight;
+    if (!d || !h) return;
+    if (Math.abs(e.clientY - d.y) > 4) d.moved = true;
+    setSheetPct(Math.min(92, Math.max(15, d.pct + ((d.y - e.clientY) / h) * 100)));
+  };
+  const onGrabUp = () => {
+    const d = drag.current;
+    drag.current = null;
+    setDragging(false);
+    if (!d) return;
+    // 살짝 누르기만 하면 반/크게 전환, 끌었으면 가까운 높이에 붙인다
+    setSheetPct((p) => (!d.moved ? (d.pct >= 60 ? 45 : 77) : SNAPS.reduce((a, b) => (Math.abs(b - p) < Math.abs(a - p) ? b : a))));
+  };
+  // 조건 패널이 열렸거나 시트를 높이 올렸을 때는 떠 있는 AI 버튼을 숨긴다 (내용을 가리지 않게)
+  const [panelOpen, setPanelOpen] = useState(false);
+  useEffect(() => {
+    document.body.dataset.fabHide = panelOpen || sheetPct >= 60 ? "1" : "";
+    return () => {
+      document.body.dataset.fabHide = "";
+    };
+  }, [panelOpen, sheetPct]);
   useEffect(() => {
     listRef.current?.scrollTo({ top: 0 });
   }, [selectedId]);
@@ -295,9 +330,15 @@ function MapApp({ profile, regions, flags }: { profile: ProfileView | null; regi
   const zoomedOut = view.level > MAX_LEVEL_FOR_FETCH;
 
   return (
-    <main className="app-grid h-app bg-stone-50 text-stone-900" data-detail={selected ? "true" : undefined}>
+    <main
+      ref={mainRef}
+      className="app-grid h-app bg-stone-100 text-stone-900"
+      data-dragging={dragging ? "true" : undefined}
+      style={{ "--sheet-h": `${sheetPct}%` } as React.CSSProperties}
+    >
       <div style={{ gridArea: "filter" }} className="relative z-30">
         <FilterBar
+          onPanelChange={setPanelOpen}
           filters={draft}
           onChange={onChange}
           pickMode={pickMode}
@@ -326,7 +367,7 @@ function MapApp({ profile, regions, flags }: { profile: ProfileView | null; regi
         )}
       </div>
 
-      <div style={{ gridArea: "map" }} className="relative min-h-0">
+      <div style={{ gridArea: "map" }} className="relative min-h-0 overflow-hidden">
         <KakaoMap
           matches={pins}
           selectedId={selectedId}
@@ -354,7 +395,28 @@ function MapApp({ profile, regions, flags }: { profile: ProfileView | null; regi
         </div>
       </div>
 
-      <section ref={listRef} style={{ gridArea: "list" }} className="min-h-0 overflow-y-auto bg-stone-50">
+      <section style={{ gridArea: "list" }} className="sheet-panel relative z-10 flex min-h-0 flex-col bg-stone-100">
+        {/* 휴대폰 손잡이: 위아래로 끌어 높이를 바꾼다 */}
+        <div
+          role="slider"
+          aria-label="목록 높이"
+          aria-valuemin={15}
+          aria-valuemax={92}
+          aria-valuenow={Math.round(sheetPct)}
+          tabIndex={0}
+          onPointerDown={onGrabDown}
+          onPointerMove={onGrabMove}
+          onPointerUp={onGrabUp}
+          onPointerCancel={onGrabUp}
+          onKeyDown={(e) => {
+            if (e.key === "ArrowUp") setSheetPct((p) => SNAPS.find((s) => s > p + 1) ?? p);
+            if (e.key === "ArrowDown") setSheetPct((p) => [...SNAPS].reverse().find((s) => s < p - 1) ?? p);
+          }}
+          className="flex h-6 shrink-0 cursor-grab touch-none select-none items-center justify-center active:cursor-grabbing md:hidden"
+        >
+          <span className="h-[5px] w-10 rounded-full bg-stone-300" />
+        </div>
+        <div ref={listRef} className="min-h-0 flex-1 overflow-y-auto">
         {error ? (
           <p className="p-6 text-center text-sm text-red-600">{error}</p>
         ) : !meta ? (
@@ -402,6 +464,7 @@ function MapApp({ profile, regions, flags }: { profile: ProfileView | null; regi
             </button>
           </div>
         )}
+        </div>
       </section>
 
       {compareOpen && compareItems.length > 0 && (

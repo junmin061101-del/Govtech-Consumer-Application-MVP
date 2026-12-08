@@ -3,13 +3,13 @@
 import { useEffect, useRef, useState } from "react";
 import { useAuth } from "@/components/AuthProvider";
 import { useCurrentLocation, type Here } from "@/components/useCurrentLocation";
-import { api } from "@/lib/ui";
+import { api, cardList, sectLabel } from "@/lib/ui";
 import { reviewLinks } from "@/lib/reviewLinks";
 import BlogPosts from "@/components/BlogPosts";
 import EmailCompose from "@/components/EmailCompose";
 import IsarangGuideCard from "@/components/IsarangGuideCard";
 import { canCaptureScreen, IMAGE_ACCEPT, PDF_ACCEPT, shotFromDataUrl, shotFromFile, shotFromScreen, type Shot } from "@/lib/capture";
-import { CameraIcon, FileIcon, ImageIcon, LocateIcon, MicIcon, PlusIcon, ScreenIcon, SendIcon, StopIcon } from "@/components/icons";
+import { CameraIcon, ChatIcon, ChevronRightIcon, FileIcon, ImageIcon, LinkIcon, LocateIcon, MicIcon, PlusIcon, ScreenIcon, SearchIcon, SendIcon, StopIcon } from "@/components/icons";
 import { useSpeechInput } from "@/components/useSpeechInput";
 import type { ReactNode } from "react";
 
@@ -150,9 +150,9 @@ function SourceChips({ text }: { text: string }) {
           href={url}
           target="_blank"
           rel="noopener noreferrer"
-          className="inline-flex h-7 max-w-full items-center truncate whitespace-nowrap rounded-full bg-stone-100 px-2.5 text-[12px] font-semibold text-stone-700 hover:bg-stone-200"
+          className="inline-flex h-7 max-w-full items-center gap-1 truncate whitespace-nowrap rounded-full bg-stone-100 px-2.5 text-[12px] font-semibold text-stone-700 hover:bg-stone-200"
         >
-          🔗 {label}
+          <LinkIcon className="h-3 w-3 shrink-0" /> {label}
         </a>
       ))}
     </div>
@@ -363,8 +363,8 @@ export default function AgentChat({ variant = "page", actions }: { variant?: Age
   });
 
   return (
-    <main className={`${compact ? "h-full" : "h-app"} flex flex-col bg-stone-50 text-stone-900`}>
-      <header className={`bg-stone-50 ${compact ? "" : "pt-[env(safe-area-inset-top)]"}`}>
+    <main className={`${compact ? "h-full" : "h-app"} flex flex-col bg-stone-100 text-stone-900`}>
+      <header className={`bg-stone-100 ${compact ? "" : "pt-[env(safe-area-inset-top)]"}`}>
         <div className={`mx-auto flex h-[52px] max-w-2xl items-center gap-1.5 ${compact ? "px-3" : "px-4"}`}>
           <h1 className={`flex-1 truncate font-extrabold tracking-[-0.035em] ${compact ? "text-[17px]" : "text-[24px]"}`}>AI 상담</h1>
           <button
@@ -394,39 +394,42 @@ export default function AgentChat({ variant = "page", actions }: { variant?: Age
       <div className="flex-1 overflow-y-auto">
         <div className="mx-auto max-w-2xl space-y-3 px-4 pb-4 pt-1">
           {view.length === 0 && (
-            <div className="animate-pop-in space-y-4">
+            <div className="animate-pop-in">
               <section className="rounded-[22px] bg-white p-5 shadow-card">
-                <p className="text-[13px] font-semibold text-emerald-700">CareOS AI 상담</p>
-                <h2 className={`mt-1 font-extrabold leading-snug ${compact ? "text-[19px]" : "text-[22px]"}`}>
-                  언제, 어디서 맡길 곳이 필요한지
-                  <br />
-                  편하게 말해 주세요
-                </h2>
-                <p className="mt-2 text-[14px] leading-relaxed text-stone-500">
-                  현재 위치와 아이 연령에 맞춰 시설을 찾고, 신청 방법·서류·창구를 최신 안내로 알려 드려요. 🎤로 말해도 돼요.
-                </p>
-              </section>
-              <div>
-                <p className="mb-2 px-1 text-[13px] font-semibold text-stone-500">이렇게 물어보세요</p>
-                <div className="flex flex-wrap gap-2">
-                  {SUGGESTIONS.map((s) => (
-                    <button
-                      key={s}
-                      onClick={() => send(s)}
-                      className="rounded-full bg-white px-4 py-2.5 text-left text-[14px] font-medium leading-snug text-stone-800 shadow-card transition hover:bg-stone-100 active:scale-[0.98]"
-                    >
-                      {s}
-                    </button>
-                  ))}
+                <div className="flex items-center gap-2.5">
+                  <span className="grid h-9 w-9 shrink-0 place-items-center rounded-[10px] bg-stone-100 text-stone-500">
+                    <ChatIcon className="h-[18px] w-[18px]" />
+                  </span>
+                  <div>
+                    <p className="text-[15px] font-bold text-stone-900">CareOS 상담</p>
+                    <p className="text-[12px] text-stone-400">위치·아이 연령에 맞춰 찾아 드려요</p>
+                  </div>
                 </div>
-              </div>
+                <p className={`mt-4 font-bold leading-[1.35] tracking-[-0.03em] text-stone-900 ${compact ? "text-[19px]" : "text-[22px]"}`}>
+                  언제 맡길 곳이 필요한지 말하면
+                  <br />
+                  <span className="text-emerald-700">갈 수 있는 곳</span>부터 알려 드려요
+                </p>
+                <p className="mt-2 text-[14px] leading-relaxed text-stone-500">신청 방법·서류·창구도 최신 안내로 알려 드리고, 말로 물어봐도 돼요.</p>
+              </section>
+              <p className={sectLabel}>이렇게 물어보세요</p>
+              <ul className={cardList}>
+                {SUGGESTIONS.map((s) => (
+                  <li key={s} className="border-b border-stone-100 last:border-0">
+                    <button onClick={() => send(s)} className="-mx-4 flex w-[calc(100%+2rem)] items-center gap-3 px-4 py-3.5 text-left transition active:bg-stone-50">
+                      <span className="min-w-0 flex-1 text-[15px] text-stone-800">{s}</span>
+                      <ChevronRightIcon className="h-4 w-4 shrink-0 text-stone-300" />
+                    </button>
+                  </li>
+                ))}
+              </ul>
             </div>
           )}
 
           {view.map((v) =>
             v.kind === "point" ? (
               <p key={v.key} className="px-1 text-[12px] font-semibold text-emerald-700">
-                👉 아이사랑 화면에 &lsquo;{v.text}&rsquo; 표시
+                아이사랑 화면에 &lsquo;{v.text}&rsquo; 표시
                 {!extInstalled && <span className="text-stone-400"> (PC 확장 프로그램을 설치하면 화면에 테두리로 보여요)</span>}
               </p>
             ) : v.kind === "isarang" ? (
@@ -458,7 +461,7 @@ export default function AgentChat({ variant = "page", actions }: { variant?: Age
                   // eslint-disable-next-line @next/next/no-img-element
                   <img src={v.image} alt="보낸 화면 캡처" className="max-h-48 max-w-[70%] rounded-[16px] object-contain shadow-card" />
                 )}
-                {v.pageInfo && <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] text-emerald-800">📄 아이사랑 화면 정보 첨부</span>}
+                {v.pageInfo && <span className="rounded-[6px] bg-stone-200/70 px-2 py-0.5 text-[11px] font-bold text-stone-600">아이사랑 화면 정보 첨부</span>}
                 {v.text && (
                   <p className="max-w-[85%] animate-pop-in select-text whitespace-pre-wrap rounded-[18px] rounded-br-[6px] bg-emerald-600 px-4 py-2.5 text-[15px] leading-relaxed text-white">
                     {v.text}
@@ -467,7 +470,8 @@ export default function AgentChat({ variant = "page", actions }: { variant?: Age
               </div>
             ) : v.kind === "tool" ? (
               <p key={v.key} className="px-1 text-[12px] text-stone-400">
-                🔎 {v.text}
+                <SearchIcon className="mr-1 inline h-3 w-3" />
+                {v.text}
               </p>
             ) : (
               <div key={v.key} className="max-w-[92%] animate-pop-in select-text rounded-[18px] rounded-bl-[6px] bg-white px-4 py-3 text-[15px] leading-relaxed shadow-card">
@@ -492,10 +496,10 @@ export default function AgentChat({ variant = "page", actions }: { variant?: Age
         </div>
       </div>
 
-      <div className="bg-stone-50 pb-[env(safe-area-inset-bottom)]">
+      <div className="bg-stone-100 pb-[env(safe-area-inset-bottom)]">
         {pageInfo && !shot && (
           <div className="mx-auto flex max-w-2xl items-center gap-2 px-4 pt-3 text-[11px] text-emerald-800">
-            📄 아이사랑 화면 정보가 첨부됐어요. 궁금한 걸 적거나 그대로 &lsquo;보내기&rsquo;를 눌러 주세요.
+            아이사랑 화면 정보가 첨부됐어요. 궁금한 걸 적거나 그대로 &lsquo;보내기&rsquo;를 눌러 주세요.
             <button type="button" onClick={() => setPageInfo(null)} className="text-stone-500 underline">
               빼기
             </button>

@@ -41,7 +41,7 @@ export default function BlogPosts({ name, address = "" }: { name: string; addres
           disabled={busy}
           className="flex h-10 w-full items-center justify-center rounded-[12px] bg-stone-100 px-3 text-[13px] font-semibold text-stone-800 transition hover:bg-stone-200 disabled:opacity-50"
         >
-          {busy ? "블로그 글 불러오는 중…" : "📝 네이버 블로그 글 바로 보기"}
+          {busy ? "블로그 글 불러오는 중…" : "네이버 블로그 글 바로 보기"}
         </button>
         {error && (
           <p className="text-[11px] text-red-600">
@@ -56,7 +56,7 @@ export default function BlogPosts({ name, address = "" }: { name: string; addres
   }
 
   return (
-    <div className="space-y-2 rounded-[14px] bg-stone-50 p-3">
+    <div className="space-y-2 rounded-[14px] bg-stone-100 p-3">
       <p className="text-[11px] font-semibold text-stone-600">네이버 블로그 검색 결과 · &lsquo;{name}&rsquo;</p>
       {state.posts.length === 0 ? (
         <p className="text-xs text-stone-500">검색된 블로그 글이 없어요.</p>

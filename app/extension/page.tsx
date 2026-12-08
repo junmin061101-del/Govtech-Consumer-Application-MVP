@@ -11,7 +11,7 @@ export default function ExtensionGuide() {
 
       <Card title="무엇을 하나요">
         <ul className="list-disc space-y-1.5 pl-5 text-sm leading-relaxed text-stone-700">
-          <li>아이사랑 화면 왼쪽 아래 &lsquo;📤 CareOS 에 이 화면 보내기&rsquo;를 누르면 지금 화면의 버튼·제목·안내 문구가, 브라우저 도구 막대의 CareOS 아이콘을 누르면 화면 캡처까지 AI 상담에 첨부돼요.</li>
+          <li>아이사랑 화면 왼쪽 아래 &lsquo;CareOS 에 이 화면 보내기&rsquo;를 누르면 지금 화면의 버튼·제목·안내 문구가, 브라우저 도구 막대의 CareOS 아이콘을 누르면 화면 캡처까지 AI 상담에 첨부돼요.</li>
           <li>AI 가 다음에 누를 버튼을 아이사랑 화면에 초록 테두리와 말풍선으로 표시해요.</li>
           <li>로그인·간편인증·신청 버튼은 직접 눌러요. 도우미는 누르거나 입력하지 않아요.</li>
         </ul>
@@ -43,7 +43,7 @@ export default function ExtensionGuide() {
 
       <Card title="같이 쓰면 좋은 것">
         <p className="text-sm leading-relaxed text-stone-700">
-          AI 상담의 💬 버튼 → &lsquo;작게 띄우기&rsquo;로 상담 창을 아이사랑 옆에 항상 띄워 두면, 화면을 보내고 답을 보면서 바로 진행할 수 있어요.
+          AI 상담 버튼 → &lsquo;작게 띄우기&rsquo;로 상담 창을 아이사랑 옆에 항상 띄워 두면, 화면을 보내고 답을 보면서 바로 진행할 수 있어요.
         </p>
       </Card>
     </PageShell>

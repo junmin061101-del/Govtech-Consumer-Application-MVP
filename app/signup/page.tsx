@@ -1,5 +1,6 @@
 "use client";
 
+import { CheckIcon } from "@/components/icons";
 import Link from "next/link";
 import { useState } from "react";
 import ChildAgesInput, { toMonths, type ChildDraft } from "@/components/ChildAgesInput";
@@ -126,7 +127,10 @@ export default function Signup() {
             allRequired && consents.notify && consents.aiLog ? "bg-stone-900 text-white" : "bg-stone-100 text-stone-900"
           }`}
         >
-          <span aria-hidden>{allRequired && consents.notify && consents.aiLog ? "✓" : "○"}</span> 전체 동의 (선택 항목 포함)
+          <span aria-hidden className="grid h-5 w-5 place-items-center rounded-full border border-current">
+            {allRequired && consents.notify && consents.aiLog && <CheckIcon className="h-3 w-3" />}
+          </span>{" "}
+          전체 동의 (선택 항목 포함)
         </button>
         <ul className="space-y-2.5 px-1">
           {CONSENTS.map((c) => (
@@ -145,7 +149,7 @@ export default function Signup() {
             </li>
           ))}
         </ul>
-        <p className="rounded-[14px] bg-stone-50 p-3.5 text-[12px] leading-relaxed text-stone-600">
+        <p className="rounded-[14px] bg-stone-100 p-3.5 text-[12px] leading-relaxed text-stone-600">
           검색·신청·알림 이용 기록은 <b>누구인지 알 수 없는 통계</b>(행정동·시간대·연령대 단위)로 바뀌어 돌봄 수요 분석에
           쓰여요. 이름·연락처·정확한 위치는 통계에 들어가지 않고, 탈퇴하면 기록과 회원의 연결이 끊어져요.
         </p>
@@ -193,7 +197,7 @@ function Step({ n, ok, label }: { n: number; ok: boolean; label: string }) {
           ok ? "bg-emerald-600 text-white" : "bg-stone-100 text-stone-500"
         }`}
       >
-        {ok ? "✓" : n}
+        {ok ? <CheckIcon className="h-3.5 w-3.5" /> : n}
       </span>
       {label}
     </span>

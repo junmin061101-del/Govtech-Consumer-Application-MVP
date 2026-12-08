@@ -61,7 +61,8 @@ body {
   overscroll-behavior: none;
 }
 body {
-  background: var(--color-stone-50);
+  /* 화면 바탕(Surface)은 stone-100: 흰 카드와 대비가 분명하게 (교환가자 --surface 역할) */
+  background: var(--color-stone-100);
   color: var(--color-stone-900);
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
@@ -108,18 +109,30 @@ h3 {
   grid-template-rows: auto minmax(0, 1fr) minmax(0, 38%);
   grid-template-areas: "filter" "map" "list";
 }
-/* 휴대폰: 시설을 고르면 상세가 화면의 약 70%(탭바 위 영역의 77%)를 차지하고 지도는 위로 줄어든다 */
+
+/* 휴대폰: 목록·상세는 끌어 올리는 바텀시트. 높이는 app/page.tsx 가 --sheet-h(탭바 위 영역의 %)로 정한다 */
 @media (max-width: 767px) {
   .app-grid {
+    grid-template-rows: auto minmax(0, 1fr) var(--sheet-h, 38%);
     transition: grid-template-rows 320ms var(--ease-sheet);
   }
-  .app-grid[data-detail="true"] {
-    grid-template-rows: auto minmax(0, 1fr) 77%;
+  .app-grid[data-dragging="true"] {
+    transition: none;
   }
-  .app-grid[data-detail="true"] > section {
+  .app-grid > .sheet-panel {
+    margin-top: -16px; /* 지도 위로 살짝 겹쳐 시트처럼 */
     border-radius: 24px 24px 0 0;
     box-shadow: 0 -6px 20px rgba(28, 25, 23, 0.08);
   }
+}
+
+/* 지도 화면에서 조건 패널이 열렸거나 시트를 높이 올렸을 때 떠 있는 AI 버튼 숨김 */
+/* 글을 입력하는 동안에도 숨긴다 (댓글·메일 입력칸의 버튼을 가리지 않게) */
+body:has(:is(input:not([type="checkbox"]):not([type="radio"]):not([type="file"]), textarea):focus) .careos-fab,
+body[data-fab-hide="1"] .careos-fab {
+  opacity: 0;
+  pointer-events: none;
+  transform: scale(0.8);
 }
 @media (min-width: 768px) {
   .app-grid {

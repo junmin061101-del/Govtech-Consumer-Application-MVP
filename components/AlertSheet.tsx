@@ -96,7 +96,7 @@ export default function AlertSheet({ draft, onClose }: { draft: AlertDraft; onCl
                 <DongPicker value={dong} onChange={setDong} />
               </div>
             )}
-            <p className="rounded-[14px] bg-stone-50 p-3 text-xs leading-relaxed text-stone-600">
+            <p className="rounded-[14px] bg-stone-100 p-3 text-xs leading-relaxed text-stone-600">
               계정당 3개까지 · 90일 동안 · 알림톡 수신 동의와 휴대폰 인증을 했다면 알림톡으로, 아니면 앱 알림함으로 보내요.
               공개자료 기준이라 자리 여부는 시설에 꼭 확인해 주세요.
             </p>

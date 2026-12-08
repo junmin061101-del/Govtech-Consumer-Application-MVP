@@ -9,7 +9,8 @@ import { newId, store } from "./store";
 import { getProfile } from "./users";
 
 export const POSTS = "community_posts";
-
+export const COMMENTS = "community_comments";
+export const MAX_COMMENT = 500;
 
 export const MAX_TITLE = 60;
 export const MAX_BODY = 1000;
@@ -34,6 +35,9 @@ export interface Post {
   /** 검토 대기 사유 (링크·연락처 등) */
   flags: string[];
   reporters: string[];
+  /** 공감한 회원 (응답에는 개수와 내가 눌렀는지만) */
+  likers?: string[];
+  comment_count?: number;
   created_at: string;
   [k: string]: unknown;
 }
@@ -52,6 +56,9 @@ export interface PostView {
   created_at: string;
   mine: boolean;
   reported: boolean;
+  like_count: number;
+  liked: boolean;
+  comment_count: number;
 }
 
 export const toView = (id: string, p: Post, viewer: string): PostView => ({
@@ -67,6 +74,9 @@ export const toView = (id: string, p: Post, viewer: string): PostView => ({
   created_at: p.created_at,
   mine: p.uid === viewer,
   reported: p.reporters.includes(viewer),
+  like_count: (p.likers ?? []).length,
+  liked: (p.likers ?? []).includes(viewer),
+  comment_count: p.comment_count ?? 0,
 });
 
 export async function listPosts(viewer: string, emdCode: string, category?: string) {
@@ -134,6 +144,8 @@ export async function createPost(uid: string, input: NewPost, now = new Date()) 
     status: mod.review.length ? "pending" : "published",
     flags: mod.review,
     reporters: [],
+    likers: [],
+    comment_count: 0,
     created_at: now.toISOString(),
   };
   await store().set(POSTS, id, post);
@@ -164,6 +176,137 @@ export async function deleteOwnPost(uid: string, id: string) {
   const p = await store().get<Post>(POSTS, id);
   if (!p || p.uid !== uid) throw new HttpError(404, "글을 찾을 수 없어요");
   await store().delete(POSTS, id);
+  for (const c of await store().list(COMMENTS, [["post_id", "==", id]])) await store().delete(COMMENTS, c.id);
+}
+
+/** 공감 토글 */
+export async function toggleLike(uid: string, id: string) {
+  const p = await store().get<Post>(POSTS, id);
+  if (!p || p.status !== "published") throw new HttpError(404, "글을 찾을 수 없어요");
+  const likers = p.likers ?? [];
+  const liked = !likers.includes(uid);
+  const next = liked ? [...likers, uid] : likers.filter((x) => x !== uid);
+  await store().set(POSTS, id, { ...p, likers: next });
+  return { liked, like_count: next.length };
+}
+
+// --- 댓글 (답글은 한 단계) ---
+
+export interface Comment {
+  post_id: string;
+  parent_id: string | null;
+  uid: string;
+  nickname: string;
+  body: string;
+  status: "published" | "pending" | "hidden" | "deleted";
+  flags: string[];
+  reporters: string[];
+  created_at: string;
+  [k: string]: unknown;
+}
+
+export interface CommentView {
+  id: string;
+  parent_id: string | null;
+  nickname: string;
+  body: string;
+  status: Comment["status"];
+  created_at: string;
+  mine: boolean;
+  reported: boolean;
+  /** 글쓴이가 단 댓글 */
+  by_author: boolean;
+  replies: CommentView[];
+}
+
+const commentView = (c: Comment & { id: string }, viewer: string, authorUid: string): CommentView => ({
+  id: c.id,
+  parent_id: c.parent_id,
+  nickname: c.status === "deleted" ? "" : c.nickname,
+  body: c.status === "deleted" ? "삭제된 댓글이에요" : c.body,
+  status: c.status,
+  created_at: c.created_at,
+  mine: c.uid === viewer && c.status !== "deleted",
+  reported: c.reporters.includes(viewer),
+  by_author: c.uid === authorUid && c.status !== "deleted",
+  replies: [],
+});
+
+async function visiblePost(id: string, viewer: string) {
+  const p = await store().get<Post>(POSTS, id);
+  if (!p || !(p.status === "published" || (p.status === "pending" && p.uid === viewer))) throw new HttpError(404, "글을 찾을 수 없어요");
+  return p;
+}
+
+/** 공개 댓글 + 내 검토 대기 댓글. 답글이 달린 삭제 댓글은 자리만 남긴다 */
+export async function listComments(viewer: string, postId: string): Promise<CommentView[]> {
+  const post = await visiblePost(postId, viewer);
+  const all = (await store().list<Comment>(COMMENTS, [["post_id", "==", postId]])).sort((a, b) => a.created_at.localeCompare(b.created_at));
+  const show = (c: Comment) => c.status === "published" || c.status === "deleted" || (c.status === "pending" && c.uid === viewer);
+  const tops = all.filter((c) => !c.parent_id && show(c)).map((c) => commentView(c, viewer, post.uid));
+  for (const r of all.filter((c) => c.parent_id && show(c))) tops.find((t) => t.id === r.parent_id)?.replies.push(commentView(r, viewer, post.uid));
+  // 답글 없는 삭제 댓글은 보이지 않는다
+  return tops.filter((t) => t.status !== "deleted" || t.replies.length > 0);
+}
+
+async function bumpCount(postId: string, delta: number) {
+  const p = await store().get<Post>(POSTS, postId);
+  if (p) await store().set(POSTS, postId, { ...p, comment_count: Math.max(0, (p.comment_count ?? 0) + delta) });
+}
+
+export async function createComment(uid: string, postId: string, input: { body?: string; parent_id?: string | null }, now = new Date()) {
+  const profile = await getProfile(uid);
+  if (!profile) throw new HttpError(403, "회원만 댓글을 쓸 수 있어요");
+  const post = await visiblePost(postId, uid);
+  if (post.status !== "published") throw new HttpError(400, "공개된 글에만 댓글을 달 수 있어요");
+  const body = String(input?.body ?? "").trim();
+  if (!body || body.length > MAX_COMMENT) throw new HttpError(400, `댓글은 1~${MAX_COMMENT}자로 적어 주세요`);
+  let parent_id: string | null = null;
+  if (input.parent_id) {
+    const parent = await store().get<Comment>(COMMENTS, String(input.parent_id));
+    if (!parent || parent.post_id !== postId || parent.status === "hidden") throw new HttpError(404, "답글을 달 댓글을 찾을 수 없어요");
+    // 답글의 답글은 원댓글에 단다 (한 단계)
+    parent_id = parent.parent_id ?? String(input.parent_id);
+  }
+  const mod = moderate(body);
+  if (mod.block.length) throw new HttpError(422, `${mod.block.join("·")}로 보이는 내용이 있어 올릴 수 없어요. 아이 이름·전화번호·상세 주소는 적지 말아 주세요`);
+  const id = newId();
+  const c: Comment = {
+    post_id: postId,
+    parent_id,
+    uid,
+    nickname: profile.nickname,
+    body,
+    status: mod.review.length ? "pending" : "published",
+    flags: mod.review,
+    reporters: [],
+    created_at: now.toISOString(),
+  };
+  await store().set(COMMENTS, id, c);
+  if (c.status === "published") await bumpCount(postId, 1);
+  return commentView({ ...c, id }, uid, post.uid);
+}
+
+export async function reportComment(uid: string, id: string) {
+  const c = await store().get<Comment>(COMMENTS, id);
+  if (!c || c.status === "deleted") throw new HttpError(404, "댓글을 찾을 수 없어요");
+  if (c.uid === uid) throw new HttpError(400, "내 댓글은 신고할 수 없어요");
+  if (c.reporters.includes(uid)) throw new HttpError(409, "이미 신고했어요");
+  const reporters = [...c.reporters, uid];
+  const hide = reporters.length >= HIDE_AFTER_REPORTS && c.status === "published";
+  await store().set(COMMENTS, id, { ...c, reporters, status: hide ? "hidden" : c.status });
+  if (hide) await bumpCount(c.post_id, -1);
+  return { hidden: hide };
+}
+
+/** 내 댓글 삭제: 답글이 있으면 '삭제된 댓글'로 자리만 남긴다 */
+export async function deleteOwnComment(uid: string, id: string) {
+  const c = await store().get<Comment>(COMMENTS, id);
+  if (!c || c.uid !== uid || c.status === "deleted") throw new HttpError(404, "댓글을 찾을 수 없어요");
+  const hasReplies = !c.parent_id && (await store().list<Comment>(COMMENTS, [["post_id", "==", c.post_id]])).some((x) => x.parent_id === id);
+  if (hasReplies) await store().set(COMMENTS, id, { ...c, status: "deleted", body: "", reporters: [] });
+  else await store().delete(COMMENTS, id);
+  if (c.status === "published") await bumpCount(c.post_id, -1);
 }
 
 // --- 관리자 ---

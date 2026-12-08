@@ -134,6 +134,7 @@ const OWNED: { col: string; field: string }[] = [
   { col: NOTIFICATIONS, field: "uid" },
   { col: "apply_summaries", field: "uid" },
   { col: "community_posts", field: "uid" },
+  { col: "community_comments", field: "uid" },
   // 시설 리뷰 (클라이언트가 Firestore 에 직접 쓰는 컬렉션)
   { col: "reviews", field: "uid" },
 ];
@@ -156,10 +157,16 @@ export async function withdraw(uid: string): Promise<void> {
   for (const { col, field } of OWNED) {
     for (const doc of await s.list(col, [[field, "==", uid]])) await s.delete(col, doc.id);
   }
-  const reported = await s.list<{ reporters?: string[] }>("community_posts", [["reporters", "array-contains", uid]]);
-  for (const p of reported) {
-    const { id, ...rest } = p;
-    await s.set("community_posts", id, { ...rest, reporters: (rest.reporters ?? []).filter((r) => r !== uid) });
+  // 신고·공감 기록에 남은 uid 를 지운다
+  for (const [col, field] of [
+    ["community_posts", "reporters"],
+    ["community_posts", "likers"],
+    ["community_comments", "reporters"],
+  ] as const) {
+    for (const d of await s.list<Record<string, unknown>>(col, [[field, "array-contains", uid]])) {
+      const { id, ...rest } = d;
+      await s.set(col, id, { ...rest, [field]: ((rest[field] as string[]) ?? []).filter((r) => r !== uid) });
+    }
   }
   await authBackend().deleteUser(uid);
 }

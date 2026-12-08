@@ -6,7 +6,6 @@ import { useCallback, useEffect, useState } from "react";
 import { useAuth } from "@/components/AuthProvider";
 import ChildAgesInput, { fromMonths, toMonths, type ChildDraft } from "@/components/ChildAgesInput";
 import PageShell, { Card } from "@/components/PageShell";
-import InstallApp from "@/components/InstallApp";
 import { ChatIcon, ChevronRightIcon } from "@/components/icons";
 import PhoneVerify from "@/components/PhoneVerify";
 import { DongPicker, useRegions } from "@/components/RegionPicker";
@@ -89,7 +88,6 @@ export default function Me() {
           { href: "#profile", label: "아이·관심 지역·알림 설정" },
           ...(flags.vacancy ? [{ href: "#alerts", label: "빈자리 알림" }] : []),
           { href: "#inbox", label: "알림함" },
-          { href: "#install", label: "앱처럼 쓰기" },
           { href: "/extension", label: "PC 신청 도우미 (확장 프로그램)" },
           { href: "#consents", label: "약관·동의" },
         ].map((m) => (
@@ -104,10 +102,6 @@ export default function Me() {
 
       {flags.vacancy && <Alerts regionsLabel={(c) => dongLabel(regions, c)} />}
       <Inbox />
-
-      <Card title="앱처럼 쓰기" id="install">
-        <InstallApp />
-      </Card>
 
       <Card title="약관·동의" id="consents">
         <ul className="space-y-1 text-sm text-stone-700">

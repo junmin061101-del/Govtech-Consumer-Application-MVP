@@ -147,6 +147,9 @@ describe("AI 상담 에이전트", () => {
     const r = (await runTool(UID, "search_facilities", { emd_code: DONG, walk_min: 5, day: "weekday", start: "09:00", end: "16:00", age: 2 })) as { matches: { name: string }[] };
     expect(r.matches.map((m) => m.name).join()).toContain("먼곳어린이집");
     expect(r.matches.map((m) => m.name)).toContain("햇살어린이집");
+    const r2 = (await runTool(UID, "search_facilities", { emd_code: DONG, day: "weekday", start: "09:00", end: "16:00" })) as { area: string; emd_code: string };
+    expect(r2.area).toMatch(/노량진1동 중심/);
+    expect(r2.emd_code).toBe(DONG);
   });
 
   it("P4: 회원 프로필 한 줄(연령·관심 지역만)을 지시에 붙여 get_my_profile 단계를 줄인다", async () => {

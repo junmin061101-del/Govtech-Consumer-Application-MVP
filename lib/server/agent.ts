@@ -414,7 +414,8 @@ export async function runTool(uid: string, name: string, input: ToolInput): Prom
       }).catch(() => {});
 
       return {
-        area: `${center === d.center ? `${dongName(emd)} 중심` : `현재 위치(${dongName(emd)})`} 도보 ${walk}분`,
+        area: `${byCoord ? `현재 위치(${dongName(emd)})` : `${dongName(emd)} 중심`} 도보 ${walk}분`,
+        emd_code: emd,
         condition: `${day === "weekday" ? "평일" : day === "sat" ? "토요일" : "일요일"} ${start}~${end}${age !== null ? ` · 만 ${age}세` : ""}`,
         facilities_in_area: facilities.length,
         match_count: matches.length,

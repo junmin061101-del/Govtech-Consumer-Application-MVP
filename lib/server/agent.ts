@@ -17,7 +17,8 @@ import type { Day, Facility, FacilityKind, Filters } from "@/lib/types";
 import { createAlert, describeTarget, listAlerts, type AlertTarget } from "./alerts";
 import { logDemandEvent } from "./events";
 import { FACILITIES, facilitiesInBounds, facilityById } from "./facilities";
-import { GEMINI_MODEL, generate } from "./gemini";
+import { aiGenerate } from "./aiGateway";
+import { GEMINI_MODEL } from "./gemini";
 import { HttpError } from "./http";
 import { searchKnowledge } from "./knowledge";
 import { dongByCode, isKnownDong, regionsPayload } from "./regions";
@@ -511,7 +512,8 @@ export function maskForLlm(history: Content[]): Content[] {
 }
 
 export async function agentStep(uid: string, history: Content[]): Promise<StepResult> {
-  const res = await generate()({
+  // 비용·한도는 aiGateway 가 본다 (호출 문맥: 상담 라우트의 withAiContext)
+  const res = await aiGenerate({
     model: GEMINI_MODEL(),
     contents: maskForLlm(history),
     config: {

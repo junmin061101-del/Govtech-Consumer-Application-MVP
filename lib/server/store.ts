@@ -19,6 +19,16 @@ export interface DocStore {
   list<T extends Doc>(col: string, where?: Where[]): Promise<WithId<T>[]>;
   /** 숫자 필드를 원자적으로 더하고 새 값을 돌려준다. 문서가 없으면 extra 와 함께 만든다. */
   increment(col: string, id: string, field: string, by: number, extra?: Doc): Promise<number>;
+  /**
+   * 여러 문서를 한 번에 읽고 쓰는 트랜잭션. 읽기를 모두 끝낸 뒤 쓴다(Firestore 규칙).
+   * fn 은 충돌 시 다시 실행될 수 있으므로 **외부 호출(Gemini·HTTP 등)을 넣지 않는다.**
+   */
+  transact<R>(fn: (tx: Tx) => Promise<R>): Promise<R>;
+}
+
+export interface Tx {
+  get<T extends Doc>(col: string, id: string): Promise<T | null>;
+  set<T extends Doc>(col: string, id: string, data: T): void;
 }
 
 /** 메모리 저장소와 테스트가 쓰는 조건 판정 (Firestore 의미와 같게) */
@@ -94,6 +104,29 @@ class JsonStore implements DocStore {
     }
     return out;
   }
+  // 한 프로세스 안의 트랜잭션은 차례로 실행한다 (메모리·파일 저장소는 개발·테스트 전용)
+  private chain: Promise<unknown> = Promise.resolve();
+  transact<R>(fn: (tx: Tx) => Promise<R>): Promise<R> {
+    const run = async () => {
+      const writes: [string, string, Doc][] = [];
+      const tx: Tx = {
+        get: async <T extends Doc>(col: string, id: string) => {
+          const v = this.load(col).get(id);
+          return v ? (structuredClone(v) as T) : null;
+        },
+        set: (col, id, data) => void writes.push([col, id, structuredClone(data)]),
+      };
+      const r = await fn(tx);
+      const touched = new Set<string>();
+      for (const [col, id, data] of writes) this.load(col).set(id, data), touched.add(col);
+      for (const col of touched) this.flush(col);
+      return r;
+    };
+    const p = this.chain.then(run, run);
+    this.chain = p.catch(() => undefined);
+    return p;
+  }
+
   async increment(col: string, id: string, field: string, by: number, extra: Doc = {}) {
     const m = this.load(col);
     const cur = m.get(id) ?? { ...extra };

@@ -8,7 +8,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { parseGuide } from "@/lib/applyGuide";
 import type { FacilityKind } from "@/lib/types";
-import { EMBED_MODEL, embed } from "./gemini";
+import { aiEmbed, withAiContext } from "./aiGateway";
+import { EMBED_MODEL } from "./gemini";
 import { store } from "./store";
 
 export const CHUNKS = "knowledge_chunks";
@@ -89,7 +90,8 @@ export async function ensureIndex(now = Date.now()): Promise<Chunk[]> {
     if (meta?.hash === hash) {
       chunks = await store().list<Chunk>(CHUNKS);
     } else {
-      const vectors = await embed()(docs.map((d) => d.text), "RETRIEVAL_DOCUMENT");
+      // 색인은 시스템 작업: 처음 검색한 사용자의 몫이 아니라 전역 예산으로
+      const vectors = await withAiContext({ feature: "knowledge_index" }, () => aiEmbed(docs.map((d) => d.text), "RETRIEVAL_DOCUMENT"));
       chunks = docs.map((d, i) => ({ ...d, embedding: vectors[i] }));
       const keep = new Set(chunks.map(chunkId));
       for (const old of await store().list<Chunk>(CHUNKS)) if (!keep.has(old.id)) await store().delete(CHUNKS, old.id);
@@ -144,7 +146,7 @@ export async function searchKnowledge(
   opts: { kind?: FacilityKind; sigunguCode?: string | null; k?: number; now?: Date } = {},
 ): Promise<KnowledgeHit[]> {
   const chunks = await ensureIndex();
-  const [q] = await embed()([query], "RETRIEVAL_QUERY");
+  const [q] = await aiEmbed([query], "RETRIEVAL_QUERY");
   const now = opts.now ?? new Date();
   return chunks
     .filter((c) => (!opts.kind || c.kinds.length === 0 || c.kinds.includes(opts.kind)) && (!c.sigungu_code || c.sigungu_code === opts.sigunguCode))

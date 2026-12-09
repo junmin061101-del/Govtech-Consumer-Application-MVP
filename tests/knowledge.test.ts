@@ -3,6 +3,8 @@ import { setEmbedForTests } from "@/lib/server/gemini";
 import { CHUNKS, chunkDocuments, ensureIndex, resetKnowledgeCacheForTests, searchKnowledge, STALE_DAYS } from "@/lib/server/knowledge";
 import { store } from "@/lib/server/store";
 import { fresh } from "./helpers";
+import { withAiContext } from "@/lib/server/aiGateway";
+const sys = <T,>(fn: () => Promise<T>) => withAiContext({ feature: "chat", uid: "u-test", turnId: "t-knowledge" }, fn);
 
 let calls = 0;
 const fakeEmbed = async (texts: string[]) => {
@@ -47,15 +49,15 @@ describe("지식 검색 (RAG)", () => {
   });
 
   it("질문과 가까운 조각을 찾고, 기준일이 오래되면 stale 로 표시한다", async () => {
-    const hits = await searchKnowledge("어린이집 맞벌이 재직 증빙 서류", { kind: "daycare" });
+    const hits = await sys(() => searchKnowledge("어린이집 맞벌이 재직 증빙 서류", { kind: "daycare" }));
     expect(hits[0].title).toBe("어린이집 입소 신청 안내");
     expect(hits.every((h) => h.age_days !== null && h.stale === false)).toBe(true);
-    const later = await searchKnowledge("어린이집 서류", { kind: "daycare", now: new Date(Date.now() + (STALE_DAYS + 30) * 86_400_000) });
+    const later = await sys(() => searchKnowledge("어린이집 서류", { kind: "daycare", now: new Date(Date.now() + (STALE_DAYS + 30) * 86_400_000) }));
     expect(later.every((h) => h.stale)).toBe(true);
   });
 
   it("시설 종류로 좁히면 다른 종류 문서는 나오지 않는다", async () => {
-    const hits = await searchKnowledge("신청", { kind: "kindergarten", k: 20 });
+    const hits = await sys(() => searchKnowledge("신청", { kind: "kindergarten", k: 20 }));
     expect(hits.some((h) => h.title === "어린이집 입소 신청 안내")).toBe(false);
     expect(hits.some((h) => h.title === "유치원 입학 신청 안내")).toBe(true);
   });

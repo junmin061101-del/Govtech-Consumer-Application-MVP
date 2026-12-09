@@ -1,5 +1,6 @@
 // Gemini (Vertex AI) 호출. Cloud Functions 의 기본 서비스 계정 권한으로 부르므로 API 키가 필요 없다.
 // LLM 호출은 서버에서만 한다. 테스트에서는 setGenerateForTests 로 가짜를 끼운다.
+// ⚠ 직접 부르지 않는다: 모든 유료 호출은 aiGateway(aiGenerate·aiEmbed) 를 거친다 (예산·한도·기록). raw* 는 게이트웨이 전용.
 import { GoogleGenAI, type GenerateContentParameters, type GenerateContentResponse } from "@google/genai";
 import { projectId } from "@/lib/firebaseAdmin";
 import { isDeployed } from "./env";
@@ -27,7 +28,7 @@ function client(): GoogleGenAI {
   return ai;
 }
 
-export function generate(): Generate {
+export function rawGenerate(): Generate {
   if (override) return override;
   const c = client();
   return (params) => c.models.generateContent(params);
@@ -46,7 +47,7 @@ export function setEmbedForTests(fn: Embed | null) {
   embedOverride = fn;
 }
 
-export function embed(): Embed {
+export function rawEmbed(): Embed {
   if (embedOverride) return embedOverride;
   const c = client();
   return async (texts, task) => {

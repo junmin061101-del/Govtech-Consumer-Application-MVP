@@ -11,6 +11,9 @@ import { store } from "@/lib/server/store";
 import { signup } from "@/lib/server/users";
 import { normalizeRow } from "@/lib/normalize";
 import { fresh, NORYANGJIN, req } from "./helpers";
+import { withAiContext } from "@/lib/server/aiGateway";
+/** 실제 라우트처럼 AI 호출 문맥 안에서 부른다 */
+const chat = <T,>(fn: () => Promise<T>) => withAiContext({ feature: "chat", uid: "u-test", turnId: `t-${Math.random().toString(36).slice(2, 10)}` }, fn);
 
 const UID = "dev:agent";
 
@@ -63,7 +66,7 @@ describe("AI 상담 에이전트", () => {
     });
 
     let history: Content[] = [{ role: "user", parts: [{ text: "노량진에서 평일 낮에 만 2세" }] }];
-    const s1 = await agentStep(UID, history);
+    const s1 = await chat(() => agentStep(UID, history));
     expect(s1.done).toBe(false);
     expect(s1.tools).toEqual(["search_facilities"]);
     // 모델 응답은 thoughtSignature 까지 그대로 남긴다
@@ -73,7 +76,7 @@ describe("AI 상담 에이전트", () => {
     expect(fr.response).toMatchObject({ match_count: 1, matches: [{ name: "햇살어린이집", status: "이용 가능" }] });
 
     history = [...history, ...s1.append];
-    const s2 = await agentStep(UID, history);
+    const s2 = await chat(() => agentStep(UID, history));
     expect(s2.done).toBe(true);
     // 기록은 덧붙이기만 하고, 시스템 지시·도구 목록은 호출마다 같다
     expect(calls[1].contents).toEqual(history);
@@ -108,7 +111,7 @@ describe("AI 상담 에이전트", () => {
   it("신청 안내는 지식 검색(RAG)으로 출처·기준일·검수 여부와 함께 돌려준다", async () => {
     setEmbedForTests(fakeEmbed);
     resetKnowledgeCacheForTests();
-    const r = (await runTool(UID, "search_knowledge", { query: "어린이집 신청 창구 아이사랑", kind: "daycare" })) as {
+    const r = (await chat(() => runTool(UID, "search_knowledge", { query: "어린이집 신청 창구 아이사랑", kind: "daycare" }))) as {
       today: string;
       results: { title: string; source_url: string; as_of: string; reviewed: boolean; stale: boolean }[];
     };
@@ -119,7 +122,7 @@ describe("AI 상담 에이전트", () => {
 
   it("빈 응답이면 안내 문장으로 끝낸다 (다음 요청이 깨지지 않게)", async () => {
     setGenerateForTests(async () => ({ candidates: [] }) as unknown as GenerateContentResponse);
-    const s = await agentStep(UID, [{ role: "user", parts: [{ text: "?" }] }]);
+    const s = await chat(() => agentStep(UID, [{ role: "user", parts: [{ text: "?" }] }]));
     expect(s).toMatchObject({ done: true, append: [{ role: "model" }] });
     expect(s.append[0].parts![0].text).toBeTruthy();
   });

@@ -27,6 +27,13 @@
       },
       "valueType": "BOOLEAN",
       "description": "AI 상담 (Claude 에이전트)"
+    },
+    "flag_ai": {
+      "defaultValue": {
+        "value": "true"
+      },
+      "valueType": "BOOLEAN",
+      "description": "유료 AI 호출 전체 킬스위치 (false: 상담·요약·임베딩 신규 호출 중단, 신청 확인·인계는 유지)"
     }
   }
 }

@@ -264,11 +264,13 @@ export default function AgentChat({ variant = "page", actions }: { variant?: Age
     setMessages(history);
     save(history, id);
     setBusy("생각하는 중…");
+    // 질문 하나 = turnId 하나 (도구 단계가 여러 번이어도 같은 질문). 요청마다 requestId (같은 요청 두 번 실행 방지)
+    const turnId = crypto.randomUUID();
     try {
       for (let i = 0; i < MAX_STEPS; i++) {
         const r = await api<{ append: Msg[]; done: boolean; toolLabels: string[] }>("/api/agent", {
           method: "POST",
-          json: { contents: history },
+          json: { contents: history, turnId, requestId: crypto.randomUUID() },
         });
         history = [...history, ...r.append];
         setMessages(history);

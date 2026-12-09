@@ -90,7 +90,8 @@ describe("회원가입", () => {
 
 describe("기능 플래그", () => {
   it("적지 않은 플래그는 켜져 있고 off 로 끈다", () => {
-    expect(readFlags(undefined)).toEqual({ matching: true, vacancy: true, community: true, agent: true });
+    expect(readFlags(undefined)).toEqual({ matching: true, vacancy: true, community: true, agent: true, ai: true });
+    expect(readFlags("ai=off").ai).toBe(false);
     expect(readFlags("community=off, agent=false")).toMatchObject({ community: false, agent: false, vacancy: true });
   });
 });

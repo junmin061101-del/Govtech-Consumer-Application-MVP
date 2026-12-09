@@ -7,7 +7,8 @@ import type { Content, Part } from "@google/genai";
 import { AI_LOG_RETENTION_DAYS, ageYears, currentMonths, type Profile } from "@/lib/profile";
 import type { Day } from "@/lib/types";
 import { pkeyFor } from "./events";
-import { GEMINI_MODEL, generate } from "./gemini";
+import { aiGenerate, withAiContext } from "./aiGateway";
+import { GEMINI_MODEL } from "./gemini";
 import { dongByCode, isKnownDong } from "./regions";
 import { store } from "./store";
 import { getProfile } from "./users";
@@ -325,11 +326,11 @@ export async function buildAgentSummaries(now = new Date(), opts: { useLlm?: boo
         .slice(0, 40)
         .map((l) => ({ emdCode: l.emdCode, question: l.question.slice(0, 200) }));
       try {
-        const res = await generate()({
+        const res = await withAiContext({ feature: "summary" }, () => aiGenerate({
           model: GEMINI_MODEL(),
           contents: [{ role: "user", parts: [{ text: JSON.stringify({ sigunguCode: sgg, periodDays: PERIOD_DAYS, total, byDong, recentQuestions, topicLabels: TOPICS }) }] }],
           config: { systemInstruction: SUMMARY_SYSTEM, responseMimeType: "application/json", responseJsonSchema: SUMMARY_SCHEMA, maxOutputTokens: 4096 },
-        });
+        }));
         summary = JSON.parse(res.text ?? "null");
       } catch (e) {
         console.error("agent summary failed", sgg, e);

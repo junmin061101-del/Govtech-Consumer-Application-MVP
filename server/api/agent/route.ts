@@ -1,10 +1,13 @@
 import { agentStep, TOOL_LABELS, validateHistory } from "@/lib/server/agent";
 import { recordTurn } from "@/lib/server/agentLog";
-import { handle, json, rateLimit, readJson, requireFlag, requireMember } from "@/lib/server/http";
+import { claimRequest, withAiContext } from "@/lib/server/aiGateway";
+import { handle, HttpError, json, rateLimit, readJson, requireFlag, requireMember } from "@/lib/server/http";
+import { createHash } from "node:crypto";
 
 /**
- * AI 상담 한 단계. { contents } 를 받아 Gemini 를 한 번 부르고, 도구를 썼으면 결과까지 붙여 돌려준다.
- * done=false 면 브라우저가 늘어난 기록으로 다시 부른다. 대화 원문은 서버에 저장하지 않는다.
+ * AI 상담 한 단계. { contents, turnId, requestId } 를 받아 Gemini 를 한 번 부르고, 도구를 썼으면 결과까지 붙여 돌려준다.
+ * done=false 면 브라우저가 늘어난 기록으로 다시 부른다(같은 turnId, 새 requestId). 대화 원문은 서버에 저장하지 않는다.
+ * 비용·한도(질문 20/일, 호출 80/일, 질문당 8회, 전역 예산)는 aiGateway 가 본다. 아래 요청 제한은 남용 방지용.
  */
 export function POST(req: Request) {
   return handle(async () => {
@@ -12,9 +15,18 @@ export function POST(req: Request) {
     const { uid } = await requireMember(req);
     await rateLimit(`agent:${uid}`, 60, 600_000);
     await rateLimit(`agent-day:${uid}`, 400, 86_400_000);
-    const { contents } = await readJson<{ contents: unknown }>(req);
-    const history = validateHistory(contents);
-    const step = await agentStep(uid, history);
+    const body = await readJson<{ contents: unknown; turnId?: unknown; requestId?: unknown }>(req);
+    const history = validateHistory(body.contents);
+    // 질문 ID: 새 화면은 보내 준다. 예전 화면이면 마지막 질문 글로 만든다
+    const turnId =
+      typeof body.turnId === "string" && /^[\w-]{8,64}$/.test(body.turnId)
+        ? body.turnId
+        : createHash("sha256").update(JSON.stringify(history.filter((c) => c.role === "user" && c.parts?.some((p) => typeof p.text === "string")).at(-1) ?? "")).digest("hex").slice(0, 24);
+    if (body.requestId !== undefined) {
+      if (typeof body.requestId !== "string") throw new HttpError(400, "요청 ID 가 올바르지 않아요");
+      await claimRequest(uid, body.requestId, body.contents);
+    }
+    const step = await withAiContext({ feature: "chat", uid, turnId, requestId: typeof body.requestId === "string" ? body.requestId : undefined }, () => agentStep(uid, history));
     // 답이 끝났으면 구청 대시보드용 기록을 남긴다 (익명 집계 + 동의한 회원만 대화 로그). 실패해도 답은 돌려준다
     if (step.done) await recordTurn(uid, [...history, ...step.append]).catch((e) => console.error("recordTurn failed", e));
     return json({ ...step, toolLabels: step.tools.map((t) => TOOL_LABELS[t] ?? t) });

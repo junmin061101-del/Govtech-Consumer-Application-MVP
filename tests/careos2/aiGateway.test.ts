@@ -1,7 +1,7 @@
 // P1 최소 비용 안전장치 — 가짜 모델로만 검사 (유료 호출 없음)
 import fs from "node:fs";
 import path from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AI_BUDGET, AI_CALLS, aiEmbed, aiGenerate, claimRequest, dayKey, estimateInputTokens, LIMITS, monthKey, setAiLimitsForTests, withAiContext, type AiContext } from "@/lib/server/aiGateway";
 import { setEmbedForTests, setGenerateForTests } from "@/lib/server/gemini";
 import { costMilliWon } from "@/lib/server/pricing";
@@ -92,7 +92,14 @@ describe("사용자 한도 — 질문 20/일 · 호출 80/일 · 질문당 8회"
     setAiLimitsForTests({ monthGeneralWon: 1_000_000 }); // 사용자 한도만 보려고 전역 예산을 넉넉히
     for (let t = 0; t < 20; t++) for (let i = 0; i < 4; i++) await call(chat(`q${t}`), NOW);
     await expect(call(chat("q0"), NOW)).rejects.toMatchObject({ code: "USER_CALLS" });
-    await expect(withAiContext(chat("q0"), () => aiEmbed(["x"], "RETRIEVAL_QUERY"))).rejects.toMatchObject({ code: "USER_CALLS" });
+    // aiEmbed 는 현재 시각을 쓴다 → 같은 날(NOW)로 시계를 맞춰야 한다 (KST 자정 넘어 돌리면 다음 날이 되던 문제)
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(NOW);
+    try {
+      await expect(withAiContext(chat("q0"), () => aiEmbed(["x"], "RETRIEVAL_QUERY"))).rejects.toMatchObject({ code: "USER_CALLS" });
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("사용자마다 따로, 날짜(KST)가 바뀌면 다시", async () => {

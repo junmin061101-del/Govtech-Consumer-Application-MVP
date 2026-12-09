@@ -1,6 +1,14 @@
-// 아이사랑 탭 ↔ CareOS 탭 중계. 화면 캡처는 부모가 버튼을 누를 때만, 그 탭에서 보이는 부분만 찍는다.
+// 공식 사이트(아이사랑·복지로·정부24) 탭 ↔ CareOS 탭 중계. 화면 캡처는 부모가 버튼을 누를 때만, 그 탭에서 보이는 부분만 찍는다.
 const CAREOS = ["https://careos-dev-1103174.web.app/*", "http://localhost:3000/*"];
 const ISARANG = "https://www.childcare.go.kr/*";
+/** 신청 작업을 함께 진행할 수 있는 사이트 (어댑터 hosts 와 같다) */
+const SITE_ORIGINS = {
+  isarang: ["https://www.childcare.go.kr/"],
+  bokjiro: ["https://www.bokjiro.go.kr/"],
+  gov24: ["https://www.gov.kr/", "https://plus.gov.kr/"],
+};
+const sitePatterns = (site) => (SITE_ORIGINS[site] ?? []).map((o) => `${o}*`);
+const siteOfUrl = (url) => Object.keys(SITE_ORIGINS).find((k) => SITE_ORIGINS[k].some((o) => String(url || "").startsWith(o))) ?? null;
 
 async function capture(windowId) {
   try {
@@ -32,13 +40,14 @@ const TASK_KEY = "careosTask";
 const QUEUE_KEY = "careosQueue";
 const TERMINAL = ["COMPLETED", "REVIEW_EXPIRED", "HANDED_OFF", "CANCELLED"];
 const fromCareos = (sender) => CAREOS.some((p) => sender.tab?.url?.startsWith(p.replace("/*", "/")));
-const fromIsarang = (sender) => sender.tab?.url?.startsWith("https://www.childcare.go.kr/");
+const fromSite = (sender) => siteOfUrl(sender.tab?.url);
 const randomHex = (n) => [...crypto.getRandomValues(new Uint8Array(n))].map((b) => b.toString(16).padStart(2, "0")).join("");
 const getTask = async () => (await chrome.storage.session.get(TASK_KEY))[TASK_KEY] ?? null;
 const setTask = (t) => chrome.storage.session.set({ [TASK_KEY]: t });
 
-async function toIsarang(msg) {
-  for (const t of await chrome.tabs.query({ url: ISARANG })) await chrome.tabs.sendMessage(t.id, msg).catch(() => null);
+/** 신청 작업 사이트들의 탭에 알린다 (화면 쪽이 자기 사이트 작업만 보여 준다) */
+async function toSites(msg) {
+  for (const t of await chrome.tabs.query({ url: Object.keys(SITE_ORIGINS).flatMap(sitePatterns) })) await chrome.tabs.sendMessage(t.id, msg).catch(() => null);
 }
 
 /** 사건을 CareOS 탭으로. 열린 탭이 없으면 최대 20개까지 쌓아 두었다가 탭이 열리면 보낸다 */
@@ -64,10 +73,13 @@ async function onTaskMessage(msg, sender) {
     if (msg.type === "careos-ready") return void (await flush());
     if (msg.type === "task-link") {
       const url = String(msg.officialUrl || "");
-      if (!url.startsWith("https://www.childcare.go.kr/")) return { ok: false };
+      const site = siteOfUrl(url);
+      // 공식 사이트 주소이고, 페이지가 말한 사이트와 같을 때만
+      if (!site || (msg.site && msg.site !== site)) return { ok: false };
       const prev = await getTask();
       const task = {
         taskId: String(msg.taskId).slice(0, 80),
+        site,
         targetName: String(msg.targetName || "").slice(0, 60),
         state: String(msg.state || ""),
         stateVersion: Number(msg.stateVersion) || 0,
@@ -76,10 +88,10 @@ async function onTaskMessage(msg, sender) {
         changeSent: false,
       };
       await setTask(task);
-      const [open] = await chrome.tabs.query({ url: ISARANG });
+      const [open] = await chrome.tabs.query({ url: sitePatterns(site) });
       if (open) await chrome.tabs.update(open.id, { active: true });
       else await chrome.tabs.create({ url });
-      await toIsarang({ type: "task-state", task: { ...task, salt: undefined } });
+      await toSites({ type: "task-state", task: { ...task, salt: undefined } });
       return { ok: true };
     }
     if (msg.type === "task-state") {
@@ -88,15 +100,17 @@ async function onTaskMessage(msg, sender) {
       const changed = t.state !== msg.state;
       const next = { ...t, state: String(msg.state), stateVersion: Number(msg.stateVersion) || t.stateVersion, changeSent: changed ? false : t.changeSent };
       await setTask(next);
-      await toIsarang({ type: "task-state", task: { ...next, salt: undefined } });
+      await toSites({ type: "task-state", task: { ...next, salt: undefined } });
       return { ok: true };
     }
     return null;
   }
-  if (fromIsarang(sender)) {
+  const site = fromSite(sender);
+  if (site) {
     const t = await getTask();
     if (msg.type === "task-get") return { task: t && { ...t, salt: undefined }, linked: Boolean(t) };
-    if (!t || msg.taskId !== t.taskId) return { ok: false };
+    // 연결한 작업의 사이트 탭에서 온 것만
+    if (!t || msg.taskId !== t.taskId || (t.site && t.site !== site)) return { ok: false };
     if (msg.type === "task-digest") {
       // 검토 digest 는 salt 를 아는 여기서만 계산한다 (페이지에서 넘겨받은 정규화 목록 → HMAC)
       const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(t.salt), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
@@ -113,7 +127,7 @@ async function onTaskMessage(msg, sender) {
     }
     if (msg.type === "task-unlink") {
       await chrome.storage.session.remove([TASK_KEY, QUEUE_KEY]);
-      await toIsarang({ type: "task-state", task: null });
+      await toSites({ type: "task-state", task: null });
       return { ok: true };
     }
   }
@@ -150,7 +164,7 @@ chrome.action.onClicked.addListener(async (tab) => {
 // --- 구조 수집 (테스터용, Alt+Shift+S) ---
 // 값·숨김 칸·인증 칸 없이 화면 구조만 모아 확장 프로그램 안의 화면에 보여 준다. 서버로 보내지 않는다.
 chrome.commands.onCommand.addListener(async (command, tab) => {
-  if (command !== "collect-structure" || !tab?.url?.startsWith("https://www.childcare.go.kr/")) return;
+  if (command !== "collect-structure" || !siteOfUrl(tab?.url)) return;
   const r = await chrome.tabs.sendMessage(tab.id, { type: "collect-structure" }).catch(() => null);
   if (!r?.structure) return;
   await chrome.storage.session.set({ careosStructure: r.structure });

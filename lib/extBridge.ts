@@ -62,11 +62,19 @@ export const extSupportsTasks = (v: string | null) => {
   return maj > 0 || min >= 2;
 };
 
+/** 확장 프로그램으로 함께 진행할 수 있는 사이트와 필요한 버전 (아이사랑 0.2, 복지로·정부24 0.3) */
+export const EXT_SITES: Record<string, number> = { isarang: 2, bokjiro: 3, gov24: 3 };
+export const extSupportsSite = (v: string | null, site: string | undefined) => {
+  if (!v || !site || !(site in EXT_SITES)) return false;
+  const [maj, min] = v.split(".").map(Number);
+  return maj > 0 || min >= EXT_SITES[site];
+};
+
 const post = (data: Record<string, unknown>) => window.postMessage({ source: "careos-app", ...data }, window.location.origin);
 
 /** '아이사랑에서 함께 진행' — 확장 프로그램이 작업을 기억하고 아이사랑 탭을 연다 */
 export function linkTask(t: ExtTask) {
-  post({ type: "task-link", taskId: t.id, targetName: t.target.name, officialUrl: t.target.officialUrl, state: t.machine.state, stateVersion: t.stateVersion });
+  post({ type: "task-link", taskId: t.id, targetName: t.target.name, officialUrl: t.target.officialUrl, site: t.target.site, state: t.machine.state, stateVersion: t.stateVersion });
 }
 
 export function pushTaskState(t: ExtTask) {

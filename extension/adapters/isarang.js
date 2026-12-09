@@ -7,11 +7,14 @@
   root.CareOSAdapters = root.CareOSAdapters || {};
   root.CareOSAdapters.isarang = {
     site: "isarang",
+    label: "아이사랑",
     version: "0.2.0-synthetic",
     verified: false,
     hosts: ["www.childcare.go.kr"],
     // 결과·현황 화면 판별에 쓰는 주소 조건 (공개 메뉴 번호)
     statusMenus: ["178"],
+    statusUrl: "https://www.childcare.go.kr/?menuno=178",
+    statusHint: "",
     applyMenus: ["175"],
     // 화면 판별 문구 (보이는 글자 기준, 공백 정리 후 포함 여부)
     text: {

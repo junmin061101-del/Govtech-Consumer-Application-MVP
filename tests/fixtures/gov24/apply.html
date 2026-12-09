@@ -1,0 +1,17 @@
+<!-- 합성 화면: 서비스 신청 (값은 가짜) -->
+<header><span>가상보호자님</span> <a href="#">로그아웃</a></header>
+<h2>서비스 신청</h2>
+<form id="f" method="post" action="/?fx=result.html">
+<table>
+<tr><th>서비스</th><td>가상 아동 지원</td></tr>
+<tr><th>대상 아동</th><td><select name="childSeq" required><option value="">선택</option><option value="K1">가상아동</option></select></td></tr>
+<tr><th>수령 방법</th><td><label><input type="radio" name="payWay" value="bank">계좌</label><label><input type="radio" name="payWay" value="card">카드</label></td></tr>
+<tr><th>은행</th><td><select name="bankCd"><option value="">선택</option><option value="088">가상은행</option></select></td></tr>
+<tr><th>계좌번호</th><td><input name="acctNo" type="text" placeholder="계좌번호"></td></tr>
+<tr><th>연락처</th><td><input name="telNo" type="text" placeholder="연락처"></td></tr>
+<tr><th>개인정보 동의</th><td><label><input type="checkbox" name="agree" value="Y" required>동의</label></td></tr>
+</table>
+<input type="hidden" name="_csrf" value="SYNTHETIC-TOKEN">
+<input type="password" name="certPassword" style="display:none">
+<button type="button">임시저장</button> <button type="button">이전</button> <button type="submit">민원신청하기</button>
+</form>

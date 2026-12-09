@@ -73,7 +73,8 @@
     const text = pageText(doc);
     const menu = menuOf(loc);
     if (has(text, adapter.text.result)) return "result";
-    if (adapter.statusMenus.includes(menu) || (has(text, adapter.text.status) && doc.querySelector("table"))) return "status";
+    const statusAddr = (adapter.statusMenus || []).includes(menu) || (adapter.statusPath ? adapter.statusPath.test(loc.pathname) : false);
+    if (statusAddr || (has(text, adapter.text.status) && doc.querySelector("table"))) return "status";
     if (has(text, adapter.text.error)) return "error";
     const pw = [...doc.querySelectorAll("input[type=password]")].some(visible);
     // 인증 화면: 제목·버튼에 인증 수단이 보이고 비밀번호 칸이 없다 (로그인 화면의 '본인인증으로 찾기' 링크와 구분)

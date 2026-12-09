@@ -4,12 +4,12 @@
 (() => {
   if (window.__careosTask) return;
   window.__careosTask = true;
-  const A = window.CareOSAdapters && window.CareOSAdapters.isarang;
+  // 지금 사이트(주소)에 맞는 어댑터 (아이사랑·복지로·정부24)
+  const A = Object.values(window.CareOSAdapters || {}).find((a) => a.hosts.includes(location.hostname));
   const O = window.CareOSObserve;
   const F = window.CareOSFlow;
   if (!A || !O || !F) return;
 
-  const STATUS_URL = "https://www.childcare.go.kr/?menuno=178";
   const LABEL = {
     EXECUTE: "신청서 작성",
     WAIT_USER: "본인인증",
@@ -144,7 +144,10 @@
     }
     if (s === "SUBMIT") button("제출 안 하고 그만둘래요", () => send({ type: "NOT_SUBMITTED_CONFIRMED", source: "parent" }));
     if (s === "UNKNOWN") button("신청현황 확인 시작", () => send({ type: "START_RECOVERY" }), true);
-    if (["VERIFY", "UNKNOWN", "RECOVERING"].includes(s) && screen !== "status") button("신청현황 열기", () => (location.href = STATUS_URL));
+    if (["VERIFY", "UNKNOWN", "RECOVERING"].includes(s) && screen !== "status") {
+      button(A.site === "isarang" ? "신청현황 열기" : "신청내역 열기", () => (location.href = A.statusUrl));
+      if (A.statusHint) note(A.statusHint);
+    }
     if (["EXECUTE", "WAIT_USER", "REVIEW"].includes(s)) button("직접 할게요", () => send({ type: "HANDOFF", reason: "PARENT_PREFERS_DIRECT" }));
     const off = button("연결 끊기", () => chrome.runtime.sendMessage({ type: "task-unlink", taskId: task.taskId }).catch(() => null));
     off.style.marginLeft = "auto";
@@ -196,6 +199,8 @@
   document.addEventListener("change", (e) => !box.contains(e.target) && schedule(), true);
 
   function setTask(t) {
+    // 다른 사이트의 신청 작업이면 이 화면에서는 안내하지 않는다
+    if (t && t.site && t.site !== A.site) t = null;
     const prev = task && task.state;
     task = t;
     if (!t || t.state !== prev) {

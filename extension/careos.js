@@ -1,6 +1,6 @@
 // CareOS 화면에서 동작. 페이지(AI 상담)와 확장 프로그램 사이에서 정해진 메시지만 전달한다.
 (() => {
-  document.documentElement.dataset.careosExt = "0.2.0";
+  document.documentElement.dataset.careosExt = "0.3.0";
   const post = (data) => window.postMessage({ source: "careos-ext", ...data }, location.origin);
   chrome.runtime.onMessage.addListener((msg, _sender, reply) => {
     // 확장 → 페이지: 아이사랑 화면 요약·캡처를 AI 상담에 첨부
@@ -23,7 +23,7 @@
       chrome.runtime.sendMessage({ type: "highlight", text: String(d.text || "").slice(0, 60), note: String(d.note || "").slice(0, 80) }).catch(() => {});
     } else if (d.type === "task-link") {
       chrome.runtime
-        .sendMessage({ type: "task-link", taskId: d.taskId, targetName: d.targetName, officialUrl: d.officialUrl, state: d.state, stateVersion: d.stateVersion })
+        .sendMessage({ type: "task-link", taskId: d.taskId, targetName: d.targetName, officialUrl: d.officialUrl, site: d.site, state: d.state, stateVersion: d.stateVersion })
         .catch(() => {});
     } else if (d.type === "task-state") {
       chrome.runtime.sendMessage({ type: "task-state", taskId: d.taskId, state: d.state, stateVersion: d.stateVersion }).catch(() => {});

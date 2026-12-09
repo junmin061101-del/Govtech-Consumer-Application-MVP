@@ -59,6 +59,15 @@ test.beforeAll(async () => {
     const body = fs.readFileSync(path.join(FIX, fx), "utf8");
     return r.fulfill({ contentType: "text/html; charset=utf-8", body: `<!doctype html><html><head><meta charset="utf-8"><title>아이사랑(합성)</title></head><body>${body}</body></html>` });
   });
+  // 복지로·정부24 합성 화면 (tests/fixtures/{bokjiro,gov24})
+  for (const [host, dir] of [["https://www.bokjiro.go.kr", "bokjiro"], ["https://www.gov.kr", "gov24"]] as const) {
+    await ctx.route(`${host}/**`, (r) => {
+      const fx = new URL(r.request().url()).searchParams.get("fx") ?? "login.html";
+      if (!/^[\w-]+\.html$/.test(fx)) return r.fulfill({ status: 404, body: "" });
+      const body = fs.readFileSync(path.join(FIX, "..", dir, fx), "utf8");
+      return r.fulfill({ contentType: "text/html; charset=utf-8", body: `<!doctype html><html><head><meta charset="utf-8"><title>${dir}(합성)</title></head><body>${body}</body></html>` });
+    });
+  }
   await ctx.route(`${CAREOS}**`, (r) => r.fulfill({ contentType: "text/html; charset=utf-8", body: HARNESS }));
   await ctx.exposeFunction("careosApply", (taskId: string, event: TaskEvent) => {
     // 운영 서버(parseClientEvent)처럼 검토 유효 시간은 서버가 정한다
@@ -80,7 +89,7 @@ test.beforeEach(() => reset());
 async function openCareos(): Promise<Page> {
   const p = await ctx.newPage();
   await p.goto(CAREOS);
-  await expect.poll(() => p.evaluate(() => document.documentElement.dataset.careosExt)).toBe("0.2.0");
+  await expect.poll(() => p.evaluate(() => document.documentElement.dataset.careosExt)).toBe("0.3.0");
   return p;
 }
 
@@ -222,6 +231,64 @@ test("접수번호가 없으면 신청현황에서 확인, 세션 만료면 UNKN
   await careos.close();
 });
 
+for (const S of [
+  { site: "bokjiro", host: "https://www.bokjiro.go.kr", name: "가상 양육 지원", submit: "신청서 제출" },
+  { site: "gov24", host: "https://www.gov.kr", name: "가상 아동 지원", submit: "민원신청하기" },
+] as const) {
+  test(`${S.site}: 인증 → 작성 → 검토 → 부모 제출 → 접수 확인 (계좌번호 등 값은 보내지 않음)`, async () => {
+    const careos = await openCareos();
+    const url = (fx: string) => `${S.host}/apply?fx=${fx}`;
+    const opened = ctx.waitForEvent("page");
+    await careos.evaluate(
+      ([u, name, site]) =>
+        (window as unknown as { linkTask(t: unknown): void }).linkTask({ taskId: `t_${site}`, targetName: name, officialUrl: u, site, state: "EXECUTE", stateVersion: 1 }),
+      [url("auth.html"), S.name, S.site],
+    );
+    const p = await opened;
+    await p.goto(url("auth.html"));
+    await expect(panel(p)).toBeVisible();
+    await expect.poll(state).toBe("WAIT_USER");
+    await p.goto(url("apply.html"));
+    await expect.poll(state).toBe("EXECUTE");
+    await p.selectOption("[name=childSeq]", "K1");
+    await p.check("[name=payWay][value=bank]");
+    await p.selectOption("[name=bankCd]", "088");
+    await p.fill("[name=acctNo]", "111-222-333333");
+    await p.fill("[name=telNo]", "010-0000-0000");
+    await p.check("[name=agree]");
+    await panelBtn(p, "입력 마쳤어요").click();
+    await expect.poll(state).toBe("REVIEW");
+    await panelBtn(p, "이 내용이 맞아요").click();
+    await expect.poll(state).toBe("SUBMIT");
+    const submit = p.locator("button", { hasText: S.submit });
+    await expect(submit).toHaveCSS("outline-style", "solid"); // 테두리만, 누르지 않음
+    expect(p.url()).toContain("fx=apply.html");
+    await submit.click(); // 부모가 직접
+    await p.waitForURL(/fx=result\.html/);
+    await expect.poll(state).toBe("COMPLETED");
+    expect(machine.submitClickSeen).toBe(true);
+    expect(JSON.stringify(log.map((l) => l.event))).not.toMatch(/111-222|010-0000|가상보호자|K1/);
+    await p.close();
+    await careos.close();
+  });
+}
+
+test("다른 사이트 작업은 아이사랑 화면에 안내 창을 띄우지 않는다", async () => {
+  const careos = await openCareos();
+  const opened = ctx.waitForEvent("page");
+  await careos.evaluate(() =>
+    (window as unknown as { linkTask(t: unknown): void }).linkTask({ taskId: "t_gov", targetName: "가상 아동 지원", officialUrl: "https://www.gov.kr/apply?fx=apply.html", site: "gov24", state: "EXECUTE", stateVersion: 1 }),
+  );
+  const gov = await opened;
+  const isa = await ctx.newPage();
+  await isa.goto(at("apply.html"));
+  await isa.waitForTimeout(1500);
+  await expect(panel(isa)).toBeHidden();
+  await isa.close();
+  await gov.close();
+  await careos.close();
+});
+
 test("확장 프로그램이 직접 연 탭도 실제 아이사랑에 닿지 않는다 (DNS 차단)", async () => {
   const sw = ctx.serviceWorkers()[0] ?? (await ctx.waitForEvent("serviceworker"));
   const opened = ctx.waitForEvent("page");
@@ -237,5 +304,5 @@ test("확장 프로그램이 직접 연 탭도 실제 아이사랑에 닿지 않
 
 test("실제 사이트·외부로 나간 요청이 없다", async () => {
   // 위 시나리오에서 차단된 외부 요청 (예: 폰트·분석 스크립트) 이 있었다면 여기 쌓인다. 아이사랑은 전부 합성 응답.
-  expect(external.filter((u) => u.startsWith(ISARANG))).toEqual([]);
+  expect(external.filter((u) => /childcare\.go\.kr|bokjiro\.go\.kr|gov\.kr/.test(u))).toEqual([]);
 });

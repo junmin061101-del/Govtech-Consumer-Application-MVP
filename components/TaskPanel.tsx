@@ -4,7 +4,7 @@
 // 모델을 쓰지 않는다 (AI 한도·킬스위치와 무관하게 상태 확인·복구·인계가 된다). 제출 버튼은 공식 사이트에서 부모가 누른다.
 import { useCallback, useEffect, useState } from "react";
 import { LinkIcon } from "@/components/icons";
-import { EXT_STATES, extSupportsTasks, extVersion, linkTask, pushTaskState, useExtensionBridge } from "@/lib/extBridge";
+import { EXT_SITES, EXT_STATES, extSupportsSite, extVersion, linkTask, pushTaskState, useExtensionBridge } from "@/lib/extBridge";
 import { api, badge, card } from "@/lib/ui";
 
 type Machine = { state: string; level: string | null; review: { invalidated: boolean } | null; evidence: { receiptNo?: string; note?: string } | null };
@@ -45,7 +45,7 @@ export default function TaskPanel() {
   useEffect(() => setExt(extVersion()), [tasks]);
   // 연결된 작업이 있으면 최신 상태를 확장 프로그램에 알린다 (연결 안 된 작업은 확장 프로그램이 무시)
   useEffect(() => {
-    for (const t of tasks ?? []) if (t.target.site === "isarang") pushTaskState(t);
+    for (const t of tasks ?? []) if (t.target.site in EXT_SITES) pushTaskState(t);
   }, [tasks]);
 
   const act = async (t: Task, event: Record<string, unknown>) => {
@@ -89,9 +89,9 @@ export default function TaskPanel() {
                     <LinkIcon className="mr-1 h-3.5 w-3.5" /> {t.siteLabel}
                   </a>
                 )}
-                {t.target.site === "isarang" && EXT_STATES.includes(s) && extSupportsTasks(ext) && (
+                {EXT_STATES.includes(s) && extSupportsSite(ext, t.target.site) && (
                   <button type="button" className={`${btn} bg-emerald-600 text-white hover:bg-emerald-700`} onClick={() => linkTask(t)}>
-                    아이사랑에서 함께 진행
+                    {t.siteLabel}에서 함께 진행
                   </button>
                 )}
                 {s === "SUBMIT" && (

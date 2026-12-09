@@ -148,8 +148,8 @@ test("부모 본인인증 → 작성 → 검토 → 부모 직접 제출 → 결
 
   await panelBtn(isarang, "이 내용이 맞아요").click();
   await expect.poll(state).toBe("SUBMIT");
-  const approved = machine.review!.digest;
-  expect(approved).toMatch(/^[0-9a-f]{64}$/);
+  const approved = machine.review!.reviewId;
+  expect(approved).toMatch(/^[0-9a-f]{32}$/); // 무작위 승인 번호 (화면 값과 무관)
 
   // 제출 버튼: 초록 테두리만, 확장 프로그램은 누르지 않는다
   const submit = isarang.locator("button", { hasText: "신청하기" });
@@ -162,7 +162,7 @@ test("부모 본인인증 → 작성 → 검토 → 부모 직접 제출 → 결
   expect(machine.review?.invalidated).toBe(true);
   await panelBtn(isarang, "이 내용이 맞아요").click();
   await expect.poll(state).toBe("SUBMIT");
-  expect(machine.review!.digest).not.toBe(approved);
+  expect(machine.review!.reviewId).not.toBe(approved);
 
   // 부모가 직접 제출 → 클릭 '감지' → 결과 화면 → 접수 확인
   await submit.click();
@@ -175,6 +175,8 @@ test("부모 본인인증 → 작성 → 검토 → 부모 직접 제출 → 결
   // 확장 프로그램이 보낸 사건에 입력값·개인정보 없음
   const sent = JSON.stringify(log.map((l) => l.event));
   expect(sent).not.toMatch(/2027-03-02|010-0000-0000|가상아동|C1/);
+  // 화면 값에서 나온 확인값(64자리 HMAC)도 서버로 가지 않는다 — 무작위 승인 번호(32자리)와 '바뀌었음' 신호만
+  expect(sent).not.toMatch(/[0-9a-f]{64}/);
   expect(log.map((l) => l.event.type)).toEqual(
     expect.arrayContaining(["AUTH_DETECTED", "AUTH_DONE", "PREFILL_DONE", "REVIEW_APPROVED", "PAGE_CHANGED", "SUBMIT_CLICK_SEEN", "RESULT_SEEN", "RECEIPT_CONFIRMED"]),
   );

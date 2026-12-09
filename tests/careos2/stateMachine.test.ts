@@ -6,7 +6,7 @@ const T0 = new Date("2026-12-09T03:00:00Z");
 const DIGEST = "a".repeat(32);
 const run = (events: TaskEvent[], from: TaskMachine = initialMachine(), now = T0) => events.reduce((m, e) => transition(m, e, now), from);
 const toExecute: TaskEvent[] = [{ type: "PLAN_READY" }, { type: "CHECK_DONE", level: "L4", eligibility: "ELIGIBLE" }];
-const toSubmit: TaskEvent[] = [...toExecute, { type: "AUTH_DETECTED" }, { type: "AUTH_DONE" }, { type: "PREFILL_DONE" }, { type: "REVIEW_APPROVED", digest: DIGEST, ttlMs: 5 * 60_000 }];
+const toSubmit: TaskEvent[] = [...toExecute, { type: "AUTH_DETECTED" }, { type: "AUTH_DONE" }, { type: "PREFILL_DONE" }, { type: "REVIEW_APPROVED", reviewId: DIGEST, ttlMs: 5 * 60_000 }];
 
 describe("상태 머신 — 정상 흐름", () => {
   it("13개 상태, 8단계 순서: PLAN → CHECK → EXECUTE → WAIT_USER → REVIEW → SUBMIT → VERIFY → COMPLETED", () => {
@@ -42,14 +42,17 @@ describe("부모 직접 인증·제출", () => {
     expect(reviewMatches(s, DIGEST, T0)).toEqual({ ok: true });
     expect(reviewMatches(s, "b".repeat(32), T0)).toEqual({ ok: false, why: "CHANGED" });
     expect(reviewMatches(s, DIGEST, new Date(T0.getTime() + 6 * 60_000))).toEqual({ ok: false, why: "EXPIRED" });
-    const changed = transition(s, { type: "PAGE_CHANGED", digest: "b".repeat(32) }, T0);
+    const changed = transition(s, { type: "PAGE_CHANGED" }, T0);
     expect(changed.state).toBe("REVIEW");
     expect(changed.review?.invalidated).toBe(true);
     expect(reviewMatches(changed, DIGEST, T0)).toEqual({ ok: false, why: "INVALIDATED" });
-    // 같은 값이면 그대로
-    expect(transition(s, { type: "PAGE_CHANGED", digest: DIGEST }, T0).state).toBe("SUBMIT");
-    // 이상한 digest 는 거부
-    expect(() => run([...toSubmit.slice(0, -1), { type: "REVIEW_APPROVED", digest: "x", ttlMs: 1 }])).toThrow(TransitionError);
+    // 값 비교는 브라우저가 한다: PAGE_CHANGED 는 '바뀌었다'는 알림뿐(값·해시 없음). 이미 재검토 중이면 받지 않는다
+    expect(() => transition(changed, { type: "PAGE_CHANGED" }, T0)).toThrow(TransitionError);
+    // 승인 번호는 무작위 128비트 hex 만 (해시 같은 64자리·이상한 값 거부)
+    expect(() => run([...toSubmit.slice(0, -1), { type: "REVIEW_APPROVED", reviewId: "x", ttlMs: 1 }])).toThrow(TransitionError);
+    expect(() => run([...toSubmit.slice(0, -1), { type: "REVIEW_APPROVED", reviewId: "a".repeat(64), ttlMs: 1 }])).toThrow(TransitionError);
+    // 예전 형식(digest) 기록은 유효하지 않음
+    expect(reviewMatches({ ...s, review: { ...s.review!, reviewId: undefined as unknown as string } }, DIGEST, T0)).toEqual({ ok: false, why: "NO_REVIEW" });
   });
 
   it("인증 단계: 부모가 그만두면 사용자 중단, 기술 문제면 시스템 오류 인계", () => {

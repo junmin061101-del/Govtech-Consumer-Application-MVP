@@ -24,7 +24,7 @@ export const CONTRACTS = {
   prepare_application: z.object({ taskId, filledFields: z.array(z.string().regex(/^[\w.-]{1,60}$/)).max(80) }).strict(),
   request_user_action: z.object({ taskId, actionType: z.enum(["AUTH", "SUBMIT", "DOCUMENT", "CHECK_STATUS"]), guide: z.string().max(300) }).strict(),
   request_approval: z.object({ taskId, summary: z.array(z.object({ label: z.string().max(40), value: z.string().max(120) }).strict()).max(30) }).strict(),
-  submit_application: z.object({ taskId, digest: z.string().regex(/^[0-9a-f]{16,64}$/) }).strict(),
+  submit_application: z.object({ taskId, reviewId: z.string().regex(/^[0-9a-f]{32}$/) }).strict(),
   verify_receipt: z.object({ taskId, evidence: z.object({ source: z.enum(["result_page", "status_page", "parent"]), receiptNo: z.string().max(40).optional(), note: z.string().max(80).optional() }).strict() }).strict(),
   track_application: z.object({ taskId }).strict(),
 } as const;
@@ -160,13 +160,13 @@ const handlers: { [N in ContractName]: Handler<N> } = {
   },
 
   async request_approval(_uid, input, task) {
-    // 검토 카드 (값은 저장하지 않는다). 승인은 부모가 화면에서 → events 의 REVIEW_APPROVED(digest)
+    // 검토 카드 (값은 저장하지 않는다). 승인은 부모가 화면에서 → events 의 REVIEW_APPROVED(승인 번호)
     return { card: { kind: "REVIEW", items: input.summary, taskId: task!.id, note: "검토한 내용과 화면이 같은지 확인해요. 제출 버튼은 부모님이 직접 눌러요." } };
   },
 
   async submit_application(_uid, input, task, now) {
-    // 서버 내부 전용: 검토 기록과 지금 화면 digest 가 같은지 확인해 '제출 준비 완료'만 알려 준다. 제출 실행 없음
-    const r = reviewMatches(task!.machine, input.digest, now);
+    // 서버 내부 전용: 이 승인 번호의 검토 기록이 아직 유효한지(무효·만료 아님)만 알려 준다. 제출 실행 없음
+    const r = reviewMatches(task!.machine, input.reviewId, now);
     return { ready: r.ok, why: r.why ?? null, by: "parent", message: r.ok ? "검토한 내용과 같아요. 공식 사이트의 제출 버튼을 부모님이 직접 눌러 주세요." : "검토한 내용과 달라요. 다시 확인해 주세요. (제출은 막지 않아요)" };
   },
 

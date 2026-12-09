@@ -1,5 +1,5 @@
 // 아이사랑 화면의 '신청 작업' 모드 (0.2). CareOS 의 '아이사랑에서 함께 진행'으로 연결됐을 때만 동작한다.
-// 하는 것: 화면 판별, 부모에게 단계 안내, 검토 확인(값 없이 digest), 제출 버튼 테두리 표시·클릭 '감지', 결과·신청현황 관찰.
+// 하는 것: 화면 판별, 부모에게 단계 안내, 검토 확인(값 비교는 브라우저 안에서만), 제출 버튼 테두리 표시·클릭 '감지', 결과·신청현황 관찰.
 // 하지 않는 것: 클릭·입력·제출, 인증·비밀 칸 읽기, 입력값을 CareOS 로 보내기.
 (() => {
   if (window.__careosTask) return;
@@ -24,7 +24,7 @@
     CANCELLED: "그만둠",
   };
 
-  let task = null; // { taskId, targetName, state, stateVersion, approvedDigest, changeSent }
+  let task = null; // { taskId, targetName, state, stateVersion, approved, changeSent } — 확인값(digest)은 background 에만
   let screen = "other";
   const sent = new Set(); // 같은 상태에서 같은 사건을 두 번 보내지 않는다
   let marked = null;
@@ -131,11 +131,10 @@
         button(
           "이 내용이 맞아요",
           async () => {
-            const r = await chrome.runtime.sendMessage({ type: "task-digest", taskId: task.taskId, entries: O.digestInput(document) }).catch(() => null);
-            if (!r || !r.digest) return note("확인 정보를 만들지 못했어요. 다시 눌러 주세요.");
-            await chrome.runtime.sendMessage({ type: "task-patch", taskId: task.taskId, approvedDigest: r.digest }).catch(() => null);
-            task.approvedDigest = r.digest;
-            send({ type: "REVIEW_APPROVED", digest: r.digest });
+            const r = await chrome.runtime.sendMessage({ type: "task-approve", taskId: task.taskId, entries: O.digestInput(document) }).catch(() => null);
+            if (!r || !r.reviewId) return note("확인 정보를 만들지 못했어요. 다시 눌러 주세요.");
+            task.approved = true;
+            send({ type: "REVIEW_APPROVED", reviewId: r.reviewId });
           },
           true,
         );
@@ -161,10 +160,11 @@
     timer = null;
     if (!task) return;
     screen = O.classify(document, location, A);
-    let digest = null;
-    if (task.state === "SUBMIT" && screen === "form" && task.approvedDigest) {
-      const r = await chrome.runtime.sendMessage({ type: "task-digest", taskId: task.taskId, entries: O.digestInput(document) }).catch(() => null);
-      digest = r && r.digest;
+    // 승인 뒤 값이 바뀌었는지: background 가 비교해 예/아니오만 돌려준다
+    let changed = false;
+    if (task.state === "SUBMIT" && screen === "form" && task.approved) {
+      const r = await chrome.runtime.sendMessage({ type: "task-check", taskId: task.taskId, entries: O.digestInput(document) }).catch(() => null);
+      changed = Boolean(r && r.changed);
     }
     const events = F.decide({
       state: task.state,
@@ -173,8 +173,7 @@
       sessionExpired: O.sessionExpired(document, A),
       receipt: screen === "result" ? O.readReceipt(document, A) : null,
       statusRow: screen === "status" ? O.findStatusRow(document, task.targetName, A) : null,
-      digest,
-      approvedDigest: task.approvedDigest,
+      changed,
       changeSent: task.changeSent,
     });
     for (const e of events) {

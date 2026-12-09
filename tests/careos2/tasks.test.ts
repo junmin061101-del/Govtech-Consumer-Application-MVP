@@ -90,14 +90,15 @@ describe("사건 (부모 화면·확장 프로그램)", () => {
     setAdapterReadyForTests("isarang", true);
     process.env.SITE_LEVELS = JSON.stringify({ isarang: "L4" });
     let t = await runCheck("parent-a", (await createTask("parent-a", "facility", DAYCARE.id)).id);
-    for (const e of [{ type: "AUTH_DETECTED" }, { type: "AUTH_DONE" }, { type: "PREFILL_DONE" }, { type: "REVIEW_APPROVED", digest: DIGEST, ttlMs: 999_999_999 }]) t = await send("parent-a", t, e);
+    for (const e of [{ type: "AUTH_DETECTED" }, { type: "AUTH_DONE" }, { type: "PREFILL_DONE" }, { type: "REVIEW_APPROVED", reviewId: DIGEST, ttlMs: 999_999_999 }]) t = await send("parent-a", t, e);
     return t;
   }
 
   it("검토 유효 시간은 서버가 정한다(5분), 화면이 바뀌면 무효·재검토", async () => {
     const t = await toSubmit();
     expect(Date.parse(t.machine.review!.expiresAt) - Date.parse(t.machine.review!.approvedAt)).toBe(5 * 60_000);
-    const changed = await send("parent-a", t, { type: "PAGE_CHANGED", digest: "d".repeat(32) });
+    const changed = await send("parent-a", t, { type: "PAGE_CHANGED", digest: "d".repeat(64) }); // 해시를 보내도 서버는 버린다
+    expect(JSON.stringify(changed)).not.toContain("d".repeat(64));
     expect(changed.machine).toMatchObject({ state: "REVIEW", review: { invalidated: true } });
   });
 

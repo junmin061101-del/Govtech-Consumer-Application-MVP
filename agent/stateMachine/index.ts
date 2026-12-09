@@ -1,6 +1,7 @@
 // CareOS 2.0 신청 작업 상태 머신 (docs/agent/STATE_MACHINE.md, 2026-12-09 확정).
 // 불변 원칙: 본인인증과 최종 제출 버튼은 항상 부모가 직접 한다. 시스템은 제출을 누르지 않는다.
-// 검토 기록(digest)은 "검토한 내용 = 지금 화면" 확인용이지 대리 제출 권한이 아니다.
+// 검토 기록(승인 번호)은 "검토한 내용 = 지금 화면" 확인용이지 대리 제출 권한이 아니다.
+// 화면 값 비교는 부모 브라우저 안에서만 한다(값·값에서 나온 해시는 서버로 오지 않음). 서버는 무작위 승인 번호·만료·무효 여부만 안다.
 // 순수 함수: 저장·권한·시간은 호출부(lib/server/tasks.ts)가 맡는다.
 import type { DropCategory, DropReason, Outcome, Stage } from "@/b2g/analyticsLogger";
 
@@ -34,8 +35,8 @@ export const PREFILL_LEVELS: SupportLevel[] = ["L3", "L4"];
 export const MAX_ACTIONS = 30;
 
 export interface ReviewRecord {
-  /** 검토한 화면 값(정규화)의 digest. 값 자체는 저장하지 않는다 */
-  digest: string;
+  /** 승인 1건을 가리키는 무작위 번호(128비트 hex). 화면 값과 무관하다 — 값 비교는 브라우저 안에서만 */
+  reviewId: string;
   approvedAt: string;
   expiresAt: string;
   /** 승인 뒤 화면 값이 바뀌어 무효가 됐는가 */
@@ -77,8 +78,9 @@ export type TaskEvent =
   | { type: "AUTH_FAILED"; technical: boolean }
   | { type: "PREFILL_DONE" }
   | { type: "REVIEW_EDIT" }
-  | { type: "REVIEW_APPROVED"; digest: string; ttlMs: number }
-  | { type: "PAGE_CHANGED"; digest: string }
+  | { type: "REVIEW_APPROVED"; reviewId: string; ttlMs: number }
+  /** 브라우저가 '승인 뒤 화면 값이 바뀌었다'고 알림 (값·해시 없음) */
+  | { type: "PAGE_CHANGED" }
   | { type: "SUBMIT_CLICK_SEEN" }
   | { type: "RESULT_SEEN" }
   | { type: "RECEIPT_CONFIRMED"; evidence: Omit<Evidence, "at"> }
@@ -122,7 +124,7 @@ export const ALLOWED_ACTIONS: Record<TaskState, string[]> = {
   CHECK: ["lookup", "rules", "model"],
   EXECUTE: ["navigate", "fill_allowed_field", "observe_sanitized"],
   WAIT_USER: ["show_guide", "observe_presence"],
-  REVIEW: ["summarize_form", "make_digest"],
+  REVIEW: ["summarize_form", "approve_in_browser"],
   SUBMIT: ["highlight_submit_button", "observe_click", "observe_result"],
   VERIFY: ["guide_to_status_page", "observe_result", "extract_receipt"],
   UNKNOWN: ["show_status", "guide_to_status_page", "show_contact"],
@@ -207,11 +209,11 @@ export function transition(m: TaskMachine, e: TaskEvent, now: Date): TaskMachine
     case "REVIEW_EDIT":
       return go("EXECUTE", { review: null });
     case "REVIEW_APPROVED":
-      if (!/^[0-9a-f]{16,64}$/.test(e.digest)) throw new TransitionError(m.state, e.type, "검토 digest 형식이 올바르지 않아요");
-      return go("SUBMIT", { review: { digest: e.digest, approvedAt: at, expiresAt: new Date(now.getTime() + e.ttlMs).toISOString(), invalidated: false } });
+      if (!/^[0-9a-f]{32}$/.test(e.reviewId)) throw new TransitionError(m.state, e.type, "승인 번호 형식이 올바르지 않아요");
+      return go("SUBMIT", { review: { reviewId: e.reviewId, approvedAt: at, expiresAt: new Date(now.getTime() + e.ttlMs).toISOString(), invalidated: false } });
     case "PAGE_CHANGED":
-      // 승인 뒤 부모가 값을 바꿨다 → 검토 기록 무효, 재검토 안내 (공식 사이트의 직접 제출은 막지 않는다)
-      if (m.review && e.digest !== m.review.digest) return go("REVIEW", { review: { ...m.review, invalidated: true } });
+      // 승인 뒤 부모가 값을 바꿨다(브라우저 안에서 판단) → 검토 기록 무효, 재검토 안내 (공식 사이트의 직접 제출은 막지 않는다)
+      if (m.review && !m.review.invalidated) return go("REVIEW", { review: { ...m.review, invalidated: true } });
       return m;
     case "SUBMIT_CLICK_SEEN":
       return { ...m, submitClickSeen: true };
@@ -244,11 +246,12 @@ export function transition(m: TaskMachine, e: TaskEvent, now: Date): TaskMachine
   }
 }
 
-/** 검토 기록이 지금 화면과 같고 유효한가 (제출 준비 완료 표시용 — 제출 권한이 아니다) */
-export function reviewMatches(m: TaskMachine, digest: string, now: Date): { ok: boolean; why?: "NO_REVIEW" | "INVALIDATED" | "EXPIRED" | "CHANGED" } {
-  if (!m.review) return { ok: false, why: "NO_REVIEW" };
+/** 이 승인 번호의 검토 기록이 아직 유효한가 (제출 준비 완료 표시용 — 제출 권한이 아니다) */
+export function reviewMatches(m: TaskMachine, reviewId: string, now: Date): { ok: boolean; why?: "NO_REVIEW" | "INVALIDATED" | "EXPIRED" | "CHANGED" } {
+  // 예전 형식(digest) 기록은 승인 번호가 없으므로 유효하지 않은 것으로 본다
+  if (!m.review || !m.review.reviewId) return { ok: false, why: "NO_REVIEW" };
   if (m.review.invalidated) return { ok: false, why: "INVALIDATED" };
   if (Date.parse(m.review.expiresAt) < now.getTime()) return { ok: false, why: "EXPIRED" };
-  if (m.review.digest !== digest) return { ok: false, why: "CHANGED" };
+  if (m.review.reviewId !== reviewId) return { ok: false, why: "CHANGED" };
   return { ok: true };
 }

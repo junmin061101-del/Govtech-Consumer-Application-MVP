@@ -32,6 +32,8 @@ let O: Obs;
 let F: Flow;
 let A: { submitLabels: string[]; verified: boolean };
 const subtle = webcrypto.subtle as unknown as SubtleCrypto;
+/** 브라우저가 만드는 무작위 승인 번호 (화면 값과 무관) */
+const rid = () => [...webcrypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, "0")).join("");
 const SALT = "ab".repeat(32);
 const FIX = path.join(__dirname, "../fixtures/isarang");
 const loc = (menu = "175"): Loc => ({ href: `https://www.childcare.go.kr/?menuno=${menu}&sessionKey=SECRET`, pathname: "/" });
@@ -67,7 +69,8 @@ afterEach(() => {
 /** 확장 프로그램 한 번의 관찰 → 서버 반영 (task.js 의 tick 과 같은 순서) */
 async function observe(t: AgentTask, approvedDigest: string | null, changeSent = false, menu = "175"): Promise<AgentTask> {
   const screen = O.classify(document, loc(menu), A);
-  const digest = t.machine.state === "SUBMIT" && screen === "form" && approvedDigest ? await O.hmac(SALT, O.digestInput(document), subtle) : null;
+  // background 처럼 브라우저 안에서만 비교하고 바뀌었는지(예/아니오)만 넘긴다
+    const changed = t.machine.state === "SUBMIT" && screen === "form" && approvedDigest ? (await O.hmac(SALT, O.digestInput(document), subtle)) !== approvedDigest : false;
   const events = F.decide({
     state: t.machine.state,
     screen,
@@ -75,8 +78,7 @@ async function observe(t: AgentTask, approvedDigest: string | null, changeSent =
     sessionExpired: O.sessionExpired(document, A),
     receipt: screen === "result" ? O.readReceipt(document, A) : null,
     statusRow: screen === "status" ? O.findStatusRow(document, t.target.name, A) : null,
-    digest,
-    approvedDigest,
+    changed,
     changeSent,
   });
   for (const e of events) t = await applyClientEvent("parent-a", t.id, e, t.stateVersion, new Date(), "extension");
@@ -186,7 +188,7 @@ describe("E2E: 로그인 → 부모 본인인증 → 작성 → 검토 → 부�
     expect(t.machine.state).toBe("REVIEW");
 
     const approved = await O.hmac(SALT, O.digestInput(document), subtle);
-    t = await press(t, { type: "REVIEW_APPROVED", digest: approved });
+    t = await press(t, { type: "REVIEW_APPROVED", reviewId: rid() });
     expect(t.machine.state).toBe("SUBMIT");
 
     // 승인 뒤 부모가 값을 바꾸면 재검토로 (공식 사이트 제출은 막지 않는다)
@@ -195,7 +197,7 @@ describe("E2E: 로그인 → 부모 본인인증 → 작성 → 검토 → 부�
     expect(t.machine.state).toBe("REVIEW");
     expect(t.machine.review?.invalidated).toBe(true);
     const again = await O.hmac(SALT, O.digestInput(document), subtle);
-    t = await press(t, { type: "REVIEW_APPROVED", digest: again });
+    t = await press(t, { type: "REVIEW_APPROVED", reviewId: rid() });
     t = await observe(t, again);
     expect(t.machine.state).toBe("SUBMIT"); // 같은 내용이면 그대로
 
@@ -225,7 +227,7 @@ describe("E2E: 로그인 → 부모 본인인증 → 작성 → 검토 → 부�
     fill();
     t = await press(t, { type: "PREFILL_DONE" });
     const d = await O.hmac(SALT, O.digestInput(document), subtle);
-    t = await press(t, { type: "REVIEW_APPROVED", digest: d });
+    t = await press(t, { type: "REVIEW_APPROVED", reviewId: rid() });
     show("result-no-receipt.html");
     t = await observe(t, d);
     t = await observe(t, d);
@@ -242,7 +244,7 @@ describe("E2E: 로그인 → 부모 본인인증 → 작성 → 검토 → 부�
     fill();
     t = await press(t, { type: "PREFILL_DONE" });
     const d = await O.hmac(SALT, O.digestInput(document), subtle);
-    t = await press(t, { type: "REVIEW_APPROVED", digest: d });
+    t = await press(t, { type: "REVIEW_APPROVED", reviewId: rid() });
     show("session-expired.html");
     t = await observe(t, d);
     expect(t.machine.state).toBe("UNKNOWN");

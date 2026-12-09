@@ -105,7 +105,7 @@ async function onTaskMessage(msg, sender) {
       const [open] = await chrome.tabs.query({ url: sitePatterns(site) });
       if (open) await chrome.tabs.update(open.id, { active: true });
       else await chrome.tabs.create({ url });
-      await toSites({ type: "task-state", task: { ...task, salt: undefined } });
+      await toSites({ type: "task-state", task: { ...task, salt: undefined, approvedDigest: undefined } });
       return { ok: true };
     }
     if (msg.type === "task-state") {
@@ -114,7 +114,7 @@ async function onTaskMessage(msg, sender) {
       const changed = t.state !== msg.state;
       const next = { ...t, state: String(msg.state), stateVersion: Number(msg.stateVersion) || t.stateVersion, changeSent: changed ? false : t.changeSent };
       await setTask(next);
-      await toSites({ type: "task-state", task: { ...next, salt: undefined } });
+      await toSites({ type: "task-state", task: { ...next, salt: undefined, approvedDigest: undefined, approved: Boolean(next.approvedDigest) } });
       return { ok: true };
     }
     return null;
@@ -124,19 +124,28 @@ async function onTaskMessage(msg, sender) {
     const t = await getTask();
     if (msg.type === "task-get") {
       const on = t && (await siteEnabled(t.site));
-      return { task: on ? { ...t, salt: undefined } : null, linked: Boolean(on) };
+      return { task: on ? { ...t, salt: undefined, approvedDigest: undefined, approved: Boolean(t.approvedDigest) } : null, linked: Boolean(on) };
     }
     if (t && !(await siteEnabled(t.site))) return { ok: false, reason: "site-not-enabled" };
     // 연결한 작업의 사이트 탭에서 온 것만
     if (!t || msg.taskId !== t.taskId || (t.site && t.site !== site)) return { ok: false };
-    if (msg.type === "task-digest") {
-      // 검토 digest 는 salt 를 아는 여기서만 계산한다 (페이지에서 넘겨받은 정규화 목록 → HMAC)
+    // 검토 승인·변경 확인: 값 → HMAC(작업별 salt) 계산·비교를 여기서만 한다. 화면 쪽·서버는 확인값을 모른다
+    const hmacHex = async (text) => {
       const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(t.salt), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
-      const sig = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(String(msg.entries || "")));
-      return { digest: [...new Uint8Array(sig)].map((b) => b.toString(16).padStart(2, "0")).join("") };
+      const sig = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(String(text || "")));
+      return [...new Uint8Array(sig)].map((b) => b.toString(16).padStart(2, "0")).join("");
+    };
+    if (msg.type === "task-approve") {
+      const reviewId = randomHex(16); // 화면 값과 무관한 무작위 승인 번호
+      await setTask({ ...t, approvedDigest: await hmacHex(msg.entries), reviewId, changeSent: false });
+      return { reviewId };
+    }
+    if (msg.type === "task-check") {
+      if (!t.approvedDigest) return { changed: false };
+      return { changed: (await hmacHex(msg.entries)) !== t.approvedDigest };
     }
     if (msg.type === "task-patch") {
-      await setTask({ ...t, ...(msg.approvedDigest !== undefined ? { approvedDigest: msg.approvedDigest } : {}), ...(msg.changeSent !== undefined ? { changeSent: Boolean(msg.changeSent) } : {}) });
+      await setTask({ ...t, ...(msg.changeSent !== undefined ? { changeSent: Boolean(msg.changeSent) } : {}) });
       return { ok: true };
     }
     if (msg.type === "task-event") {

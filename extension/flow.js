@@ -3,7 +3,7 @@
 (function (root) {
   /**
    * @param {{state:string, screen:string, loggedIn:boolean, sessionExpired:boolean, receipt:string|null,
-   *          statusRow:{status:string}|null, digest:string|null, approvedDigest:string|null, changeSent:boolean}} o
+   *          statusRow:{status:string}|null, changed:boolean, changeSent:boolean}} o
    * @returns {Array<object>} 보낼 사건 (앞에서부터 차례로)
    */
   function decide(o) {
@@ -17,8 +17,8 @@
     if (s === "VERIFY" && o.screen === "result" && o.receipt) return [{ type: "RECEIPT_CONFIRMED", evidence: { source: "result_page", receiptNo: o.receipt } }];
     if ((s === "VERIFY" || s === "RECOVERING") && o.screen === "status" && o.statusRow)
       return [{ type: "RECEIPT_CONFIRMED", evidence: { source: "status_page", note: `신청현황에 '${o.statusRow.status}' 표시` } }];
-    if (s === "SUBMIT" && o.screen === "form" && o.approvedDigest && o.digest && o.digest !== o.approvedDigest && !o.changeSent)
-      return [{ type: "PAGE_CHANGED", digest: o.digest }];
+    // 승인 뒤 값이 바뀌었는지는 브라우저(background)가 판단해 changed 로만 알려 준다 (값·해시는 서버로 가지 않음)
+    if (s === "SUBMIT" && o.screen === "form" && o.changed && !o.changeSent) return [{ type: "PAGE_CHANGED" }];
     return [];
   }
 

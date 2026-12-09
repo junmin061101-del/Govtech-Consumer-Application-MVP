@@ -28,7 +28,7 @@ async function taskAt(state: "SUBMIT" | "REVIEW") {
   setAdapterReadyForTests("isarang", true);
   process.env.SITE_LEVELS = JSON.stringify({ isarang: "L4" });
   let t = await runCheck("parent-a", (await createTask("parent-a", "facility", DAYCARE.id)).id);
-  const evs = [{ type: "AUTH_DETECTED" }, { type: "AUTH_DONE" }, { type: "PREFILL_DONE" }, ...(state === "SUBMIT" ? [{ type: "REVIEW_APPROVED", digest: DIGEST }] : [])];
+  const evs = [{ type: "AUTH_DETECTED" }, { type: "AUTH_DONE" }, { type: "PREFILL_DONE" }, ...(state === "SUBMIT" ? [{ type: "REVIEW_APPROVED", reviewId: DIGEST }] : [])];
   for (const e of evs) t = await applyClientEvent("parent-a", t.id, e, t.stateVersion);
   return t;
 }
@@ -57,8 +57,8 @@ describe("실행 계약 9개", () => {
 
   it("submit_application 은 제출하지 않는다: 검토와 화면이 같은지 '준비 완료'만 알려 준다", async () => {
     const t = await taskAt("SUBMIT");
-    expect(await runContract("parent-a", "submit_application", { taskId: t.id, digest: DIGEST })).toMatchObject({ ready: true, by: "parent" });
-    expect(await runContract("parent-a", "submit_application", { taskId: t.id, digest: "f".repeat(32) })).toMatchObject({ ready: false, why: "CHANGED" });
+    expect(await runContract("parent-a", "submit_application", { taskId: t.id, reviewId: DIGEST })).toMatchObject({ ready: true, by: "parent" });
+    expect(await runContract("parent-a", "submit_application", { taskId: t.id, reviewId: "f".repeat(32) })).toMatchObject({ ready: false, why: "CHANGED" });
     const after = await runContract("parent-a", "track_application", { taskId: t.id });
     expect((after as { task: { machine: { state: string } } }).task.machine.state).toBe("SUBMIT"); // 상태가 '제출됨'으로 바뀌지 않음
     // 부모 제출 안내 카드는 SUBMIT 단계에서만

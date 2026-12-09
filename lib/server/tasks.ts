@@ -1,6 +1,6 @@
 // 신청 작업 저장·전이 (P2). 모든 전이는 서버 트랜잭션에서 소유자·stateVersion 을 확인한 뒤에만.
 // 모델을 쓰지 않는다 → AI 한도·킬스위치와 무관하게 상태 조회·접수 확인·인계가 된다.
-// 개인정보 원문은 저장하지 않는다 (대상 ID·이름(공개 시설/정책명)·상태·검토 digest·이력뿐).
+// 개인정보 원문은 저장하지 않는다 (대상 ID·이름(공개 시설/정책명)·상태·승인 번호·이력뿐).
 import { initialMachine, transition, TransitionError, type TaskEvent, type TaskMachine, type TaskState } from "@/agent/stateMachine";
 import { ageGroupOf, toBucket } from "@/b2g/analyticsLogger";
 import { currentMonths } from "@/lib/profile";
@@ -126,10 +126,10 @@ export function parseClientEvent(raw: unknown): TaskEvent {
     case "AUTH_FAILED":
       return { type, technical: e.technical === true };
     case "REVIEW_APPROVED":
-      // 검토 유효 시간은 서버가 정한다
-      return { type, digest: String(e.digest ?? ""), ttlMs: REVIEW_TTL_MS };
+      // 검토 유효 시간은 서버가 정한다. 승인 번호는 브라우저가 만든 무작위 값(화면 값과 무관)
+      return { type, reviewId: String(e.reviewId ?? ""), ttlMs: REVIEW_TTL_MS };
     case "PAGE_CHANGED":
-      return { type, digest: String(e.digest ?? "") };
+      return { type };
     case "RECEIPT_CONFIRMED": {
       const ev = (e.evidence ?? {}) as Record<string, unknown>;
       const source = ev.source === "status_page" || ev.source === "parent" ? ev.source : "result_page";

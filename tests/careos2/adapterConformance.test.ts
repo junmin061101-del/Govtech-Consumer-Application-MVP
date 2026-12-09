@@ -92,7 +92,7 @@ describe.each(sites)("어댑터 %s", (site) => {
   const step = (m: TaskMachine, screen: string, extra: Record<string, unknown> = {}) => {
     show(screen);
     const cls = O.classify(document, loc(screen), A()) as string;
-    return run(m, F.decide({ state: m.state, screen: cls, loggedIn: O.loggedIn(document, A()), sessionExpired: O.sessionExpired(document, A()), receipt: cls === "result" ? O.readReceipt(document, A()) : null, statusRow: cls === "status" ? O.findStatusRow(document, meta.target, A()) : null, digest: null, approvedDigest: null, changeSent: false, ...extra }));
+    return run(m, F.decide({ state: m.state, screen: cls, loggedIn: O.loggedIn(document, A()), sessionExpired: O.sessionExpired(document, A()), receipt: cls === "result" ? O.readReceipt(document, A()) : null, statusRow: cls === "status" ? O.findStatusRow(document, meta.target, A()) : null, changed: false, changeSent: false, ...extra }));
   };
   const toSubmit = () => {
     let m = run(initialMachine(), [{ type: "PLAN_READY" }, { type: "CHECK_DONE", level: "L4", eligibility: "ELIGIBLE" }]);
@@ -100,7 +100,7 @@ describe.each(sites)("어댑터 %s", (site) => {
     expect(m.state).toBe("WAIT_USER");
     m = step(m, "apply");
     expect(m.state).toBe("EXECUTE");
-    return run(m, [{ type: "PREFILL_DONE" }, { type: "REVIEW_APPROVED", digest: "a".repeat(64), ttlMs: 0 }]);
+    return run(m, [{ type: "PREFILL_DONE" }, { type: "REVIEW_APPROVED", reviewId: "a".repeat(32), ttlMs: 0 }]);
   };
 
   it("흐름: 인증 → 작성 → 검토 → 제출 → 결과 접수번호 → 완료", () => {

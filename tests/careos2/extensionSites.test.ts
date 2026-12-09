@@ -31,6 +31,8 @@ type Flow = { decide(o: Record<string, unknown>): Record<string, unknown>[] };
 
 const EXT = path.join(__dirname, "../../extension");
 const subtle = webcrypto.subtle as unknown as SubtleCrypto;
+/** 브라우저가 만드는 무작위 승인 번호 (화면 값과 무관) */
+const rid = () => [...webcrypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, "0")).join("");
 const SALT = "cd".repeat(32);
 let O: Obs;
 let F: Flow;
@@ -118,7 +120,8 @@ describe.each(SITES)("$site 합성 화면", (S) => {
   const press = (t: AgentTask, e: Record<string, unknown>) => applyClientEvent("parent-a", t.id, e, t.stateVersion, new Date(), "extension");
   async function observe(t: AgentTask, approved: string | null, p = "/apply"): Promise<AgentTask> {
     const screen = O.classify(document, loc(p), A());
-    const digest = t.machine.state === "SUBMIT" && screen === "form" && approved ? await O.hmac(SALT, O.digestInput(document), subtle) : null;
+    // background 처럼 브라우저 안에서만 비교하고 바뀌었는지(예/아니오)만 넘긴다
+    const changed = t.machine.state === "SUBMIT" && screen === "form" && approved ? (await O.hmac(SALT, O.digestInput(document), subtle)) !== approved : false;
     const evs = F.decide({
       state: t.machine.state,
       screen,
@@ -126,8 +129,7 @@ describe.each(SITES)("$site 합성 화면", (S) => {
       sessionExpired: O.sessionExpired(document, A()),
       receipt: screen === "result" ? O.readReceipt(document, A()) : null,
       statusRow: screen === "status" ? O.findStatusRow(document, t.target.name, A()) : null,
-      digest,
-      approvedDigest: approved,
+      changed,
       changeSent: false,
     });
     for (const e of evs) t = await press(t, e);
@@ -141,7 +143,7 @@ describe.each(SITES)("$site 합성 화면", (S) => {
     t = await press(t, { type: "PREFILL_DONE" });
     const d = await O.hmac(SALT, O.digestInput(document), subtle);
     expect(d).toMatch(/^[0-9a-f]{64}$/);
-    t = await press(t, { type: "REVIEW_APPROVED", digest: d });
+    t = await press(t, { type: "REVIEW_APPROVED", reviewId: rid() });
     expect(t.machine.state).toBe("SUBMIT");
     (document.querySelector("[name=acctNo]") as HTMLInputElement).value = "999-888-777777";
     t = await observe(t, d);
@@ -165,13 +167,13 @@ describe.each(SITES)("$site 합성 화면", (S) => {
     fill();
     t = await press(t, { type: "PREFILL_DONE" });
     const d = await O.hmac(SALT, O.digestInput(document), subtle);
-    t = await press(t, { type: "REVIEW_APPROVED", digest: d });
+    t = await press(t, { type: "REVIEW_APPROVED", reviewId: rid() });
     expect(t.machine.state).toBe("SUBMIT");
     (document.querySelector("[name=payWay][value=card]") as HTMLInputElement).checked = true;
     t = await observe(t, d);
     expect(t.machine.state).toBe("REVIEW"); // 승인 뒤 변경 → 재검토
     const d2 = await O.hmac(SALT, O.digestInput(document), subtle);
-    t = await press(t, { type: "REVIEW_APPROVED", digest: d2 });
+    t = await press(t, { type: "REVIEW_APPROVED", reviewId: rid() });
     t = await press(t, { type: "SUBMIT_CLICK_SEEN" });
     show("result.html");
     t = await observe(t, d2, "/result");
@@ -187,7 +189,7 @@ describe.each(SITES)("$site 합성 화면", (S) => {
     fill();
     t = await press(t, { type: "PREFILL_DONE" });
     const d = await O.hmac(SALT, O.digestInput(document), subtle);
-    t = await press(t, { type: "REVIEW_APPROVED", digest: d });
+    t = await press(t, { type: "REVIEW_APPROVED", reviewId: rid() });
     show("result-no-receipt.html");
     t = await observe(t, d, "/result");
     t = await observe(t, d, "/result");
@@ -201,7 +203,7 @@ describe.each(SITES)("$site 합성 화면", (S) => {
     show("apply.html");
     fill();
     u = await press(u, { type: "PREFILL_DONE" });
-    u = await press(u, { type: "REVIEW_APPROVED", digest: await O.hmac(SALT, O.digestInput(document), subtle) });
+    u = await press(u, { type: "REVIEW_APPROVED", reviewId: rid() });
     show("session-expired.html");
     u = await observe(u, "x");
     expect(u.machine.state).toBe("UNKNOWN");

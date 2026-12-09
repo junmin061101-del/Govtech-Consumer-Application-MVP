@@ -135,6 +135,8 @@ const OWNED: { col: string; field: string }[] = [
   { col: "apply_summaries", field: "uid" },
   { col: "community_posts", field: "uid" },
   { col: "community_comments", field: "uid" },
+  // 신청 작업 (상태·검토 digest·이력, 개인정보 원문 없음)
+  { col: "agent_tasks", field: "owner" },
   // 시설 리뷰 (클라이언트가 Firestore 에 직접 쓰는 컬렉션)
   { col: "reviews", field: "uid" },
 ];

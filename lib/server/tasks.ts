@@ -1,0 +1,232 @@
+// 신청 작업 저장·전이 (P2). 모든 전이는 서버 트랜잭션에서 소유자·stateVersion 을 확인한 뒤에만.
+// 모델을 쓰지 않는다 → AI 한도·킬스위치와 무관하게 상태 조회·접수 확인·인계가 된다.
+// 개인정보 원문은 저장하지 않는다 (대상 ID·이름(공개 시설/정책명)·상태·검토 digest·이력뿐).
+import { initialMachine, transition, TransitionError, type TaskEvent, type TaskMachine, type TaskState } from "@/agent/stateMachine";
+import { ageGroupOf, toBucket } from "@/b2g/analyticsLogger";
+import { currentMonths } from "@/lib/profile";
+import { logB2G } from "./b2g";
+import { facilityById } from "./facilities";
+import { HttpError } from "./http";
+import { SERVICES } from "./services";
+import { siteLevels, SITE_HOME, SITE_LABEL, type Site } from "./sites";
+import { newId, store } from "./store";
+import { getProfile } from "./users";
+
+export const AGENT_TASKS = "agent_tasks";
+/** 검토 기록 유효 시간 (개발 기본 5분) */
+export const REVIEW_TTL_MS = 5 * 60_000;
+const MAX_OPEN_TASKS = 5;
+
+export type TargetType = "facility" | "benefit";
+export interface TaskTarget {
+  type: TargetType;
+  id: string;
+  name: string;
+  site: Site;
+  /** 시군구 (B2G 집계용, 공개 정보) */
+  sigunguCode: string | null;
+  officialUrl: string;
+}
+
+export interface AgentTask {
+  id: string;
+  owner: string;
+  target: TaskTarget;
+  machine: TaskMachine;
+  stateVersion: number;
+  /** 감사 기록: 누가(사람/시스템)·무엇을·언제 (값 없음) */
+  audit: { at: string; actor: "parent" | "server" | "extension"; event: string; ok: boolean }[];
+  b2gLogged: boolean;
+  createdAt: string;
+  updatedAt: string;
+  [k: string]: unknown;
+}
+
+/** 화면·API 로 내보낼 때 (소유자 uid 는 빼고) */
+export function view(t: AgentTask) {
+  const { owner: _o, audit: _a, ...rest } = t;
+  void _o;
+  void _a;
+  return { ...rest, siteLabel: SITE_LABEL[t.target.site] };
+}
+
+const ID = /^[\w:-]{1,80}$/;
+
+async function resolveTarget(type: TargetType, id: string): Promise<TaskTarget> {
+  if (!ID.test(id)) throw new HttpError(400, "대상이 올바르지 않아요");
+  if (type === "facility") {
+    const f = await facilityById(id);
+    if (!f) throw new HttpError(404, "시설을 찾을 수 없어요");
+    // 어린이집 입소대기는 아이사랑, 그 밖(유치원 처음학교로·돌봄센터 등)은 아직 기관 누리집 안내
+    const site: Site = f.kind === "daycare" ? "isarang" : "other";
+    return { type, id, name: f.name, site, sigunguCode: f.sigunguCode ?? null, officialUrl: site === "isarang" ? "https://www.childcare.go.kr/?menuno=175" : (f.homepage || f.detailUrl || "") };
+  }
+  const s = await store().get<{ name: string; source: string; citation?: { sourceUrl?: string }; onlineUrl?: string | null; regionCodes?: string[] }>(SERVICES, id);
+  if (!s) throw new HttpError(404, "혜택을 찾을 수 없어요");
+  const site: Site = s.source === "GOV24" ? "gov24" : s.source.startsWith("BOKJIRO") ? "bokjiro" : "other";
+  return { type, id, name: s.name, site, sigunguCode: s.regionCodes?.length === 1 ? s.regionCodes[0] : null, officialUrl: s.onlineUrl || s.citation?.sourceUrl || SITE_HOME[site] };
+}
+
+export async function createTask(uid: string, type: TargetType, targetId: string, now = new Date()): Promise<AgentTask> {
+  if (type !== "facility" && type !== "benefit") throw new HttpError(400, "대상 종류가 올바르지 않아요");
+  const target = await resolveTarget(type, targetId);
+  const open = (await store().list<AgentTask>(AGENT_TASKS, [["owner", "==", uid]])).filter((t) => !["COMPLETED", "HANDED_OFF", "CANCELLED", "REVIEW_EXPIRED"].includes(t.machine.state));
+  // 같은 대상의 진행 중 작업이 있으면 그것을 이어간다 (중복 작업 방지)
+  const same = open.find((t) => t.target.type === type && t.target.id === targetId);
+  if (same) return same;
+  if (open.length >= MAX_OPEN_TASKS) throw new HttpError(429, `진행 중인 신청은 ${MAX_OPEN_TASKS}개까지예요. 끝났거나 그만둘 신청을 정리해 주세요`);
+  const at = now.toISOString();
+  const task: AgentTask = { id: newId(), owner: uid, target, machine: initialMachine(), stateVersion: 0, audit: [], b2gLogged: false, createdAt: at, updatedAt: at };
+  await store().set(AGENT_TASKS, task.id, task as unknown as Record<string, unknown>);
+  return task;
+}
+
+export async function getTask(uid: string, id: string): Promise<AgentTask> {
+  if (!ID.test(id)) throw new HttpError(404, "신청 작업을 찾을 수 없어요");
+  const t = await store().get<AgentTask>(AGENT_TASKS, id);
+  // 남의 작업은 있는지조차 알려 주지 않는다
+  if (!t || t.owner !== uid) throw new HttpError(404, "신청 작업을 찾을 수 없어요");
+  return t;
+}
+
+export async function listTasks(uid: string): Promise<AgentTask[]> {
+  return (await store().list<AgentTask>(AGENT_TASKS, [["owner", "==", uid]])).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).slice(0, 20);
+}
+
+/** 부모 화면·확장 프로그램이 보낼 수 있는 사건. CHECK 결과·작업 시작은 서버만 만든다 */
+const CLIENT_EVENTS: TaskEvent["type"][] = [
+  "ACTION_TAKEN",
+  "AUTH_DETECTED",
+  "AUTH_DONE",
+  "AUTH_FAILED",
+  "PREFILL_DONE",
+  "REVIEW_EDIT",
+  "REVIEW_APPROVED",
+  "PAGE_CHANGED",
+  "SUBMIT_CLICK_SEEN",
+  "RESULT_SEEN",
+  "RECEIPT_CONFIRMED",
+  "NO_EVIDENCE",
+  "CANNOT_CONFIRM",
+  "START_RECOVERY",
+  "NOT_SUBMITTED_CONFIRMED",
+  "RECOVERY_FAILED",
+  "HANDOFF",
+  "CANCEL",
+  "RESTART",
+];
+
+/** 클라이언트가 보낸 사건을 검증·정규화 (모르는 필드는 버린다) */
+export function parseClientEvent(raw: unknown): TaskEvent {
+  const e = (raw ?? {}) as Record<string, unknown>;
+  const type = e.type as TaskEvent["type"];
+  if (!CLIENT_EVENTS.includes(type)) throw new HttpError(400, "보낼 수 없는 사건이에요");
+  const str = (v: unknown, max: number) => (typeof v === "string" ? v.slice(0, max) : undefined);
+  switch (type) {
+    case "AUTH_FAILED":
+      return { type, technical: e.technical === true };
+    case "REVIEW_APPROVED":
+      // 검토 유효 시간은 서버가 정한다
+      return { type, digest: String(e.digest ?? ""), ttlMs: REVIEW_TTL_MS };
+    case "PAGE_CHANGED":
+      return { type, digest: String(e.digest ?? "") };
+    case "RECEIPT_CONFIRMED": {
+      const ev = (e.evidence ?? {}) as Record<string, unknown>;
+      const source = ev.source === "status_page" || ev.source === "parent" ? ev.source : "result_page";
+      // 접수번호에 개인정보가 섞이지 않게 숫자·기호만, 가운데는 가린다
+      const no = str(ev.receiptNo, 40)?.replace(/[^\dA-Za-z-]/g, "");
+      const masked = no && no.length > 6 ? `${no.slice(0, 3)}${"*".repeat(no.length - 6)}${no.slice(-3)}` : no;
+      return { type, evidence: { source, receiptNo: masked, note: str(ev.note, 80) } };
+    }
+    case "CANNOT_CONFIRM": {
+      const r = e.reason;
+      return { type, reason: r === "EXT_DISCONNECTED" || r === "SESSION_EXPIRED" || r === "SITE_ERROR" ? r : "REVIEW_TIMEOUT" };
+    }
+    case "NOT_SUBMITTED_CONFIRMED":
+      return { type, source: e.source === "status_page" ? "status_page" : "parent" };
+    case "HANDOFF": {
+      const ok = ["SITE_UNSUPPORTED", "UNEXPECTED_SCREEN", "SESSION_EXPIRED", "EXT_DISCONNECTED", "SITE_ERROR", "PARENT_PREFERS_DIRECT"] as const;
+      const r = ok.find((x) => x === e.reason) ?? "PARENT_PREFERS_DIRECT";
+      return { type, reason: r };
+    }
+    case "CANCEL": {
+      const r = e.reason === "DOC_MISSING" || e.reason === "AUTH_ABORT" ? e.reason : "USER_ABORT";
+      return { type, reason: r };
+    }
+    default:
+      return { type } as TaskEvent;
+  }
+}
+
+/** 트랜잭션 안에서 한 사건 적용 (외부 호출 없음) */
+async function apply(uid: string, id: string, events: TaskEvent[], expectedVersion: number | null, actor: AgentTask["audit"][number]["actor"], now: Date): Promise<AgentTask> {
+  const out = await store().transact(async (tx) => {
+    const t = await tx.get<AgentTask>(AGENT_TASKS, id);
+    if (!t || t.owner !== uid) throw new HttpError(404, "신청 작업을 찾을 수 없어요");
+    if (expectedVersion !== null && t.stateVersion !== expectedVersion) throw new HttpError(409, "다른 화면에서 이미 바뀌었어요. 새로 불러와 주세요");
+    let m = t.machine;
+    const audit = [...t.audit];
+    try {
+      for (const e of events) {
+        m = transition(m, e, now);
+        audit.push({ at: now.toISOString(), actor, event: e.type, ok: true });
+      }
+    } catch (err) {
+      if (err instanceof TransitionError) throw new HttpError(409, `지금 단계(${t.machine.state})에서는 할 수 없어요`);
+      throw err;
+    }
+    const next: AgentTask = { ...t, machine: m, stateVersion: t.stateVersion + 1, audit: audit.slice(-100), updatedAt: now.toISOString() };
+    tx.set(AGENT_TASKS, id, next as unknown as Record<string, unknown>);
+    return next;
+  });
+  if (out.machine.end && !out.b2gLogged) await reportB2G(out, now).catch(() => undefined);
+  return out;
+}
+
+export async function applyClientEvent(uid: string, id: string, raw: unknown, stateVersion: unknown, now = new Date()): Promise<AgentTask> {
+  if (typeof stateVersion !== "number") throw new HttpError(400, "stateVersion 이 필요해요");
+  return apply(uid, id, [parseClientEvent(raw)], stateVersion, "parent", now);
+}
+
+/** 서버가 하는 확인: 사이트 허용 수준 + (혜택이면) 자격 1차 판정 → PLAN → CHECK → (EXECUTE | HANDED_OFF | CHECK 머무름) */
+export async function runCheck(uid: string, id: string, now = new Date()): Promise<AgentTask> {
+  const t = await getTask(uid, id);
+  if (t.machine.state !== "PLAN" && t.machine.state !== "CHECK") throw new HttpError(409, "이미 확인을 마쳤어요");
+  const level = (await siteLevels())[t.target.site];
+  let eligibility: "ELIGIBLE" | "NEEDS_CHECK" | "INELIGIBLE" = "NEEDS_CHECK";
+  if (t.target.type === "benefit") {
+    const { listBenefits } = await import("./benefits");
+    const r = await listBenefits(uid, now);
+    const hit = r.items.find((i) => i.id === t.target.id);
+    // 1차 판정에서 빠지면 '자격 불충족 가능성'이지만 단정하지 않는다 → 확인 필요로 두고 부모에게 안내
+    eligibility = hit?.status === "ELIGIBLE" ? "ELIGIBLE" : "NEEDS_CHECK";
+  } else eligibility = "ELIGIBLE";
+  const events: TaskEvent[] = [...(t.machine.state === "PLAN" ? [{ type: "PLAN_READY" } as TaskEvent] : []), { type: "CHECK_DONE", level, eligibility }];
+  return apply(uid, id, events, t.stateVersion, "server", now);
+}
+
+/** 끝난 작업을 B2G 로 (별도 프로젝트 없으면 logB2G 가 적재하지 않는다). 개인 식별 정보 없음 */
+async function reportB2G(t: AgentTask, now: Date) {
+  const e = t.machine.end!;
+  const p = await getProfile(t.owner);
+  const months = p?.children[0] ? currentMonths(p.children[0], now) : null;
+  const region = t.target.sigunguCode ?? p?.interestDongs[0]?.slice(0, 5) ?? null;
+  if (!region) return;
+  const ok = await logB2G({
+    regionCode: region,
+    serviceId: t.target.id.slice(0, 40),
+    stage: e.stage,
+    outcome: e.outcome,
+    dropCategory: e.category,
+    dropReason: e.reason,
+    ageGroup: ageGroupOf(months),
+    timestampBucket: toBucket(now),
+  });
+  if (ok)
+    await store().transact(async (tx) => {
+      const cur = await tx.get<AgentTask>(AGENT_TASKS, t.id);
+      if (cur) tx.set(AGENT_TASKS, t.id, { ...cur, b2gLogged: true } as unknown as Record<string, unknown>);
+    });
+}
+
+export type { TaskState };

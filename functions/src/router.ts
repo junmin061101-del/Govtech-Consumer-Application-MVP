@@ -15,6 +15,10 @@ import * as events from "@/server/api/events/route";
 import * as facilities from "@/server/api/facilities/route";
 import * as mailNaver from "@/server/api/mail/naver/route";
 import * as me from "@/server/api/me/route";
+import * as agentTasks from "@/server/api/agent/tasks/route";
+import * as agentTaskById from "@/server/api/agent/tasks/[id]/route";
+import * as agentTaskCheck from "@/server/api/agent/tasks/[id]/check/route";
+import * as agentTaskEvents from "@/server/api/agent/tasks/[id]/events/route";
 import * as meBenefitProfile from "@/server/api/me/benefit-profile/route";
 import * as benefits from "@/server/api/benefits/route";
 import * as benefitById from "@/server/api/benefits/[id]/route";
@@ -32,6 +36,10 @@ type RouteModule = Partial<Record<"GET" | "POST" | "PUT" | "PATCH" | "DELETE", H
 
 export const ROUTES: [pattern: string, mod: RouteModule][] = [
   ["/api/admin/community", adminCommunity],
+  ["/api/agent/tasks/:id/check", agentTaskCheck as RouteModule],
+  ["/api/agent/tasks/:id/events", agentTaskEvents as RouteModule],
+  ["/api/agent/tasks/:id", agentTaskById as RouteModule],
+  ["/api/agent/tasks", agentTasks],
   ["/api/agent", agent],
   ["/api/alerts/:id", alertById as RouteModule],
   ["/api/alerts", alerts],

@@ -111,9 +111,9 @@ describe("사용자 한도 — 질문 20/일 · 호출 80/일 · 질문당 8회"
 });
 
 describe("전역 예산 — 원자적 예약·정산", () => {
-  it("기본 예산(일반 월 10,000원)에서 하루 몫이 먼저 닫힌다 — 보수 단가 기준 상담 호출 약 27회/일 (서비스 전체)", async () => {
+  it("기본 예산(일반 월 17,000원)에서 하루 몫이 먼저 닫힌다 — 보수 단가 기준 상담 호출 약 46회/일 (서비스 전체)", async () => {
     let ok = 0;
-    for (let i = 0; i < 40; i++) {
+    for (let i = 0; i < 70; i++) {
       try {
         await call(chat(`g${i}`, `user-${i}`), NOW);
         ok++;
@@ -122,8 +122,8 @@ describe("전역 예산 — 원자적 예약·정산", () => {
         break;
       }
     }
-    expect(ok).toBeGreaterThanOrEqual(20);
-    expect(ok).toBeLessThanOrEqual(30);
+    expect(ok).toBeGreaterThanOrEqual(40);
+    expect(ok).toBeLessThanOrEqual(52);
   });
 
   it("실제 사용량(usageMetadata)으로 정산: 예약은 풀리고 실제 금액만 남는다", async () => {

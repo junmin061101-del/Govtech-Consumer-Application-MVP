@@ -35,8 +35,8 @@ export const LIMITS = {
   userTurnsPerDay: 20,
   userCallsPerDay: 80,
   callsPerTurn: 8,
-  /** AI 월 예산 13,000원 = 일반 10,000 + 평가 2,000(기본 꺼짐) + 접수 확인 유보 1,000 */
-  monthGeneralWon: Number(process.env.AI_MONTHLY_GENERAL_WON) || 10_000,
+  /** AI 월 예산 20,000원(2026-12-09 승인, 전체 운영 목표 30,000원 안) = 일반 17,000 + 평가 2,000(기본 꺼짐) + 접수 확인 유보 1,000 */
+  monthGeneralWon: Number(process.env.AI_MONTHLY_GENERAL_WON) || 17_000,
   monthEvalWon: Number(process.env.AI_MONTHLY_EVAL_WON) || 2_000,
   /** 한 호출 입력 상한(추정 토큰). 넘으면 부르지 않는다 */
   maxInputTokens: 100_000,

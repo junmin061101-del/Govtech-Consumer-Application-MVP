@@ -25,9 +25,106 @@ async function deliver(summary, image) {
   return ok;
 }
 
+// --- 신청 작업 연결 (0.2) ---
+// CareOS 탭(로그인 토큰을 가진 쪽)이 서버와 통신하고, 확장 프로그램은 관찰한 사건만 중계한다.
+// 작업마다 무작위 salt 를 만들어 검토 digest(HMAC)에 쓴다. salt 는 이 브라우저 세션 저장소에만 있고 어디로도 보내지 않는다.
+const TASK_KEY = "careosTask";
+const QUEUE_KEY = "careosQueue";
+const TERMINAL = ["COMPLETED", "REVIEW_EXPIRED", "HANDED_OFF", "CANCELLED"];
+const fromCareos = (sender) => CAREOS.some((p) => sender.tab?.url?.startsWith(p.replace("/*", "/")));
+const fromIsarang = (sender) => sender.tab?.url?.startsWith("https://www.childcare.go.kr/");
+const randomHex = (n) => [...crypto.getRandomValues(new Uint8Array(n))].map((b) => b.toString(16).padStart(2, "0")).join("");
+const getTask = async () => (await chrome.storage.session.get(TASK_KEY))[TASK_KEY] ?? null;
+const setTask = (t) => chrome.storage.session.set({ [TASK_KEY]: t });
+
+async function toIsarang(msg) {
+  for (const t of await chrome.tabs.query({ url: ISARANG })) await chrome.tabs.sendMessage(t.id, msg).catch(() => null);
+}
+
+/** 사건을 CareOS 탭으로. 열린 탭이 없으면 최대 20개까지 쌓아 두었다가 탭이 열리면 보낸다 */
+async function toCareos(item) {
+  let ok = false;
+  for (const t of await chrome.tabs.query({ url: CAREOS })) ok ||= Boolean((await chrome.tabs.sendMessage(t.id, { type: "task-event", ...item }).catch(() => null))?.ok);
+  if (!ok) {
+    const q = (await chrome.storage.session.get(QUEUE_KEY))[QUEUE_KEY] ?? [];
+    await chrome.storage.session.set({ [QUEUE_KEY]: [...q, item].slice(-20) });
+  }
+  return ok;
+}
+
+async function flush() {
+  const q = (await chrome.storage.session.get(QUEUE_KEY))[QUEUE_KEY] ?? [];
+  if (!q.length) return;
+  await chrome.storage.session.set({ [QUEUE_KEY]: [] });
+  for (const item of q) await toCareos(item);
+}
+
+async function onTaskMessage(msg, sender) {
+  if (fromCareos(sender)) {
+    if (msg.type === "careos-ready") return void (await flush());
+    if (msg.type === "task-link") {
+      const url = String(msg.officialUrl || "");
+      if (!url.startsWith("https://www.childcare.go.kr/")) return { ok: false };
+      const prev = await getTask();
+      const task = {
+        taskId: String(msg.taskId).slice(0, 80),
+        targetName: String(msg.targetName || "").slice(0, 60),
+        state: String(msg.state || ""),
+        stateVersion: Number(msg.stateVersion) || 0,
+        salt: prev?.taskId === msg.taskId ? prev.salt : randomHex(32),
+        approvedDigest: prev?.taskId === msg.taskId ? prev.approvedDigest : null,
+        changeSent: false,
+      };
+      await setTask(task);
+      const [open] = await chrome.tabs.query({ url: ISARANG });
+      if (open) await chrome.tabs.update(open.id, { active: true });
+      else await chrome.tabs.create({ url });
+      await toIsarang({ type: "task-state", task: { ...task, salt: undefined } });
+      return { ok: true };
+    }
+    if (msg.type === "task-state") {
+      const t = await getTask();
+      if (!t || t.taskId !== msg.taskId) return { ok: false };
+      const changed = t.state !== msg.state;
+      const next = { ...t, state: String(msg.state), stateVersion: Number(msg.stateVersion) || t.stateVersion, changeSent: changed ? false : t.changeSent };
+      await setTask(next);
+      await toIsarang({ type: "task-state", task: { ...next, salt: undefined } });
+      return { ok: true };
+    }
+    return null;
+  }
+  if (fromIsarang(sender)) {
+    const t = await getTask();
+    if (msg.type === "task-get") return { task: t && { ...t, salt: undefined }, linked: Boolean(t) };
+    if (!t || msg.taskId !== t.taskId) return { ok: false };
+    if (msg.type === "task-digest") {
+      // 검토 digest 는 salt 를 아는 여기서만 계산한다 (페이지에서 넘겨받은 정규화 목록 → HMAC)
+      const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(t.salt), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+      const sig = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(String(msg.entries || "")));
+      return { digest: [...new Uint8Array(sig)].map((b) => b.toString(16).padStart(2, "0")).join("") };
+    }
+    if (msg.type === "task-patch") {
+      await setTask({ ...t, ...(msg.approvedDigest !== undefined ? { approvedDigest: msg.approvedDigest } : {}), ...(msg.changeSent !== undefined ? { changeSent: Boolean(msg.changeSent) } : {}) });
+      return { ok: true };
+    }
+    if (msg.type === "task-event") {
+      if (TERMINAL.includes(t.state)) return { ok: false };
+      return { ok: true, delivered: await toCareos({ taskId: t.taskId, event: msg.event }) };
+    }
+    if (msg.type === "task-unlink") {
+      await chrome.storage.session.remove([TASK_KEY, QUEUE_KEY]);
+      await toIsarang({ type: "task-state", task: null });
+      return { ok: true };
+    }
+  }
+  return null;
+}
+
 chrome.runtime.onMessage.addListener((msg, sender, reply) => {
   (async () => {
-    if (msg?.type === "send-screen" && sender.tab?.url?.startsWith("https://www.childcare.go.kr/")) {
+    if (typeof msg?.type === "string" && (msg.type.startsWith("task-") || msg.type === "careos-ready")) {
+      reply(await onTaskMessage(msg, sender).catch(() => ({ ok: false })));
+    } else if (msg?.type === "send-screen" && sender.tab?.url?.startsWith("https://www.childcare.go.kr/")) {
       const image = await capture(sender.tab.windowId);
       reply({ ok: await deliver(String(msg.summary || ""), image), image: Boolean(image) });
     } else if (msg?.type === "highlight") {
@@ -48,4 +145,14 @@ chrome.action.onClicked.addListener(async (tab) => {
   }
   const r = await chrome.tabs.sendMessage(tab.id, { type: "summarize" }).catch(() => null);
   await deliver(r?.summary || "[아이사랑 화면 정보] (요약 실패)", await capture(tab.windowId));
+});
+
+// --- 구조 수집 (테스터용, Alt+Shift+S) ---
+// 값·숨김 칸·인증 칸 없이 화면 구조만 모아 확장 프로그램 안의 화면에 보여 준다. 서버로 보내지 않는다.
+chrome.commands.onCommand.addListener(async (command, tab) => {
+  if (command !== "collect-structure" || !tab?.url?.startsWith("https://www.childcare.go.kr/")) return;
+  const r = await chrome.tabs.sendMessage(tab.id, { type: "collect-structure" }).catch(() => null);
+  if (!r?.structure) return;
+  await chrome.storage.session.set({ careosStructure: r.structure });
+  await chrome.tabs.create({ url: chrome.runtime.getURL("structure.html") });
 });

@@ -1,0 +1,16 @@
+<!-- 합성 화면: 입소대기 신청서 (값은 가짜) -->
+<header><span>가상보호자님</span> <a href="#">로그아웃</a></header>
+<h2>입소대기 신청</h2>
+<form id="f">
+<table>
+<tr><th>신청 시설</th><td>가상 해님 어린이집</td></tr>
+<tr><th>아동</th><td><select name="childNo" required><option value="">선택</option><option value="C1">가상아동</option></select></td></tr>
+<tr><th>입소 희망일</th><td><input name="wishDate" type="date" required></td></tr>
+<tr><th>보육 유형</th><td><label><input type="radio" name="careType" value="day">종일</label><label><input type="radio" name="careType" value="half">반일</label></td></tr>
+<tr><th>맞벌이</th><td><label><input type="checkbox" name="dualIncome" value="Y">해당</label></td></tr>
+<tr><th>연락처</th><td><input name="tel" type="text" placeholder="연락처"></td></tr>
+</table>
+<input type="hidden" name="csrfToken" value="SYNTHETIC-TOKEN">
+<input type="password" name="certPw" style="display:none">
+<button type="button">이전</button> <button type="submit">신청하기</button>
+</form>

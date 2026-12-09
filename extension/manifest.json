@@ -1,15 +1,59 @@
 {
   "manifest_version": 3,
   "name": "CareOS 신청 도우미",
-  "version": "0.1.0",
-  "description": "아이사랑 화면을 CareOS AI 상담에 보내고, AI 가 알려 준 다음 버튼을 아이사랑 화면에 표시해요. 로그인·신청은 직접 해요.",
-  "icons": { "128": "icons/icon-128.png" },
-  "action": { "default_title": "지금 아이사랑 화면을 CareOS 에 보내기", "default_icon": { "128": "icons/icon-128.png" } },
-  "permissions": ["activeTab"],
-  "host_permissions": ["https://www.childcare.go.kr/*", "https://careos-dev-1103174.web.app/*"],
-  "background": { "service_worker": "background.js" },
+  "version": "0.2.0",
+  "description": "아이사랑 화면을 CareOS AI 상담에 보내고, 신청 단계를 함께 확인해요. 본인인증·제출 버튼은 부모님이 직접 눌러요. CareOS 는 클릭·입력·제출을 하지 않아요.",
+  "icons": {
+    "128": "icons/icon-128.png"
+  },
+  "action": {
+    "default_title": "지금 아이사랑 화면을 CareOS 에 보내기",
+    "default_icon": {
+      "128": "icons/icon-128.png"
+    }
+  },
+  "permissions": [
+    "activeTab",
+    "storage"
+  ],
+  "host_permissions": [
+    "https://www.childcare.go.kr/*",
+    "https://careos-dev-1103174.web.app/*"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
   "content_scripts": [
-    { "matches": ["https://www.childcare.go.kr/*"], "js": ["isarang.js"], "run_at": "document_idle" },
-    { "matches": ["https://careos-dev-1103174.web.app/*", "http://localhost:3000/*"], "js": ["careos.js"], "run_at": "document_start" }
-  ]
+    {
+      "matches": [
+        "https://www.childcare.go.kr/*"
+      ],
+      "js": [
+        "adapters/isarang.js",
+        "observe.js",
+        "flow.js",
+        "isarang.js",
+        "task.js"
+      ],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "https://careos-dev-1103174.web.app/*",
+        "http://localhost:3000/*"
+      ],
+      "js": [
+        "careos.js"
+      ],
+      "run_at": "document_start"
+    }
+  ],
+  "commands": {
+    "collect-structure": {
+      "suggested_key": {
+        "default": "Alt+Shift+S"
+      },
+      "description": "(테스터용) 지금 아이사랑 화면의 구조만 모으기 — 값·개인정보 제외"
+    }
+  }
 }

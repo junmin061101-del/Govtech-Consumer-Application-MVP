@@ -4,10 +4,11 @@
 // 모델을 쓰지 않는다 (AI 한도·킬스위치와 무관하게 상태 확인·복구·인계가 된다). 제출 버튼은 공식 사이트에서 부모가 누른다.
 import { useCallback, useEffect, useState } from "react";
 import { LinkIcon } from "@/components/icons";
+import { EXT_STATES, extSupportsTasks, extVersion, linkTask, pushTaskState, useExtensionBridge } from "@/lib/extBridge";
 import { api, badge, card } from "@/lib/ui";
 
 type Machine = { state: string; level: string | null; review: { invalidated: boolean } | null; evidence: { receiptNo?: string; note?: string } | null };
-type Task = { id: string; stateVersion: number; target: { name: string; officialUrl: string }; siteLabel: string; machine: Machine; updatedAt: string };
+type Task = { id: string; stateVersion: number; target: { name: string; officialUrl: string; site: string }; siteLabel: string; machine: Machine; updatedAt: string };
 
 /** 상태 → 부모에게 보여 줄 말 (현재 단계 · 부모가 할 일) */
 const LABEL: Record<string, { step: string; todo: string; tone: "ok" | "warn" | "plain" }> = {
@@ -38,6 +39,14 @@ export default function TaskPanel() {
       .catch(() => setTasks([]));
   }, []);
   useEffect(load, [load]);
+  // 확장 프로그램(0.2)이 아이사랑에서 관찰한 사건을 이 화면이 부모 로그인으로 서버에 보낸다
+  useExtensionBridge(load);
+  const [ext, setExt] = useState<string | null>(null);
+  useEffect(() => setExt(extVersion()), [tasks]);
+  // 연결된 작업이 있으면 최신 상태를 확장 프로그램에 알린다 (연결 안 된 작업은 확장 프로그램이 무시)
+  useEffect(() => {
+    for (const t of tasks ?? []) if (t.target.site === "isarang") pushTaskState(t);
+  }, [tasks]);
 
   const act = async (t: Task, event: Record<string, unknown>) => {
     setBusy(t.id);
@@ -79,6 +88,21 @@ export default function TaskPanel() {
                   <a href={t.target.officialUrl} target="_blank" rel="noopener noreferrer" className={btn}>
                     <LinkIcon className="mr-1 h-3.5 w-3.5" /> {t.siteLabel}
                   </a>
+                )}
+                {t.target.site === "isarang" && EXT_STATES.includes(s) && extSupportsTasks(ext) && (
+                  <button type="button" className={`${btn} bg-emerald-600 text-white hover:bg-emerald-700`} onClick={() => linkTask(t)}>
+                    아이사랑에서 함께 진행
+                  </button>
+                )}
+                {s === "SUBMIT" && (
+                  <>
+                    <button type="button" disabled={busy === t.id} className={btn} onClick={() => act(t, { type: "CANNOT_CONFIRM", reason: "REVIEW_TIMEOUT" })}>
+                      제출 결과를 모르겠어요
+                    </button>
+                    <button type="button" disabled={busy === t.id} className={btn} onClick={() => act(t, { type: "NOT_SUBMITTED_CONFIRMED", source: "parent" })}>
+                      제출 안 했어요
+                    </button>
+                  </>
                 )}
                 {s === "UNKNOWN" && (
                   <button type="button" disabled={busy === t.id} className={btn} onClick={() => act(t, { type: "START_RECOVERY" })}>

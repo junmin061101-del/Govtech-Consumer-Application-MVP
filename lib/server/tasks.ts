@@ -183,9 +183,36 @@ async function apply(uid: string, id: string, events: TaskEvent[], expectedVersi
   return out;
 }
 
-export async function applyClientEvent(uid: string, id: string, raw: unknown, stateVersion: unknown, now = new Date()): Promise<AgentTask> {
+/** 확장 프로그램이 관찰해 보낼 수 있는 사건 (부모 화면 버튼 전용 사건 — RESTART·CANCEL 등 — 은 빠진다) */
+export const EXTENSION_EVENTS: TaskEvent["type"][] = [
+  "AUTH_DETECTED",
+  "AUTH_DONE",
+  "AUTH_FAILED",
+  "PREFILL_DONE",
+  "REVIEW_EDIT",
+  "REVIEW_APPROVED",
+  "PAGE_CHANGED",
+  "SUBMIT_CLICK_SEEN",
+  "RESULT_SEEN",
+  "RECEIPT_CONFIRMED",
+  "CANNOT_CONFIRM",
+  "NOT_SUBMITTED_CONFIRMED",
+  "START_RECOVERY",
+  "HANDOFF",
+];
+
+export async function applyClientEvent(
+  uid: string,
+  id: string,
+  raw: unknown,
+  stateVersion: unknown,
+  now = new Date(),
+  via: "parent" | "extension" = "parent",
+): Promise<AgentTask> {
   if (typeof stateVersion !== "number") throw new HttpError(400, "stateVersion 이 필요해요");
-  return apply(uid, id, [parseClientEvent(raw)], stateVersion, "parent", now);
+  const e = parseClientEvent(raw);
+  if (via === "extension" && !EXTENSION_EVENTS.includes(e.type)) throw new HttpError(400, "확장 프로그램이 보낼 수 없는 사건이에요");
+  return apply(uid, id, [e], stateVersion, via, now);
 }
 
 /** 서버가 하는 확인: 사이트 허용 수준 + (혜택이면) 자격 1차 판정 → PLAN → CHECK → (EXECUTE | HANDED_OFF | CHECK 머무름) */

@@ -116,8 +116,10 @@ describe("AI 상담 에이전트", () => {
   it("P4 단계 줄이기: 시설 검색에 동네 이름을 바로, 없으면 관심 지역, 여러 곳이면 되묻기", async () => {
     const byPlace = (await runTool(UID, "search_facilities", { place: "노량진", day: "weekday", start: "09:00", end: "16:00", age: 2 })) as { match_count: number };
     expect(byPlace.match_count).toBe(1);
-    const byProfile = (await runTool(UID, "search_facilities", { day: "weekday", start: "09:00", end: "16:00", age: 2 })) as { match_count: number };
+    const byProfile = (await runTool(UID, "search_facilities", { day: "weekday", start: "09:00", end: "16:00", age: 2 })) as { match_count: number; area_source?: string };
     expect(byProfile.match_count).toBe(1);
+    expect(byProfile.area_source).toBe("profile"); // 관심 지역 결과임을 표시
+    expect(((await runTool(UID, "search_facilities", { place: "노량진", day: "weekday", start: "09:00", end: "16:00" })) as { area_source?: string }).area_source).toBeUndefined();
     const amb = (await runTool(UID, "search_facilities", { place: "중앙동", day: "weekday", start: "09:00", end: "16:00" })) as { ambiguous?: boolean; matches?: unknown[] };
     expect(amb.ambiguous).toBe(true);
     expect(amb.matches!.length).toBeGreaterThan(1);

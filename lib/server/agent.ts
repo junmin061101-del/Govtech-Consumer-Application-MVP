@@ -394,7 +394,9 @@ export async function runTool(uid: string, name: string, input: ToolInput): Prom
           return { ambiguous: true, note: "여러 지역에 같은 이름이 있어요. 부모에게 어느 곳인지 물어본 뒤 emd_code 로 다시 찾으세요", matches: top.map((x) => ({ emd_code: x.code, name: x.name })) };
         emd = found[0].code;
       }
-      if (!dongByCode(emd)) emd = (await getProfile(uid))?.interestDongs[0] ?? "";
+      // 위치를 하나도 주지 않았을 때만 관심 지역 (결과에 area_source 로 표시 — 다른 지역 질문에 관심 지역 결과를 섞지 않게)
+      const fromProfile = !dongByCode(emd);
+      if (fromProfile) emd = (await getProfile(uid))?.interestDongs[0] ?? "";
       const d = dongByCode(emd);
       if (!d) return { error: "어느 동네에서 찾을지 알려 주세요" };
       // 현재 위치 좌표를 주면 그 지점을 중심으로 (국내 범위 안일 때만)
@@ -419,6 +421,7 @@ export async function runTool(uid: string, name: string, input: ToolInput): Prom
       await logDemandEvent(uid, {
         event_type: matches.length ? "search_result" : "search_no_result",
         emd_code: emd,
+        ...(fromProfile && !byCoord ? { area_source: "profile", note: "회원 관심 지역으로 찾은 결과. 부모가 다른 지역을 말했다면 이 결과를 보여 주지 말고 동네를 다시 물어본다" } : {}),
         day,
         start,
         end,
@@ -430,6 +433,7 @@ export async function runTool(uid: string, name: string, input: ToolInput): Prom
       return {
         area: `${byCoord ? `현재 위치(${dongName(emd)})` : `${dongName(emd)} 중심`} 도보 ${walk}분`,
         emd_code: emd,
+        ...(fromProfile && !byCoord ? { area_source: "profile", note: "회원 관심 지역으로 찾은 결과. 부모가 다른 지역을 말했다면 이 결과를 보여 주지 말고 동네를 다시 물어본다" } : {}),
         condition: `${day === "weekday" ? "평일" : day === "sat" ? "토요일" : "일요일"} ${start}~${end}${age !== null ? ` · 만 ${age}세` : ""}`,
         facilities_in_area: facilities.length,
         match_count: matches.length,

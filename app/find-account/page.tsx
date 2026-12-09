@@ -1,6 +1,5 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { useState } from "react";
 import PageShell from "@/components/PageShell";
 import { FindIdFlow, PasswordResetFlow } from "@/components/account/flows";
@@ -12,9 +11,7 @@ const TABS = [
 ] as const;
 
 export default function FindAccount() {
-  const router = useRouter();
   const [tab, setTab] = useState<"pw" | "id">("pw");
-  const [done, setDone] = useState(false);
   return (
     <PageShell title="계정 찾기" back="/login">
       <section className={`${card} space-y-4 p-5`}>
@@ -32,23 +29,10 @@ export default function FindAccount() {
             </button>
           ))}
         </div>
-        {tab === "pw" ? (
-          done ? (
-            <div className="space-y-3">
-              <p className="rounded-[12px] bg-emerald-50 px-3 py-2.5 text-[14px] text-emerald-800">비밀번호를 바꿨어요. 새 비밀번호로 로그인해 주세요.</p>
-              <button className="h-[50px] w-full rounded-[14px] bg-emerald-600 text-[15px] font-bold text-white" onClick={() => router.replace("/login")}>
-                로그인하러 가기
-              </button>
-            </div>
-          ) : (
-            <PasswordResetFlow onDone={() => setDone(true)} />
-          )
-        ) : (
-          <FindIdFlow />
-        )}
+        {tab === "pw" ? <PasswordResetFlow /> : <FindIdFlow />}
       </section>
       <p className="px-2 pt-3 text-[12px] leading-relaxed text-stone-400">
-        인증번호는 10분 동안 쓸 수 있고 5번 틀리면 새로 받아야 해요. 인증번호와 비밀번호는 저장하지 않아요.
+        비밀번호 재설정 메일은 noreply 주소에서 보내요. 링크를 눌러야만 바뀌고, 바꾸면 다른 기기의 로그인은 끊겨요. 비밀번호와 인증번호는 저장하지 않아요.
       </p>
     </PageShell>
   );

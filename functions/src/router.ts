@@ -1,7 +1,6 @@
 // /api 경로 → 라우트 핸들러. 핸들러는 server/api/**/route.ts 의 표준 Request → Response 함수를 그대로 쓴다.
-import * as accountCodeSend from "@/server/api/account/code/send/route";
-import * as accountCodeVerify from "@/server/api/account/code/verify/route";
-import * as accountPassword from "@/server/api/account/password/route";
+import * as findIdSend from "@/server/api/account/find-id/send/route";
+import * as findIdVerify from "@/server/api/account/find-id/verify/route";
 import * as adminCommunity from "@/server/api/admin/community/route";
 import * as agent from "@/server/api/agent/route";
 import * as alertById from "@/server/api/alerts/[id]/route";
@@ -38,9 +37,8 @@ type Handler = (req: Request, ctx: { params: Promise<Record<string, string>> }) 
 type RouteModule = Partial<Record<"GET" | "POST" | "PUT" | "PATCH" | "DELETE", Handler>>;
 
 export const ROUTES: [pattern: string, mod: RouteModule][] = [
-  ["/api/account/code/send", accountCodeSend],
-  ["/api/account/code/verify", accountCodeVerify],
-  ["/api/account/password", accountPassword],
+  ["/api/account/find-id/send", findIdSend],
+  ["/api/account/find-id/verify", findIdVerify],
   ["/api/admin/community", adminCommunity],
   ["/api/agent/tasks/:id/check", agentTaskCheck as RouteModule],
   ["/api/agent/tasks/:id/events", agentTaskEvents as RouteModule],

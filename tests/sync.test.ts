@@ -22,8 +22,8 @@ function source(list: () => Facility[]): FacilitySource {
 describe("시설 수집", () => {
   beforeEach(fresh);
 
-  it("서울 여러 구 시설에 행정동 코드·geohash·수집일을 붙이고, 서울 밖은 뺀다", async () => {
-    const r = await syncFacilities([source(() => [row("1", 37.5131, 126.9426), row("2", 37.5663, 126.9779), row("3", 35.18, 129.07)])]);
+  it("시설에 행정동 코드·geohash·수집일을 붙이고, 바다 등 행정동 밖 좌표는 뺀다", async () => {
+    const r = await syncFacilities([source(() => [row("1", 37.5131, 126.9426), row("2", 37.5663, 126.9779), row("3", 36.0, 125.0)])]);
     expect(r.total).toBe(2);
     const { facilities } = await facilitiesInBounds({ swLat: 37.4, swLng: 126.8, neLat: 37.7, neLng: 127.2 });
     expect(facilities.map((f) => f.sigunguCode).sort()).toEqual(["11140", "11590"]);

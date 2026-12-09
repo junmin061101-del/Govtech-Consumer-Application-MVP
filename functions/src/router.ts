@@ -61,7 +61,8 @@ export const ROUTES: [pattern: string, mod: RouteModule][] = [
 ];
 
 /** App Check 헤더를 붙일 수 없는 경로 (브라우저 이동으로 들어오는 경로 등). 지금은 없다 */
-export const APP_CHECK_EXEMPT: string[] = [];
+// 공개 시설 정보(지도)는 CDN 캐시를 위해 토큰 없이 부른다. 읽기 전용·IP 호출 제한·화면 범위 제한이 있다
+export const APP_CHECK_EXEMPT: string[] = ["/api/facilities"];
 
 export function match(path: string): { mod: RouteModule; params: Record<string, string> } | null {
   const clean = path.replace(/\/+$/, "") || "/";

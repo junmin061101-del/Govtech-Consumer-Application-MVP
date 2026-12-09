@@ -2,6 +2,7 @@
 // 행정동 코드·geohash·수집일을 붙여 저장한다. 새 소스(아이돌봄서비스 등)는 여기에 어댑터를 더한다.
 import type { Facility, FacilityKind } from "@/lib/types";
 import { seoulKiumCenter, seoulLocalCenter } from "./seoulCareCenter";
+import { childcareSheet } from "./childcareSheet";
 import { seoulChildcare } from "./seoulChildcare";
 import { seoulKindergarten } from "./seoulKindergarten";
 
@@ -15,6 +16,8 @@ export interface SourceRun {
   complete?: boolean;
   /** 인증키 없이 샘플 키로 일부만 받은 경우 (화면에 '샘플 데이터' 안내). 오류로 못 받은 것과 구분한다 */
   sample?: boolean;
+  /** 입력 지문 (같은 원본이면 다음 회차에 건너뛰기용, 목록표에 저장) */
+  fingerprint?: string;
 }
 
 export interface FacilitySource {
@@ -39,6 +42,8 @@ function pending(id: string, kind: FacilityKind, label: string, todo: string): F
 export const SOURCES: FacilitySource[] = [
   // 서울 어린이집 (CHILDCARE_CPMS_KEY 가 있으면 어린이집정보공개포털로 입소대기 등 보강)
   seoulChildcare,
+  // 서울 밖 어린이집: 어린이집정보공개포털 기본정보 SHEET (월 1회, data/childcare_YYYYMMDD_compressed.zip). 같은 원본이면 건너뛴다
+  childcareSheet,
   // 유치원: 서울시 유치원 일반현황(childSchoolInfo) + 카카오 주소 → 좌표
   seoulKindergarten,
   // 지역아동센터: 서울시 지역아동센터 시설현황정보(OA-20967)

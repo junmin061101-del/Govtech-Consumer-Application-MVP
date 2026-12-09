@@ -42,6 +42,8 @@ export interface Facility {
   waitlist?: number[] | null;
   /** 수집 출처와 수집 시각 (ISO) */
   source?: string;
+  /** 전국 기본정보 SHEET 에만 있는 시설 정보 (서울 밖 어린이집) */
+  sheet?: { rooms: number; playgrounds: number; cctv: number; bus: boolean | null; licensedAt: string };
   collectedAt?: string;
 }
 

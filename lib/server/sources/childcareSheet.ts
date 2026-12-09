@@ -8,6 +8,13 @@ import { createHash } from "node:crypto";
 import SIGUNGU_KR from "@/data/regions/sigungu-kr.json";
 import { normalizeRow, type RawRow } from "@/lib/normalize";
 import type { Facility } from "@/lib/types";
+import fs from "node:fs";
+import path from "node:path";
+import { coordToDong } from "../regions";
+import { readZipEntry } from "../zip";
+import { readManifest } from "../facilities";
+import type { FacilitySource, SourceRun } from "./index";
+import { geocodeAll, kakaoGeocoder, type Geocoder } from "./seoulKindergarten";
 
 export const SHEET_SOURCE = "childcare-sheet";
 export const SHEET_HEADER = [
@@ -98,8 +105,7 @@ export interface SheetFacility extends Facility {
   source: typeof SHEET_SOURCE;
   sidoCode: string;
   sigunguCode: string;
-  /** SHEET 에만 있는 시설 정보 (상세 화면용) */
-  sheet: { rooms: number; playgrounds: number; cctv: number; bus: boolean | null; licensedAt: string };
+  sheet: NonNullable<Facility["sheet"]>;
 }
 
 export interface SheetReport {
@@ -184,23 +190,126 @@ export function sheetToFacilities(rows: SheetRow[], opts: { asOf: string; includ
   return { facilities: [...byId.values()], pendingGeocode, report };
 }
 
-/** 저장 전 해시 (수집일 등 매번 바뀌는 값 제외) → 바뀐 시설만 쓴다 */
-export const facilityHash = (f: Facility) => {
-  const { collectedAt: _c, hash: _h, ...rest } = f as Facility & { collectedAt?: string; hash?: string };
-  void _c;
-  void _h;
-  return createHash("sha1").update(stable(rest)).digest("hex").slice(0, 16);
-};
+export { facilityHash } from "../facilityHash";
 
-/** 키 순서와 무관한 JSON (중첩 포함) */
-function stable(v: unknown): string {
-  if (Array.isArray(v)) return `[${v.map(stable).join(",")}]`;
-  if (v && typeof v === "object") {
-    return `{${Object.keys(v as object)
-      .sort()
-      .filter((k) => (v as Record<string, unknown>)[k] !== undefined)
-      .map((k) => `${JSON.stringify(k)}:${stable((v as Record<string, unknown>)[k])}`)
-      .join(",")}}`;
-  }
-  return JSON.stringify(v);
+// --- 매일 수집에 붙이는 소스 ---
+
+/** 변환 규칙이 바뀌면 올린다 (같은 원본이어도 다시 변환·비교하게) */
+export const SHEET_CODE_VERSION = 1;
+/** 지난번보다 이만큼 넘게 줄면 원본이 잘못된 것으로 보고 멈춘다 */
+export const MAX_DROP = 0.1;
+/** 같은 좌표가 이만큼 넘게 여러 시군구에 쓰였으면 자리표시 좌표로 본다 (2026-11-30: 서울시청 좌표 183건) */
+const PLACEHOLDER_MIN = 5;
+
+/** data/ 안의 가장 최근 원본 (childcare_YYYYMMDD_compressed.zip) */
+export function latestSheetZip(dir = path.join(process.cwd(), "data")): { file: string; asOf: string } | null {
+  const files = fs.existsSync(dir) ? fs.readdirSync(dir).filter((f) => /^childcare_\d{8}_compressed\.zip$/.test(f)).sort() : [];
+  const f = files.at(-1);
+  if (!f) return null;
+  const d = f.match(/(\d{4})(\d{2})(\d{2})/)!;
+  return { file: path.join(dir, f), asOf: `${d[1]}-${d[2]}-${d[3]}` };
 }
+
+/** 좌표를 믿을 수 없는 시설: 좌표의 시도가 원천 시도와 다르거나, 여러 시군구에 같은 좌표가 쓰인 경우 */
+export function suspectCoords(list: SheetFacility[]): Set<string> {
+  const byCoord = new Map<string, Set<string>>();
+  for (const f of list) {
+    const k = `${f.lat},${f.lng}`;
+    (byCoord.get(k) ?? byCoord.set(k, new Set()).get(k)!).add(f.sigunguCode);
+  }
+  const out = new Set<string>();
+  for (const f of list) {
+    const shared = byCoord.get(`${f.lat},${f.lng}`)!;
+    const r = coordToDong(f.lat, f.lng);
+    if ((shared.size >= 2 && countCoord(list, f) >= PLACEHOLDER_MIN) || (r && r.sidoCode !== f.sidoCode)) out.add(f.id);
+  }
+  return out;
+}
+const coordCounts = new WeakMap<SheetFacility[], Map<string, number>>();
+function countCoord(list: SheetFacility[], f: SheetFacility): number {
+  let m = coordCounts.get(list);
+  if (!m) {
+    m = new Map();
+    for (const x of list) m.set(`${x.lat},${x.lng}`, (m.get(`${x.lat},${x.lng}`) ?? 0) + 1);
+    coordCounts.set(list, m);
+  }
+  return m.get(`${f.lat},${f.lng}`) ?? 0;
+}
+
+export function childcareSheetSource(deps: { load?: () => { text: string; asOf: string; fingerprint: string } | null; geocoder?: Geocoder | null } = {}): FacilitySource {
+  return {
+    id: SHEET_SOURCE,
+    kind: "daycare",
+    label: "전국 어린이집 (서울 밖, 월간 기본정보)",
+    async run(): Promise<SourceRun> {
+      let input: { text: string; asOf: string; fingerprint: string } | null;
+      try {
+        input = deps.load ? deps.load() : loadLatest();
+      } catch (e) {
+        return { facilities: [], parts: [{ key: "sheet", count: 0, error: e instanceof Error ? e.message : "unknown" }], partial: true };
+      }
+      if (!input) return { facilities: [], parts: [{ key: "sheet", count: 0, skipped: "원본 zip 없음" }], partial: true };
+
+      const prev = await readManifest(SHEET_SOURCE);
+      if (prev?.meta.fingerprint === input.fingerprint) {
+        return { facilities: [], parts: [{ key: "sheet", count: prev.meta.count, skipped: `같은 원본 (${input.asOf})` }], partial: true };
+      }
+      try {
+        const rows = parseSheet(input.text);
+        const first = sheetToFacilities(rows, { asOf: input.asOf });
+        // 좌표 바로잡기: 좌표 없음·한국 밖 + 시도 불일치·자리표시 좌표 → 주소로 다시 찾는다
+        const bad = suspectCoords(first.facilities);
+        const geocode = deps.geocoder !== undefined ? deps.geocoder : process.env.KAKAO_REST_API_KEY?.trim() ? kakaoGeocoder(process.env.KAKAO_REST_API_KEY.trim()) : null;
+        const addrs = [...first.pendingGeocode.map((r) => r.주소), ...first.facilities.filter((f) => bad.has(f.id)).map((f) => f.address)];
+        const found = geocode && addrs.length ? await geocodeAll(addrs, geocode) : new Map<string, { lat: number; lng: number } | null>();
+        const fixedRows = first.pendingGeocode.flatMap((r) => {
+          const p = found.get(r.주소);
+          return p ? [{ ...r, 위도: String(p.lat), 경도: String(p.lng) }] : [];
+        });
+        const retried = sheetToFacilities(fixedRows, { asOf: input.asOf }).facilities;
+        let dropped = first.pendingGeocode.length - retried.length;
+        const facilities = [...first.facilities, ...retried].flatMap((f) => {
+          if (!bad.has(f.id)) return [f];
+          const p = found.get(f.address);
+          const r = p ? coordToDong(p.lat, p.lng) : null;
+          if (p && r && r.sidoCode === f.sidoCode) return [{ ...f, lat: p.lat, lng: p.lng }];
+          dropped++;
+          return [];
+        });
+
+        // 안전장치: 지난번보다 크게 줄면 원본 이상으로 보고 멈춘다 (지우지도 쓰지도 않는다)
+        if (prev && facilities.length < prev.meta.count * (1 - MAX_DROP)) {
+          throw new Error(`시설 수가 ${prev.meta.count} → ${facilities.length} 로 ${MAX_DROP * 100}% 넘게 줄었어요 (원본 확인 필요)`);
+        }
+        const bySido = new Map<string, number>();
+        for (const f of facilities) bySido.set(f.sidoCode, (bySido.get(f.sidoCode) ?? 0) + 1);
+        return {
+          facilities,
+          parts: [
+            ...[...bySido].map(([key, count]) => ({ key, count })),
+            { key: "fixed", count: bad.size + first.pendingGeocode.length - dropped },
+            ...(dropped ? [{ key: "dropped", count: dropped, skipped: "좌표를 찾지 못함" }] : []),
+          ],
+          partial: false,
+          // 전국 파일 하나를 빠짐없이 받았으므로 → 이번에 없는 시설(폐원)은 지운다 (이 원천 것만)
+          complete: true,
+          fingerprint: input.fingerprint,
+        };
+      } catch (e) {
+        return { facilities: [], parts: [{ key: "sheet", count: 0, error: e instanceof Error ? e.message : "unknown" }], partial: true };
+      }
+    },
+  };
+}
+
+function loadLatest(): { text: string; asOf: string; fingerprint: string } | null {
+  const z = latestSheetZip();
+  if (!z) return null;
+  const buf = fs.readFileSync(z.file);
+  const d = z.asOf.replace(/-/g, "");
+  const text = readZipEntry(buf, `childcare_national_${d}.csv`).toString("utf8");
+  const sha = createHash("sha1").update(buf).digest("hex").slice(0, 12);
+  return { text, asOf: z.asOf, fingerprint: `${z.asOf}:${sha}:v${SHEET_CODE_VERSION}` };
+}
+
+export const childcareSheet = childcareSheetSource();

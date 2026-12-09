@@ -1,7 +1,8 @@
 // 시설 저장소(facilities)와 매일 수집. 지도는 화면 영역(bounds)으로만 조회한다.
 import { encodeGeohash, geohashCover } from "@/lib/geohash";
 import type { Bounds, Facility } from "@/lib/types";
-import { coordToDong } from "./regions";
+import { coordToDong, nearestDong } from "./regions";
+import { facilityHash } from "./facilityHash";
 import { SOURCES, type FacilitySource } from "./sources";
 import { store } from "./store";
 
@@ -21,13 +22,20 @@ export interface SyncReport {
   finishedAt: string;
   total: number;
   sample: boolean;
-  sources: { id: string; label: string; count: number; parts: { key: string; count: number; error?: string; skipped?: string }[] }[];
+  sources: { id: string; label: string; count: number; written?: number; removed?: number; parts: { key: string; count: number; error?: string; skipped?: string }[] }[];
   changes: FacilityChange[];
 }
 
-/** 원천 행 → 저장 문서. 지원 지역(행정동 경계) 밖 좌표는 null */
+/**
+ * 원천 행 → 저장 문서. 좌표로 행정동을 찾는다.
+ * - 원천이 시도를 알려 준 시설(전국 SHEET)은 좌표의 시도가 다르면 좌표를 믿지 않는다 (원천에서 주소로 다시 찾는다)
+ * - 단순화한 경계 밖(해안·섬)에 떨어지면 원천 시군구 안에서 가장 가까운 행정동
+ * - 그래도 못 찾으면 null (저장하지 않는다)
+ */
 export function locate(f: Facility, collectedAt: string): StoredFacility | null {
-  const region = coordToDong(f.lat, f.lng);
+  let region = coordToDong(f.lat, f.lng);
+  if (region && f.sidoCode && region.sidoCode !== f.sidoCode) region = null;
+  if (!region && f.sigunguCode) region = nearestDong(f.lat, f.lng, f.sigunguCode.slice(0, 4));
   if (!region) return null;
   return {
     ...f,
@@ -37,6 +45,38 @@ export function locate(f: Facility, collectedAt: string): StoredFacility | null 
     geohash: encodeGeohash(f.lat, f.lng),
     collectedAt,
   };
+}
+
+// --- 바뀐 시설만 쓰기: 원천별 목록표(manifest) = { 시설 ID: [해시, 빈자리, 시군구] } ---
+// 매일 원천 전체를 다시 쓰지도, 이전 문서를 다 읽지도 않는다 (읽기 = 목록표 문서 몇 개).
+export const MANIFESTS = "facility_manifests";
+const CHUNK = 4000;
+type Entry = [hash: string, vacancy: number | null, sigunguCode: string];
+export interface ManifestMeta {
+  chunks: number;
+  count: number;
+  updatedAt: string;
+  /** 원천이 같은 입력인지 알아보는 값 (전국 SHEET: 기준일·파일 해시·변환 버전) */
+  fingerprint?: string;
+}
+
+export async function readManifest(source: string): Promise<{ meta: ManifestMeta; entries: Map<string, Entry> } | null> {
+  const meta = await store().get<ManifestMeta & Record<string, unknown>>(MANIFESTS, source);
+  if (!meta) return null;
+  const docs = await Promise.all(Array.from({ length: meta.chunks }, (_, i) => store().get<{ e: Record<string, Entry> }>(MANIFESTS, `${source}_${i}`)));
+  return { meta, entries: new Map(docs.flatMap((d) => Object.entries(d?.e ?? {}))) };
+}
+
+async function writeManifest(source: string, entries: Map<string, Entry>, now: string, fingerprint?: string, prevChunks = 0) {
+  const list = [...entries].sort(([a], [b]) => a.localeCompare(b));
+  const chunks = Math.ceil(list.length / CHUNK);
+  await store().setMany(
+    MANIFESTS,
+    Array.from({ length: chunks }, (_, i) => [`${source}_${i}`, { e: Object.fromEntries(list.slice(i * CHUNK, (i + 1) * CHUNK)) }] as [string, Record<string, unknown>]),
+  );
+  for (let i = chunks; i < prevChunks; i++) await store().delete(MANIFESTS, `${source}_${i}`);
+  const meta: ManifestMeta = { chunks, count: list.length, updatedAt: now, ...(fingerprint ? { fingerprint } : {}) };
+  await store().set(MANIFESTS, source, meta as unknown as Record<string, unknown>);
 }
 
 export async function syncFacilities(sources: FacilitySource[] = SOURCES, now = new Date()): Promise<SyncReport> {
@@ -49,24 +89,43 @@ export async function syncFacilities(sources: FacilitySource[] = SOURCES, now = 
     report.sample ||= run.sample === true;
     const located = run.facilities.flatMap((f) => locate(f, startedAt) ?? []);
 
-    const prev = new Map((await s.list<StoredFacility>(FACILITIES, [["source", "==", src.id]])).map((d) => [d.id, d]));
+    // 이전 상태: 목록표가 있으면 그것만, 없으면(처음 한 번) 저장된 문서에서 만든다
+    const manifest = await readManifest(src.id);
+    const prev: Map<string, Entry> =
+      manifest?.entries ??
+      new Map(
+        (await s.list<StoredFacility>(FACILITIES, [["source", "==", src.id]])).map((d) => [d.id, ["", d.vacancy ?? null, String(d.sigunguCode ?? "")] as Entry]),
+      );
+
+    const next = new Map(prev);
+    const changed: StoredFacility[] = [];
     for (const f of located) {
+      const h = facilityHash({ ...f, geohash: undefined } as unknown as Facility);
       const p = prev.get(f.id);
-      if (p && p.vacancy !== f.vacancy) report.changes.push({ id: f.id, prevVacancy: p.vacancy, vacancy: f.vacancy });
+      if (p && p[1] !== f.vacancy) report.changes.push({ id: f.id, prevVacancy: p[1], vacancy: f.vacancy });
+      if (!p || p[0] !== h) changed.push(f);
+      next.set(f.id, [h, f.vacancy, f.sigunguCode ?? ""]);
     }
-    await s.setMany(FACILITIES, located.map((f) => [f.id, f] as [string, StoredFacility]));
+    await s.setMany(FACILITIES, changed.map((f) => [f.id, f] as [string, StoredFacility]));
 
     // 이번에 성공적으로 받은 구에서 사라진 시설(폐지 등)은 지운다. 실패·건너뛴 구는 그대로 둔다.
     const okParts = new Set(run.parts.filter((p) => !p.error && !p.skipped).map((p) => p.key));
+    let removed = 0;
     if (!run.partial) {
       const seen = new Set(located.map((f) => f.id));
       for (const [id, p] of prev) {
         if (seen.has(id)) continue;
-        if (run.complete || (p.sigunguCode && okParts.has(p.sigunguCode))) await s.delete(FACILITIES, id);
+        if (run.complete || (p[2] && okParts.has(p[2]))) {
+          await s.delete(FACILITIES, id);
+          next.delete(id);
+          removed++;
+        }
       }
     }
+    // 건너뛴 회차(입력 그대로)는 목록표도 그대로 둔다
+    if (!(run.partial && located.length === 0)) await writeManifest(src.id, next, startedAt, run.fingerprint, manifest?.meta.chunks ?? 0);
 
-    report.sources.push({ id: src.id, label: src.label, count: located.length, parts: run.parts });
+    report.sources.push({ id: src.id, label: src.label, count: located.length, written: changed.length, removed, parts: run.parts });
     report.total += located.length;
   }
 

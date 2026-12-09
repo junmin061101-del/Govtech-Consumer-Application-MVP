@@ -1,6 +1,7 @@
 // 행정동 경계·코드 테이블과 좌표 → 행정동 변환 (서버 전용).
-// 다른 시·도를 추가하려면 같은 형식의 JSON 을 data/regions/ 에 넣고 REGION_FILES 에 더한다.
+// 서울: seoul-emd.json (기존 회원·커뮤니티·알림 코드 그대로), 서울 밖: emd-nonseoul.json (scripts/build-emd.mjs, 같은 판 ver20261001).
 import seoul from "@/data/regions/seoul-emd.json";
+import nonSeoul from "@/data/regions/emd-nonseoul.json";
 import type { Dong, RegionsPayload, Sido, Sigungu } from "@/lib/regions";
 
 interface RawDong {
@@ -18,15 +19,15 @@ interface RawDong {
 interface RegionFile {
   version: string;
   source: string;
-  sido: { code: string; name: string };
+  sido: { code: string; name: string }[];
   sigungu: Record<string, string>;
   dongs: RawDong[];
 }
 
 const REGION_FILES: RegionFile[] = [
   {
-    ...(seoul as unknown as Omit<RegionFile, "sido" | "sigungu">),
-    sido: { code: "11", name: "서울특별시" },
+    ...(seoul as unknown as Pick<RegionFile, "version" | "source" | "dongs">),
+    sido: [{ code: "11", name: "서울특별시" }],
     sigungu: {
       "11110": "종로구", "11140": "중구", "11170": "용산구", "11200": "성동구", "11215": "광진구",
       "11230": "동대문구", "11260": "중랑구", "11290": "성북구", "11305": "강북구", "11320": "도봉구",
@@ -35,6 +36,7 @@ const REGION_FILES: RegionFile[] = [
       "11620": "관악구", "11650": "서초구", "11680": "강남구", "11710": "송파구", "11740": "강동구",
     },
   },
+  nonSeoul as unknown as RegionFile,
 ];
 
 const DONGS: RawDong[] = REGION_FILES.flatMap((f) => f.dongs);
@@ -47,19 +49,20 @@ const avg = (pts: { lat: number; lng: number }[]) => ({
 
 let payload: RegionsPayload | null = null;
 
+/** 화면용 지역 목록 (경계 없이 이름·코드·중심점만) */
 export function regionsPayload(): RegionsPayload {
   if (payload) return payload;
-  const sido: Sido[] = REGION_FILES.map((f) => ({ ...f.sido, center: avg(f.dongs.map((d) => d.center)) }));
+  const sido: Sido[] = REGION_FILES.flatMap((f) => f.sido).map((x) => ({ ...x, center: avg(DONGS.filter((d) => d.sido_code === x.code).map((d) => d.center)) }));
   const sigungu: Sigungu[] = REGION_FILES.flatMap((f) =>
     Object.entries(f.sigungu).map(([code, name]) => ({
       code,
       name,
-      sidoCode: f.sido.code,
+      sidoCode: code.slice(0, 2),
       center: avg(f.dongs.filter((d) => d.sigungu_code === code).map((d) => d.center)),
     })),
-  );
+  ).filter((g) => Number.isFinite(g.center.lat));
   const dongs: Dong[] = DONGS.map((d) => ({ code: d.emd_code, name: d.name, sigunguCode: d.sigungu_code, center: d.center }));
-  payload = { sido, sigungu, dongs, attribution: REGION_FILES.map((f) => f.source).join(" / ") };
+  payload = { sido, sigungu, dongs, attribution: [...new Set(REGION_FILES.map((f) => f.source))].join(" / ") };
   return payload;
 }
 
@@ -77,10 +80,42 @@ export function inRing(lat: number, lng: number, ring: [number, number][]): bool
   return inside;
 }
 
+// 격자 색인: 0.05° 칸마다 경계 상자가 걸치는 행정동만 본다 (전국 3,559개를 매번 다 보지 않는다)
+const CELL = 0.05;
+let grid: Map<string, RawDong[]> | null = null;
+function cells(): Map<string, RawDong[]> {
+  if (grid) return grid;
+  grid = new Map();
+  for (const d of DONGS) {
+    const [minLat, minLng, maxLat, maxLng] = d.bbox;
+    for (let a = Math.floor(minLat / CELL); a <= Math.floor(maxLat / CELL); a++)
+      for (let o = Math.floor(minLng / CELL); o <= Math.floor(maxLng / CELL); o++) {
+        const k = `${a}:${o}`;
+        const list = grid.get(k);
+        if (list) list.push(d);
+        else grid.set(k, [d]);
+      }
+  }
+  return grid;
+}
+
+/** 시군구(앞 자리) 안에서 중심이 가장 가까운 행정동 — 해안·섬처럼 단순화한 경계 밖에 떨어진 점용 */
+export function nearestDong(lat: number, lng: number, sigunguPrefix: string): { emdCode: string; sigunguCode: string; sidoCode: string } | null {
+  let best: RawDong | null = null;
+  let bd = Infinity;
+  for (const d of DONGS) {
+    if (!d.sigungu_code.startsWith(sigunguPrefix)) continue;
+    const dist = (d.center.lat - lat) ** 2 + ((d.center.lng - lng) * 0.8) ** 2;
+    if (dist < bd) (bd = dist), (best = d);
+  }
+  // 0.1°(약 10km) 넘게 떨어지면 좌표가 잘못된 것으로 본다
+  return best && bd < 0.01 ? { emdCode: best.emd_code, sigunguCode: best.sigungu_code, sidoCode: best.sido_code } : null;
+}
+
 /** 좌표 → 행정동. 지원 지역 밖이면 null */
 export function coordToDong(lat: number, lng: number): { emdCode: string; sigunguCode: string; sidoCode: string } | null {
   if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null;
-  for (const d of DONGS) {
+  for (const d of cells().get(`${Math.floor(lat / CELL)}:${Math.floor(lng / CELL)}`) ?? []) {
     const [minLat, minLng, maxLat, maxLng] = d.bbox;
     if (lat < minLat || lat > maxLat || lng < minLng || lng > maxLng) continue;
     if (d.rings.some((r) => inRing(lat, lng, r))) {

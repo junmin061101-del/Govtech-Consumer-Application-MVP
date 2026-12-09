@@ -31,6 +31,7 @@ export function GET(req: Request) {
       source: !sync || sync.total === 0 ? "empty" : sync.sample ? "sample" : "live",
       syncedAt: sync?.finishedAt ?? null,
     };
-    return json(payload, { headers: { "Cache-Control": "private, max-age=300" } });
+    // 공개 데이터 → Hosting CDN 이 30분 캐시 (같은 격자 화면은 Firestore 를 다시 읽지 않는다). 매일 새벽 수집이라 충분히 새롭다
+    return json(payload, { headers: { "Cache-Control": "public, max-age=300, s-maxage=1800" } });
   });
 }

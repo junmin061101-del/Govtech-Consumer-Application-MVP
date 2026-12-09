@@ -46,7 +46,7 @@ export function locateOnce(): Promise<Here> {
           const r = await api<{ emdCode: string }>(`/api/regions/locate?lat=${lat}&lng=${lng}`);
           resolve({ emdCode: r.emdCode, label: dongLabel(await loadRegions(), r.emdCode), lat, lng });
         } catch {
-          reject(new Error("현재 위치가 서비스 지역(서울) 밖이에요"));
+          reject(new Error("현재 위치의 동네를 찾지 못했어요. 지도를 옮겨 찾아 주세요"));
         }
       },
       () => reject(new Error("위치 권한이 필요해요. 브라우저 설정에서 위치 접근을 허용해 주세요")),

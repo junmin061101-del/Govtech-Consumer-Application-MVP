@@ -76,3 +76,76 @@ describe("전국 어린이집 SHEET 변환", () => {
     expect(facilityHash({ ...f, sheet: { ...f.sheet, bus: false } } as never)).not.toBe(facilityHash(f));
   });
 });
+
+describe("전국 SHEET 매일 수집 (가상 데이터)", () => {
+  const PLACE = { 위도: "37.56647", 경도: "126.977963" }; // 원천의 자리표시 좌표(서울시청)
+  const rows = (n: number, extra: string[] = []) =>
+    csv(
+      ...Array.from({ length: n }, (_, i) =>
+        row({ 어린이집명: `가상${i}어린이집`, 주소: `경기도 수원시 장안구 가상로 ${i + 1}`, 위도: String(37.30 + i * 0.001), 경도: "127.01" }),
+      ),
+      ...extra,
+    );
+  const load = (text: string, fp: string) => () => ({ text, asOf: "2026-11-30", fingerprint: fp });
+
+  it("자리표시·시도 불일치 좌표는 주소로 다시 찾고, 같은 원본이면 건너뛰고, 바뀐 것만 쓴다", async () => {
+    const { fresh } = await import("../helpers");
+    fresh();
+    const { syncFacilities, FACILITIES } = await import("@/lib/server/facilities");
+    const { childcareSheetSource } = await import("@/lib/server/sources/childcareSheet");
+    const { store } = await import("@/lib/server/store");
+    const placeholders = ["부산광역시|해운대구", "대구광역시|중구", "인천광역시|부평구", "대전광역시|서구", "울산광역시|남구"].map((k, i) => {
+      const [sido, sgg] = k.split("|");
+      return row({ 시도: sido, 시군구: sgg, 어린이집명: `가상자리표시${i}`, 주소: `${sido} ${sgg} 가상로 ${i}`, ...PLACE });
+    });
+    const geocoded: string[] = [];
+    const geocoder = async (a: string) => {
+      geocoded.push(a);
+      return a.startsWith("부산") ? { lat: 35.163, lng: 129.163 } : null; // 부산만 찾음
+    };
+    const text = rows(20, placeholders);
+    const r1 = await syncFacilities([childcareSheetSource({ load: load(text, "fp1"), geocoder })]);
+    expect(geocoded).toHaveLength(5);
+    expect(r1.sources[0]).toMatchObject({ count: 21, written: 21 }); // 수원 20 + 부산 1 (나머지 4곳은 좌표 못 찾아 제외)
+    expect(r1.sources[0].parts).toEqual(expect.arrayContaining([{ key: "dropped", count: 4, skipped: "좌표를 찾지 못함" }]));
+    const saved = await store().list<{ id: string; sigunguCode: string; emdCode: string }>(FACILITIES);
+    expect(saved.find((f) => f.sigunguCode.startsWith("26"))?.emdCode).toMatch(/^26350/);
+    expect(saved.filter((f) => f.sigunguCode.startsWith("4111")).every((f) => /^4111\d{6}$/.test(f.emdCode))).toBe(true);
+
+    // 같은 원본 → 건너뜀 (읽기는 목록표뿐, 쓰기 0)
+    const r2 = await syncFacilities([childcareSheetSource({ load: load(text, "fp1"), geocoder })]);
+    expect(r2.sources[0]).toMatchObject({ count: 0, written: 0, removed: 0 });
+    expect(r2.sources[0].parts[0].skipped).toMatch(/같은 원본/);
+
+    // 다음 달: 1곳 현원 변경, 1곳 폐원 → 쓰기 1, 지우기 1
+    const next = csv(
+      ...Array.from({ length: 20 }, (_, i) =>
+        row({ 어린이집명: `가상${i}어린이집`, 주소: `경기도 수원시 장안구 가상로 ${i + 1}`, 위도: String(37.30 + i * 0.001), 경도: "127.01", ...(i === 0 ? { 현원수: "39" } : {}), ...(i === 2 ? { 운영현황: "휴지" } : {}) }),
+      ),
+      ...placeholders,
+    );
+    const r3 = await syncFacilities([childcareSheetSource({ load: load(next, "fp2"), geocoder })]);
+    expect(r3.sources[0]).toMatchObject({ count: 20, written: 1, removed: 1 });
+    expect(r3.changes).toEqual([expect.objectContaining({ prevVacancy: 5, vacancy: 1 })]);
+  });
+
+  it("지난번보다 10% 넘게 줄면 멈춘다 (쓰지도 지우지도 않음)", async () => {
+    const { fresh } = await import("../helpers");
+    fresh();
+    const { syncFacilities } = await import("@/lib/server/facilities");
+    const { childcareSheetSource } = await import("@/lib/server/sources/childcareSheet");
+    await syncFacilities([childcareSheetSource({ load: load(rows(20), "a"), geocoder: null })]);
+    const r = await syncFacilities([childcareSheetSource({ load: load(rows(10), "b"), geocoder: null })]);
+    expect(r.sources[0]).toMatchObject({ count: 0, written: 0, removed: 0 });
+    expect(r.sources[0].parts[0].error).toMatch(/줄었어요/);
+  });
+
+  it("ZIP 원본을 그대로 연다 (저장소의 2026-11-30 원본)", async () => {
+    const fs = await import("node:fs");
+    const { readZipEntry, zipEntries } = await import("@/lib/server/zip");
+    const buf = fs.readFileSync("data/childcare_20261130_compressed.zip");
+    expect(zipEntries(buf).map((e) => e.name).sort()).toEqual(["childcare_national_20261130.csv", "childcare_non_seoul_20261130.csv"]);
+    const rowsAll = parseSheet(readZipEntry(buf, "childcare_national_20261130.csv").toString("utf8"));
+    expect(rowsAll).toHaveLength(25538);
+  });
+});

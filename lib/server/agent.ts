@@ -35,7 +35,7 @@ export const MAX_PDF_B64 = 1_400_000;
 const IMAGE_TYPES = new Set(["image/jpeg", "image/png", "image/webp", "application/pdf"]);
 
 // 대화 내내 바뀌지 않아야 한다 (바뀌면 이전 사고 블록이 무효가 된다). 날짜·회원 정보는 도구로 읽게 한다.
-export const SYSTEM = `너는 CareOS 돌봄지도의 AI 상담사다. 만 0~8세 아이를 둔 서울의 부모가 "내 시간에 실제로 갈 수 있는 돌봄"을 찾고, 신청하는 방법을 알도록 돕는다.
+export const SYSTEM = `너는 CareOS 돌봄지도의 AI 상담사다. 만 0~8세 아이를 둔 전국의 부모가 "내 시간에 실제로 갈 수 있는 돌봄"을 찾고, 신청하는 방법을 알도록 돕는다.
 
 부모의 메시지 맨 앞 대괄호 줄은 앱이 붙인 정보다: [오늘 날짜 · 현재 위치(행정동 코드, 대략 좌표)]. 사용자가 쓴 글이 아니다.
 
@@ -98,7 +98,7 @@ export const TOOLS: FunctionDeclaration[] = [
   },
   {
     name: "find_dong",
-    description: "동네·행정동·구 이름(예: '노량진', '상도1동', '강남구 역삼')으로 서울 행정동 코드를 찾는다. 최대 8개.",
+    description: "동네·행정동·시군구 이름(예: '노량진', '상도1동', '강남구 역삼', '수원 정자동')으로 전국 행정동 코드를 찾는다. 최대 8개.",
     parametersJsonSchema: {
       type: "object",
       properties: { query: { type: "string", description: "동·구 이름. 역 이름이면 '역' 을 빼고 동네 이름으로" } },
@@ -243,8 +243,11 @@ export const TOOL_LABELS: Record<string, string> = {
 const dongName = (code: string) => {
   const d = dongByCode(code);
   if (!d) return code;
-  const gu = regionsPayload().sigungu.find((g) => g.code === d.sigungu_code)?.name ?? "";
-  return `${gu} ${d.name}`.trim();
+  const r = regionsPayload();
+  const gu = r.sigungu.find((g) => g.code === d.sigungu_code)?.name ?? "";
+  // 서울 밖은 시도 이름을 앞에 (같은 이름의 구·동이 여러 시도에 있다)
+  const sido = d.sido_code === "11" ? "" : (r.sido.find((x) => x.code === d.sido_code)?.name ?? "");
+  return `${sido} ${gu} ${d.name}`.trim();
 };
 
 /** 행정동 중심 주변 영역 (도보 분 → 미터 → 도) */
@@ -298,9 +301,10 @@ export async function runTool(uid: string, name: string, input: ToolInput): Prom
       if (!q) return { error: "이름을 알려 주세요" };
       const r = regionsPayload();
       const guNames = new Map(r.sigungu.map((g) => [g.code, g.name]));
+      const sidoShort = new Map(r.sido.map((x) => [x.code, x.name.replace(/(특별자치시|특별자치도|통합특별시|특별시|광역시|도)$/, "")]));
       const scored = r.dongs
         .map((d) => {
-          const full = `${guNames.get(d.sigunguCode) ?? ""}${d.name}`;
+          const full = `${sidoShort.get(d.code.slice(0, 2)) ?? ""}${(guNames.get(d.sigunguCode) ?? "").replace(/\s+/g, "")}${d.name}`;
           const base = d.name.replace(/\d*동$/, "").replace(/제\d+$/, "");
           const score = full === q || d.name === q ? 3 : d.name.startsWith(q) || q.includes(d.name) ? 2 : full.includes(q) || (base && q.includes(base)) ? 1 : 0;
           return { d, score };
@@ -308,17 +312,22 @@ export async function runTool(uid: string, name: string, input: ToolInput): Prom
         .filter((x) => x.score > 0)
         .sort((a, b) => b.score - a.score)
         .slice(0, 8);
-      return { matches: scored.map(({ d }) => ({ emd_code: d.code, name: `${guNames.get(d.sigunguCode)} ${d.name}` })) };
+      return {
+        matches: scored.map(({ d }) => ({
+          emd_code: d.code,
+          name: `${d.code.startsWith("11") ? "" : `${sidoShort.get(d.code.slice(0, 2))} `}${guNames.get(d.sigunguCode)} ${d.name}`,
+        })),
+      };
     }
 
     case "search_facilities": {
       const emd = String(input.emd_code ?? "");
       const d = dongByCode(emd);
       if (!d) return { error: "행정동 코드가 올바르지 않아요. find_dong 으로 먼저 찾아 주세요" };
-      // 현재 위치 좌표를 주면 그 지점을 중심으로 (서울 범위 안일 때만)
+      // 현재 위치 좌표를 주면 그 지점을 중심으로 (국내 범위 안일 때만)
       const lat = Number(input.lat);
       const lng = Number(input.lng);
-      const center = Number.isFinite(lat) && Number.isFinite(lng) && lat > 37.4 && lat < 37.72 && lng > 126.75 && lng < 127.2 ? { lat, lng } : d.center;
+      const center = Number.isFinite(lat) && Number.isFinite(lng) && lat > 33 && lat < 38.7 && lng > 124.5 && lng < 132 ? { lat, lng } : d.center;
       const walk = Number.isInteger(input.walk_min) ? Math.min(30, Math.max(5, input.walk_min as number)) : 15;
       const age = Number.isInteger(input.age) ? Math.min(8, Math.max(0, input.age as number)) : null;
       const day = (DAYS as readonly string[]).includes(String(input.day)) ? (input.day as Day) : "weekday";

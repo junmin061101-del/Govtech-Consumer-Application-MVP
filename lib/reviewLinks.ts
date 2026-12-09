@@ -8,12 +8,15 @@ export interface ReviewLink {
   url: string;
 }
 
-/** "서울특별시 강남구 압구정로…" → "강남구" (같은 이름 시설을 구로 구분) */
-export const guOf = (address: string) => address.match(/(?:^|\s)(\S+구)(?=\s|$)/)?.[1] ?? "";
+/** "서울특별시 강남구 압구정로…" → "강남구", 구가 없으면 시·군 ("충청남도 아산시 …" → "아산시"). 같은 이름 시설을 지역으로 구분 */
+export const guOf = (address: string) => {
+  const t = address.trim().split(/\s+/).slice(1);
+  return t.find((x) => /구$/.test(x)) ?? t.find((x) => /[시군]$/.test(x)) ?? "";
+};
 
 export function reviewQuery(f: Pick<Facility, "name" | "address">): string {
   const gu = guOf(f.address);
-  return gu && !f.name.includes(gu.replace(/구$/, "")) ? `${f.name} ${gu}` : f.name;
+  return gu && !f.name.includes(gu.replace(/[구시군]$/, "")) ? `${f.name} ${gu}` : f.name;
 }
 
 export function reviewLinks(f: Pick<Facility, "name" | "address" | "detailUrl">): ReviewLink[] {

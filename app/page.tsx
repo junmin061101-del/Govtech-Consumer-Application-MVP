@@ -15,7 +15,6 @@ import { findCombos } from "@/lib/combos";
 import { WIDEN_DIMENSIONS } from "@/lib/events";
 import { logEvent } from "@/lib/logEvent";
 import { dropDuplicates, loadExtraFacilities } from "@/lib/extras";
-import { authFetch } from "@/lib/firebase";
 import { matchFacilities, walkMinToM } from "@/lib/filter";
 import type { Flags } from "@/lib/flags";
 import { KIND_ORDER } from "@/lib/kinds";
@@ -110,7 +109,11 @@ function MapApp({ profile, regions, flags }: { profile: ProfileView | null; regi
     const ctrl = new AbortController();
     const t = setTimeout(() => {
       const b = view.bounds;
-      authFetch(`/api/facilities?bounds=${[b.swLat, b.swLng, b.neLat, b.neLng].map((n) => n.toFixed(5)).join(",")}`, {
+      // 0.02° 격자로 바깥쪽으로 맞춘다 → 비슷한 화면은 같은 주소라 CDN 캐시를 같이 쓴다 (Firestore 읽기 절약).
+      // 공개 시설 정보라 로그인 토큰 없이 부른다 (토큰이 붙으면 캐시가 사용자마다 갈린다)
+      const G = 0.02;
+      const q = [Math.floor(b.swLat / G) * G, Math.floor(b.swLng / G) * G, Math.ceil(b.neLat / G) * G, Math.ceil(b.neLng / G) * G];
+      fetch(`/api/facilities?bounds=${q.map((n) => n.toFixed(2)).join(",")}`, {
         signal: ctrl.signal,
       })
         .then(async (r) => {

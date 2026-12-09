@@ -12,6 +12,7 @@ export const fmtDist = (m: number | null) =>
 export function features(f: Facility): string[] {
   const out: string[] = [];
   if (f.extended.night) out.push(f.extended.closeTime ? `야간연장(~${f.extended.closeTime})` : "야간연장");
+  if (f.sheet?.bus) out.push("통학차량");
   if (f.hours?.sat) out.push(`토요일 ${f.hours.sat.open}~${f.hours.sat.close}`);
   else if (f.extended.weekend) out.push(f.kind === "daycare" ? "휴일보육" : "주말 운영");
   return out;
@@ -63,6 +64,13 @@ export function facts(m: Match): Fact[] {
     { key: "distance", label: "거리", value: fmtDist(m.distanceM) ?? "-" },
     { key: "staff", label: "교직원", value: f.staff != null ? `${f.staff}명` : "정보 없음" },
     { key: "waitlist", label: "입소대기", value: waitTotal !== null ? `${waitTotal}명` : "정보 없음" },
+    ...(f.sheet
+      ? [
+          { key: "rooms", label: "시설", value: `보육실 ${f.sheet.rooms}개 · 놀이터 ${f.sheet.playgrounds}개 · CCTV ${f.sheet.cctv}대` },
+          { key: "bus", label: "통학차량", value: f.sheet.bus === null ? "정보 없음" : f.sheet.bus ? "운영" : "미운영" },
+          { key: "licensed", label: "인가일", value: f.sheet.licensedAt || "정보 없음" },
+        ]
+      : []),
     { key: "phone", label: "전화", value: f.phone || "정보 없음" },
     { key: "asOf", label: "기준일", value: a.asOf ?? "정보 없음" },
   ];

@@ -319,7 +319,9 @@ export async function buildAgentSummaries(now = new Date(), opts: { useLlm?: boo
     }
 
     let summary: { district: string; dongs: { emdCode: string; summary: string }[] } | null = null;
-    if (opts.useLlm !== false && list.length >= SUMMARY_MIN) {
+    const prev = opts.useLlm === false ? await store().get<{ summary?: string | null; dongSummaries?: Record<string, string>; model?: string | null; summarizedAt?: unknown }>(SUMMARIES, sgg) : null;
+    // 요약문이 아직 없는 구는 요일과 관계없이 처음 한 번 만든다
+    if ((opts.useLlm !== false || !prev?.summary) && list.length >= SUMMARY_MIN) {
       const logs = await store().list<{ question: string; emdCode: string; createdAt: unknown }>(LOGS, [["sigunguCode", "==", sgg]]);
       const recentQuestions = logs
         .filter((l) => millis(l.createdAt) >= since.getTime())
@@ -341,16 +343,18 @@ export async function buildAgentSummaries(now = new Date(), opts: { useLlm?: boo
     const dongSummaries = Object.fromEntries(
       (summary?.dongs ?? []).filter((x) => (byDong[x.emdCode]?.count ?? 0) >= SUMMARY_MIN).map((x) => [x.emdCode, x.summary]),
     );
+    // 요약문(LLM)을 만들지 않은 날은 숫자만 새로 하고 지난 요약문은 그대로 둔다 (P4: 요약은 주 1회)
     await store().set(SUMMARIES, sgg, {
       sigunguCode: sgg,
       periodDays: PERIOD_DAYS,
       generatedAt: now,
       total,
       byDong,
-      summary: summary?.district ?? null,
-      dongSummaries,
+      summary: summary?.district ?? prev?.summary ?? null,
+      dongSummaries: summary ? dongSummaries : (prev?.dongSummaries ?? {}),
       summaryMin: SUMMARY_MIN,
-      model: summary ? GEMINI_MODEL() : null,
+      model: summary ? GEMINI_MODEL() : (prev?.model ?? null),
+      summarizedAt: summary ? now : (prev?.summarizedAt ?? null),
       topicLabels: TOPICS,
     });
     written.push(sgg);

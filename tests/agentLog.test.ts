@@ -125,5 +125,31 @@ describe("AI 상담 기록", () => {
     expect(s!.dongSummaries).toEqual({ [DONG]: "저녁 시간 돌봄 문의 집중" });
     // 요약 입력에는 가림 처리된 질문만 들어간다 (uid 없음)
     expect(JSON.stringify(seen[0].contents)).not.toContain("u-s");
+
+    // P4: 요약문은 주 1회 — 다른 날은 숫자만 새로 하고 지난 요약문은 그대로, 모델은 부르지 않는다
+    await recordTurn("u-s", convo("주말 돌봄 문의"));
+    expect(await buildAgentSummaries(new Date(), { useLlm: false })).toEqual(["11590"]);
+    expect(seen).toHaveLength(1);
+    const s2 = await store().get<Record<string, any>>(SUMMARIES, "11590");
+    expect(s2!.total.count).toBe(SUMMARY_MIN + 1);
+    expect(s2!.summary).toContain("노량진1동");
+    expect(s2!.dongSummaries).toEqual({ [DONG]: "저녁 시간 돌봄 문의 집중" });
+  });
+
+  it("요약문이 아직 없는 구는 요일과 관계없이 처음 한 번 만든다, 요약 요일은 한국 시간 월요일", async () => {
+    await signup("u-t", { consents: consents(true), children: [{ months: 30 }], interestDongs: [DONG] });
+    for (let i = 0; i < SUMMARY_MIN; i++) await recordTurn("u-t", convo(`문의 ${i}`));
+    let n = 0;
+    setGenerateForTests(async () => {
+      n++;
+      return { text: JSON.stringify({ district: "첫 요약", dongs: [] }) } as unknown as GenerateContentResponse;
+    });
+    await buildAgentSummaries(new Date(), { useLlm: false });
+    expect(n).toBe(1);
+    await buildAgentSummaries(new Date(), { useLlm: false });
+    expect(n).toBe(1);
+    const { isWeeklySummaryDay } = await import("@/lib/server/daily");
+    expect(isWeeklySummaryDay(new Date("2026-12-13T16:00:00Z"))).toBe(true); // 12-14(월) 01:00 KST
+    expect(isWeeklySummaryDay(new Date("2026-12-14T16:00:00Z"))).toBe(false); // 12-15(화) 01:00 KST
   });
 });

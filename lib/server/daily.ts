@@ -8,13 +8,16 @@ import { flags } from "./http";
 import { buildAgentSummaries } from "./agentLog";
 import { ensureIndex } from "./knowledge";
 
+/** 요약문(LLM)을 새로 만드는 날: 한국 시간 월요일 */
+export const isWeeklySummaryDay = (now: Date) => new Date(now.getTime() + 9 * 3_600_000).getUTCDay() === 1;
+
 export async function runDaily(now = new Date()) {
   const sync = await syncFacilities(undefined, now);
   const alerts = (await flags()).vacancy ? await runAlertJob(sync.changes, now) : null;
   // AI 상담 지식 색인을 미리 갱신해 둔다 (문서가 바뀐 뒤 첫 질문이 느려지지 않게). 실패해도 수집 결과는 남긴다
   const knowledge = (await flags()).agent ? await ensureIndex().then((c) => c.length).catch((e) => String(e)) : null;
-  // 구청 대시보드용 AI 상담 요약 (최근 30일)
-  const agentSummaries = (await flags()).agent ? await buildAgentSummaries(now).catch((e) => String(e)) : null;
+  // 구청 대시보드용 AI 상담 요약 (최근 30일). 숫자는 매일, 요약문(LLM)은 주 1회(월요일 KST) — P4 비용 절감
+  const agentSummaries = (await flags()).agent ? await buildAgentSummaries(now, { useLlm: isWeeklySummaryDay(now) }).catch((e) => String(e)) : null;
   // (공공 혜택 수집은 시간이 길어 별도 스케줄 함수 servicesSync 가 04:30 에 돈다)
   // B2G(별도 프로젝트): 90일 지난 이벤트 삭제 + 대시보드 집계 게시. 실패해도 나머지는 그대로
   const b2g = await b2gDaily(now).catch((e) => ({ error: e instanceof Error ? e.message : "unknown" }));

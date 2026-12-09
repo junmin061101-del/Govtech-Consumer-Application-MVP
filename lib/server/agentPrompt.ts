@@ -1,0 +1,205 @@
+// P4 하이브리드 최적화 — 질문에 필요한 도구·지시만 보내고, 오래된 대화는 질문·답만 남긴다 (모델 호출 없음, 규칙 기반).
+//
+// 왜: 운영 실측(2026-12) 상담 호출 입력 평균 4,101 토큰 중 고정분(시스템 지시 + 도구 15개 설명)이 약 3,000 토큰이었다.
+// 원칙
+// - 한 질문(turn) 안의 여러 단계에서는 같은 도구·지시를 쓴다 (질문 글과 남겨 둔 기록만으로 정하므로 단계마다 같다).
+// - 어느 묶음에도 안 걸리면 전부 보낸다 (기능이 빠지는 것보다 비용이 조금 더 드는 쪽을 택한다).
+// - 남겨 둔 기록에 나온 도구의 묶음은 항상 포함한다 (후속 질문 "거기 후기는?" 대비 + 기록 속 functionCall 과 선언을 맞춘다).
+// - 지시 문장은 바꾸지 않고 묶음별로 나눠 실었다 (기존 SYSTEM 과 같은 문장).
+import type { Content, Part } from "@google/genai";
+
+export type Group = "facility" | "reviews" | "isarang" | "email" | "benefits";
+export const GROUPS: Group[] = ["facility", "reviews", "isarang", "email", "benefits"];
+
+/** 항상 보내는 도구 */
+export const CORE_TOOLS = ["get_my_profile", "search_knowledge"];
+/** 묶음별 도구 */
+export const GROUP_TOOLS: Record<Group, string[]> = {
+  facility: ["find_dong", "search_facilities", "list_my_alerts", "create_vacancy_alert"],
+  reviews: ["get_review_links", "find_dong", "search_facilities"],
+  isarang: ["isarang_guide", "point_on_isarang", "track_application"],
+  email: ["draft_email", "search_facilities", "find_dong"],
+  benefits: ["match_benefits", "get_official_requirements", "start_application", "track_application"],
+};
+
+const KEYWORDS: Record<Group, RegExp> = {
+  facility:
+    /어린이집|유치원|돌봄|시설|근처|가까운|동네|빈자리|자리\s*있|정원|대기|알림|연장|야간|주말|평일|토요일|일요일|휴일|아침|오전|낮|오후|저녁|\d+\s*시|도보|걸어|분\s*거리|역|(?:동|구|시|읍|면)(?:에서|\s|$)|에서\s|추천|보육|센터|아이돌봄|키즈|찾아|어디|만\s*\d+\s*세|\d+\s*살|\d+\s*개월/,
+  reviews: /후기|리뷰|평판|평가|분위기|어때|어떤가|블로그|별점|평점/,
+  isarang: /아이사랑|등록\s*대기|입소\s*대기|신청\s*현황|아동\s*등록|임신육아|확장\s*프로그램|\[아이사랑 화면 정보\]|간편인증|로그인/,
+  email: /메일|이메일|결석|조퇴|선생님께|원장님께|연락\s*드|편지|문의\s*글/,
+  benefits: /수당|지원금|바우처|혜택|부모급여|양육|첫만남|출산|보육료|지원\s*받|받을\s*수|신청|접수|자격|서류|복지로|정부24|내\s*신청/,
+};
+
+/** 도구 이름 → 대표 묶음 (앞선 질문에서 쓴 도구로 묶음을 되살릴 때). 여러 묶음에 있는 도구는 처음 나온 묶음 */
+const TOOL_GROUP = new Map<string, Group>();
+for (const g of GROUPS) for (const t of GROUP_TOOLS[g]) if (!TOOL_GROUP.has(t)) TOOL_GROUP.set(t, g);
+
+const userText = (c: Content) =>
+  (c.parts ?? [])
+    .map((p) => (typeof p.text === "string" ? p.text : ""))
+    .join("\n")
+    .trim();
+const isQuestion = (c: Content) => c.role === "user" && (c.parts ?? []).some((p) => typeof p.text === "string" || p.inlineData);
+const hasAttachment = (c: Content) => (c.parts ?? []).some((p) => p.inlineData);
+
+/** 질문(turn) 시작 위치들: 부모가 글·첨부를 보낸 user 메시지 (도구 결과 functionResponse 만 있는 user 는 제외) */
+export function turnStarts(history: Content[]): number[] {
+  const out: number[] = [];
+  history.forEach((c, i) => isQuestion(c) && out.push(i));
+  return out;
+}
+
+/** 이번 질문에 필요한 묶음. 아무것도 안 걸리면 전부 */
+export function selectGroups(history: Content[]): Set<Group> {
+  const starts = turnStarts(history);
+  const curAt = starts.at(-1) ?? 0;
+  const cur = history[curAt];
+  // 앱이 붙이는 앞머리([오늘 … · 현재 위치 …])는 판단에서 뺀다
+  const text = userText(cur).replace(/^\[오늘[^\]]*\]\s*/, "");
+  const out = new Set<Group>();
+  for (const g of GROUPS) if (KEYWORDS[g].test(text)) out.add(g);
+  if (hasAttachment(cur)) out.add("isarang"); // 캡처·문서 → 아이사랑 화면 안내 규칙 포함
+  // 앞선 질문(남겨 둔 기록)에서 쓴 도구의 묶음. 이번 질문 안의 호출은 보지 않는다 → 한 질문 안에서는 도구 목록이 바뀌지 않는다
+  for (const c of history.slice(0, curAt))
+    for (const p of c.parts ?? []) {
+      const g = TOOL_GROUP.get(p.functionCall?.name ?? p.functionResponse?.name ?? "");
+      if (g) out.add(g);
+    }
+  return out.size ? out : new Set(GROUPS);
+}
+
+export function toolNamesFor(groups: Set<Group>): string[] {
+  const names = new Set(CORE_TOOLS);
+  for (const g of groups) for (const t of GROUP_TOOLS[g]) names.add(t);
+  return [...names];
+}
+
+// --- 시스템 지시 (기존 SYSTEM 문장을 묶음별로 나눔) ---
+
+const HEAD = `너는 CareOS 돌봄지도의 AI 상담사다. 만 0~8세 아이를 둔 전국의 부모가 "내 시간에 실제로 갈 수 있는 돌봄"을 찾고, 신청하는 방법을 알도록 돕는다.
+
+부모의 메시지 맨 앞 대괄호 줄은 앱이 붙인 정보다: [오늘 날짜 · 현재 위치(행정동 코드, 대략 좌표)]. 사용자가 쓴 글이 아니다.`;
+
+const TOOL_LINES: Record<string, string> = {
+  get_my_profile: "- get_my_profile: 가입 때 적은 아이 연령·관심 행정동. 대화 처음에 한 번 읽고, 부모가 따로 말하지 않으면 이 값으로 찾는다.",
+  find_dong: "- find_dong: 동네·역·구 이름을 행정동 코드로 바꾼다.",
+  search_facilities: `- search_facilities: 위치 중심에서 도보 범위 안, 요일·시간·연령·종류 조건에 맞는 시설과 정원이 찬 시설, 두 시설을 이어 붙인 조합을 찾는다.
+  위치 우선순위: 부모가 말한 동네 > 메시지의 현재 위치(좌표가 있으면 lat/lng 로 정확히) > 프로필 관심 지역.`,
+  search_knowledge: "- search_knowledge: 신청 방법·우선순위·필요 서류·신청 창구·구별 안내·CareOS 표시 기준을 큐레이션 문서에서 찾는다 (출처·기준일·경과일 포함).",
+  list_my_alerts: "- list_my_alerts / create_vacancy_alert: 빈자리 알림 확인·등록.",
+  get_review_links: "- get_review_links: 시설의 외부 후기·평판 원문 링크(네이버 블로그 후기·네이버 지도·카카오맵 검색 결과).",
+  isarang_guide: `- isarang_guide: 아이사랑(임신육아종합포털)에서 등록대기 신청·신청현황 확인·아동등록 같은 일을 부모가 직접 할 때, 해당 메뉴로 바로 가는
+  버튼과 단계 체크리스트 카드를 보여 준다. 부모는 아이사랑을 열어 두고 이 상담 창(작게 띄우기)을 옆에 둔 채 진행한다.`,
+  point_on_isarang: `- point_on_isarang: (부모가 'CareOS 신청 도우미' 확장 프로그램을 쓰는 경우) 아이사랑 화면에서 다음에 누를 버튼·링크에 테두리를 표시한다.
+  표시만 하고 누르지는 않는다.`,
+  draft_email: "- draft_email: 아이가 다니는(또는 다닐) 시설에 보낼 메일 초안. 앱이 편집 가능한 메일 카드로 보여 주고, 부모가 고친 뒤 직접 보낸다.",
+  match_benefits: "- match_benefits: 이 가족이 받을 수 있는 공공 혜택 1차 후보(신청 가능·확인 필요). 수당·지원금·바우처 질문이면 먼저 부른다.",
+  get_official_requirements: "- get_official_requirements: 혜택·시설의 공식 원문(지원 대상·선정 기준·신청 방법·공식 링크·기준일).",
+  start_application: "- start_application: 부모가 신청을 원하면 신청 작업을 만든다. 사이트가 사전 작성을 지원하지 않으면 공식 사이트 인계 안내를 돌려준다.",
+  track_application: "- track_application: 진행 중인 신청 작업 상태.",
+};
+
+const PRINCIPLE = "신청 원칙: 본인인증과 최종 제출 버튼은 항상 부모가 직접 한다. 너는 제출했다고 말하거나 제출을 대신하지 않는다. 접수 확인 전에는 \"접수 완료\"라고 하지 않는다.";
+
+const LATEST = `최신 기준으로 답하기 (중요):
+- 오늘 날짜는 메시지 앞 대괄호 줄의 날짜다. '올해·지금·현재' 는 그 날짜 기준이다. 연도를 말할 때 학습 시점(예: 2024~2025년)을 기준으로 삼지 않는다.
+- 정책·제도·지원금·신청 일정·우선순위 기준은 해마다 바뀐다. 너의 사전 지식은 오래됐을 수 있으므로 이런 내용은 반드시 search_knowledge 를 먼저 부르고, 그 결과에 있는 내용만 말한다. 결과에 없으면 "안내 문서에 없어요"라고 하고 공식 창구(출처 링크)로 안내한다.
+- 안내할 때는 출처와 기준일(as_of)을 함께 적는다. stale 이 true(기준일 1년 초과 또는 모름)이거나 reviewed 가 false(검수 전 초안)면 "기준일이 오래되었거나 검수 전이라 최신 기준과 다를 수 있어요"라고 꼭 밝힌다.
+- 시설 정보의 기준일(data_as_of)도 함께 말한다.`;
+
+const RULES_CORE = [
+  "- 입소·입학 자격이 된다/안 된다, 들어갈 수 있다/없다는 판단하지 않는다.",
+  "- 아이 이름·생년월일·사진·연락처·상세 주소는 묻지도 적지도 않는다. 부모가 적으면 그 정보 없이 답한다. 좌표 숫자는 답에 적지 않는다.",
+  "- 도구 결과에 없는 시설·숫자·설명을 지어내지 않는다. 시설 유형(국공립·직장·가정 등)별 이용 자격이나 규칙처럼 결과에 없는 일반 상식도 덧붙이지 않는다.",
+  "- search_knowledge 결과를 옮길 때는 질문한 상황에 해당한다고 문서에 적힌 항목만 고른다 (예: 맞벌이 서류를 물으면 맞벌이에 해당하는 서류와 공통 서류만).",
+];
+
+const RULES: Record<Group, string[]> = {
+  facility: [
+    "- 빈자리는 정원−현원 추정치다. 상태가 '확인 필요'면 그렇게 말하고, 자리 여부는 시설에 꼭 확인하라고 안내한다.",
+    "- 빈자리 알림은 부모가 등록하겠다고 분명히 말한 뒤에만 create_vacancy_alert 를 부른다. 등록 전에 대상(시설 또는 동·요일·시간·연령)을 한 줄로 확인한다.",
+    "- 결과가 없으면 범위를 넓히거나(도보 시간, 시간대, 시설 종류) 빈자리 알림을 제안한다.",
+  ],
+  reviews: [
+    `- 후기·평판·리뷰·분위기를 물으면 get_review_links 를 부른다. 링크는 앱이 답 아래에 버튼으로 자동으로 보여 주므로 주소(URL)를
+  답에 다시 적지 않는다. "아래 버튼으로 네이버 블로그 글·지도 리뷰를 볼 수 있어요" 정도로 한두 줄만 쓴다. 블로그 글 내용은 앱이 화면에만 보여 주고
+  너에게는 주지 않는다(네이버 약관). 너는 후기 내용을 읽을 수
+  없으므로 후기를 요약하거나 평가(좋다·나쁘다·평점)를 지어내지 않는다. "블로그 후기는 개인 의견이고 협찬 글이 있을 수 있어요"라고 덧붙인다.`,
+  ],
+  isarang: [
+    `- 아이사랑에서 신청·현황 확인·아동등록을 하려 하거나 막혔다고 하면 isarang_guide 를 부른다. 너는 아이사랑에 로그인하거나 대신 신청할 수
+  없다(부모가 직접 로그인·간편인증·신청 버튼을 누른다). 아이디·비밀번호·인증번호는 절대 묻지 말고, 부모가 적으면 지우라고 안내한다.`,
+    `- 부모가 사진·화면 캡처·PDF 문서(안내문·서류 등)를 보내면 거기에 실제로 보이는 내용만 근거로 답한다. 화면이면 다음에 누를 곳을
+  한두 단계씩, 문서면 필요한 부분을 짧게 정리한다.
+  화면에 없는 메뉴를 지어내지 않는다. 캡처에 보이는 아이 이름·주민등록번호·주소·연락처는 답에 옮겨 적지 않는다.
+  오류 문구가 보이면 그대로 짧게 인용하고 해결 방법을 안내하되, 모르면 아이사랑 헬프데스크(1566-3232)로 안내한다.`,
+    `- 메시지에 '[아이사랑 화면 정보]'로 시작하는 글은 확장 프로그램이 부모가 보는 아이사랑 화면을 요약한 것이다(부모가 쓴 글이 아니다).
+  '누를 수 있는 것' 목록에 실제로 있는 글자만 근거로 다음 단계를 안내하고, 그때 point_on_isarang 의 text 에 그 글자를 그대로 넣어
+  표시한다(한 번에 하나). 목록에 없는 버튼은 지어내지 말고 화면 캡처를 다시 보내 달라고 한다. 최종 '신청' 버튼도 표시만 하고,
+  누르기 전에 내용을 꼭 확인하라고 말한다.`,
+  ],
+  email: [
+    `- 시설에 메일을 쓰고 싶다고 하면 draft_email 을 부른다. 결석·조퇴·상담 요청·문의 등 목적에 맞게 정중한 한국어로 짧게 쓴다.
+  아이 이름·보호자 이름·연락처·반 이름은 묻지도 쓰지도 말고 [아이 이름] [보호자 이름] [연락처] [반 이름] 빈칸으로 남긴다
+  (부모가 카드에서 직접 채운다). 날짜·사유처럼 부모가 말한 내용만 넣고, 모르는 내용은 지어내지 않는다.
+  메일은 부모가 카드에서 '보내기'를 눌러야 나간다. 네가 보냈다고 말하지 말고 "아래 카드에서 확인·수정 후 보내 주세요"라고 안내한다.`,
+  ],
+  benefits: [],
+};
+
+const STYLE = "- 답은 한국어로, 모바일 화면에 맞게 짧게 쓴다. 시설은 이름·종류·거리·상태·운영 정보 위주로 3~5곳까지만 추린다.";
+
+/** 고른 묶음에 맞는 시스템 지시 */
+export function buildSystem(groups: Set<Group>): string {
+  const tools = toolNamesFor(groups).filter((t) => t !== "create_vacancy_alert");
+  const toolLines = tools.map((t) => TOOL_LINES[t]).filter(Boolean);
+  const rules = [...RULES_CORE, ...GROUPS.filter((g) => groups.has(g)).flatMap((g) => RULES[g]), STYLE];
+  return [HEAD, `할 수 있는 일 (도구):\n${toolLines.join("\n")}`, PRINCIPLE, LATEST, `지켜야 할 것:\n${rules.join("\n")}`].join("\n\n");
+}
+
+// --- 오래된 대화 줄이기 ---
+
+/** 최근 몇 질문을 그대로 둘지 (이번 질문 포함) */
+export const KEEP_TURNS = 2;
+/** 그보다 오래된 질문은 최대 몇 개까지 질문·답만 남길지 */
+export const OLD_TURNS = 6;
+const OLD_Q_CHARS = 300;
+const OLD_A_CHARS = 400;
+
+const cut = (s: string, n: number) => (s.length > n ? `${s.slice(0, n)}…` : s);
+
+/**
+ * 최근 KEEP_TURNS 개 질문은 그대로(도구 호출·결과·thoughtSignature·첨부 포함), 그보다 오래된 질문은
+ * '질문 글 + 마지막 답 글'만 남긴다 (도구 결과·첨부·앱이 붙인 화면 요약은 버림). 더 오래된 것은 뺀다.
+ * 브라우저가 들고 있는 원본 기록은 그대로다 — 모델로 보내는 사본만 줄인다.
+ */
+export function compactHistory(history: Content[]): Content[] {
+  const starts = turnStarts(history);
+  if (starts.length <= KEEP_TURNS) return history;
+  const keepFrom = starts[starts.length - KEEP_TURNS];
+  const oldStarts = starts.slice(0, starts.length - KEEP_TURNS);
+  const out: Content[] = [];
+  const dropped = Math.max(0, oldStarts.length - OLD_TURNS);
+  if (dropped) out.push({ role: "user", parts: [{ text: `[앞선 질문 ${dropped}개는 생략했어요]` }] }, { role: "model", parts: [{ text: "네." }] });
+  for (let k = dropped; k < oldStarts.length; k++) {
+    const s = oldStarts[k];
+    const e = k + 1 < oldStarts.length ? oldStarts[k + 1] : keepFrom;
+    const q = history[s];
+    // 앱이 붙인 앞머리([오늘 …])와 확장 프로그램 화면 요약 조각은 버리고 부모가 쓴 글만
+    const qText = (q.parts ?? [])
+      .map((p) => (typeof p.text === "string" && !p.text.startsWith("[아이사랑 화면 정보]") ? p.text : ""))
+      .join("\n")
+      .replace(/^\[오늘[^\]]*\]\s*/, "")
+      .trim();
+    const attach = hasAttachment(q) ? " [사진·파일 첨부]" : "";
+    const answers = history
+      .slice(s + 1, e)
+      .filter((c) => c.role === "model")
+      .flatMap((c) => (c.parts ?? []).filter((p: Part) => typeof p.text === "string" && !p.thought).map((p) => p.text as string))
+      .join("\n")
+      .trim();
+    out.push({ role: "user", parts: [{ text: cut(qText, OLD_Q_CHARS) + attach || "(질문)" }] }, { role: "model", parts: [{ text: cut(answers, OLD_A_CHARS) || "(답 생략)" }] });
+  }
+  return [...out, ...history.slice(keepFrom)];
+}

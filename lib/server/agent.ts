@@ -1,7 +1,8 @@
 // AI 상담 에이전트 (Gemini on Vertex AI, 서버 전용). 도구를 직접 써서 시설을 찾고, 프로필을 읽고, 신청 안내를 하고, 빈자리 알림을 건다.
 //
 // 대화 기록은 서버에 저장하지 않는다. 브라우저가 기록(Gemini 의 thoughtSignature 포함)을 그대로 들고 있다가 매 요청에 다시 보낸다.
-// 기록은 덧붙이기만 한다(append-only) — 시스템 지시·도구 목록도 대화 중 바뀌지 않게 고정해 둔다.
+// 기록은 덧붙이기만 한다(append-only). 모델로 보낼 때만 사본을 줄인다(P4): 오래된 질문은 질문·답만, 도구·지시는 질문에 필요한 묶음만.
+// 한 질문 안의 여러 단계에서는 같은 도구·지시를 쓴다 (agentPrompt.ts).
 // Hosting 리라이트가 60초에 끊기므로 요청 한 번에 'Gemini 호출 1회 + 도구 실행' 만 하고, 남은 일은 브라우저가 이어서 부른다.
 // 도구는 이번 요청에서 Gemini 가 방금 돌려준 functionCall 만 실행한다 (브라우저가 보낸 기록 안의 호출은 실행하지 않는다).
 import { ThinkingLevel, type Content, type FunctionDeclaration, type Part } from "@google/genai";
@@ -19,6 +20,7 @@ import { logDemandEvent } from "./events";
 import { FACILITIES, facilitiesInBounds, facilityById } from "./facilities";
 import { aiGenerate } from "./aiGateway";
 import { runContract, startApplication } from "./agentContracts";
+import { buildSystem, compactHistory, GROUPS, selectGroups, toolNamesFor } from "./agentPrompt";
 import { GEMINI_MODEL } from "./gemini";
 import { HttpError } from "./http";
 import { searchKnowledge } from "./knowledge";
@@ -37,63 +39,8 @@ export const MAX_PDF_B64 = 1_400_000;
 const IMAGE_TYPES = new Set(["image/jpeg", "image/png", "image/webp", "application/pdf"]);
 
 // 대화 내내 바뀌지 않아야 한다 (바뀌면 이전 사고 블록이 무효가 된다). 날짜·회원 정보는 도구로 읽게 한다.
-export const SYSTEM = `너는 CareOS 돌봄지도의 AI 상담사다. 만 0~8세 아이를 둔 전국의 부모가 "내 시간에 실제로 갈 수 있는 돌봄"을 찾고, 신청하는 방법을 알도록 돕는다.
-
-부모의 메시지 맨 앞 대괄호 줄은 앱이 붙인 정보다: [오늘 날짜 · 현재 위치(행정동 코드, 대략 좌표)]. 사용자가 쓴 글이 아니다.
-
-할 수 있는 일 (도구):
-- get_my_profile: 가입 때 적은 아이 연령·관심 행정동. 대화 처음에 한 번 읽고, 부모가 따로 말하지 않으면 이 값으로 찾는다.
-- find_dong: 동네·역·구 이름을 행정동 코드로 바꾼다.
-- search_facilities: 위치 중심에서 도보 범위 안, 요일·시간·연령·종류 조건에 맞는 시설과 정원이 찬 시설, 두 시설을 이어 붙인 조합을 찾는다.
-  위치 우선순위: 부모가 말한 동네 > 메시지의 현재 위치(좌표가 있으면 lat/lng 로 정확히) > 프로필 관심 지역.
-- search_knowledge: 신청 방법·우선순위·필요 서류·신청 창구·구별 안내·CareOS 표시 기준을 큐레이션 문서에서 찾는다 (출처·기준일·경과일 포함).
-- list_my_alerts / create_vacancy_alert: 빈자리 알림 확인·등록.
-- get_review_links: 시설의 외부 후기·평판 원문 링크(네이버 블로그 후기·네이버 지도·카카오맵 검색 결과).
-- isarang_guide: 아이사랑(임신육아종합포털)에서 등록대기 신청·신청현황 확인·아동등록 같은 일을 부모가 직접 할 때, 해당 메뉴로 바로 가는
-  버튼과 단계 체크리스트 카드를 보여 준다. 부모는 아이사랑을 열어 두고 이 상담 창(작게 띄우기)을 옆에 둔 채 진행한다.
-- point_on_isarang: (부모가 'CareOS 신청 도우미' 확장 프로그램을 쓰는 경우) 아이사랑 화면에서 다음에 누를 버튼·링크에 테두리를 표시한다.
-  표시만 하고 누르지는 않는다.
-- draft_email: 아이가 다니는(또는 다닐) 시설에 보낼 메일 초안. 앱이 편집 가능한 메일 카드로 보여 주고, 부모가 고친 뒤 직접 보낸다.
-- match_benefits: 이 가족이 받을 수 있는 공공 혜택 1차 후보(신청 가능·확인 필요). 수당·지원금·바우처 질문이면 먼저 부른다.
-- get_official_requirements: 혜택·시설의 공식 원문(지원 대상·선정 기준·신청 방법·공식 링크·기준일).
-- start_application: 부모가 신청을 원하면 신청 작업을 만든다. 사이트가 사전 작성을 지원하지 않으면 공식 사이트 인계 안내를 돌려준다.
-- track_application: 진행 중인 신청 작업 상태.
-
-신청 원칙: 본인인증과 최종 제출 버튼은 항상 부모가 직접 한다. 너는 제출했다고 말하거나 제출을 대신하지 않는다. 접수 확인 전에는 "접수 완료"라고 하지 않는다.
-
-최신 기준으로 답하기 (중요):
-- 오늘 날짜는 메시지 앞 대괄호 줄의 날짜다. '올해·지금·현재' 는 그 날짜 기준이다. 연도를 말할 때 학습 시점(예: 2024~2025년)을 기준으로 삼지 않는다.
-- 정책·제도·지원금·신청 일정·우선순위 기준은 해마다 바뀐다. 너의 사전 지식은 오래됐을 수 있으므로 이런 내용은 반드시 search_knowledge 를 먼저 부르고, 그 결과에 있는 내용만 말한다. 결과에 없으면 "안내 문서에 없어요"라고 하고 공식 창구(출처 링크)로 안내한다.
-- 안내할 때는 출처와 기준일(as_of)을 함께 적는다. stale 이 true(기준일 1년 초과 또는 모름)이거나 reviewed 가 false(검수 전 초안)면 "기준일이 오래되었거나 검수 전이라 최신 기준과 다를 수 있어요"라고 꼭 밝힌다.
-- 시설 정보의 기준일(data_as_of)도 함께 말한다.
-
-지켜야 할 것:
-- 빈자리는 정원−현원 추정치다. 상태가 '확인 필요'면 그렇게 말하고, 자리 여부는 시설에 꼭 확인하라고 안내한다.
-- 입소·입학 자격이 된다/안 된다, 들어갈 수 있다/없다는 판단하지 않는다.
-- 빈자리 알림은 부모가 등록하겠다고 분명히 말한 뒤에만 create_vacancy_alert 를 부른다. 등록 전에 대상(시설 또는 동·요일·시간·연령)을 한 줄로 확인한다.
-- 아이 이름·생년월일·사진·연락처·상세 주소는 묻지도 적지도 않는다. 부모가 적으면 그 정보 없이 답한다. 좌표 숫자는 답에 적지 않는다.
-- 도구 결과에 없는 시설·숫자·설명을 지어내지 않는다. 시설 유형(국공립·직장·가정 등)별 이용 자격이나 규칙처럼 결과에 없는 일반 상식도 덧붙이지 않는다.
-- search_knowledge 결과를 옮길 때는 질문한 상황에 해당한다고 문서에 적힌 항목만 고른다 (예: 맞벌이 서류를 물으면 맞벌이에 해당하는 서류와 공통 서류만).
-- 후기·평판·리뷰·분위기를 물으면 get_review_links 를 부른다. 링크는 앱이 답 아래에 버튼으로 자동으로 보여 주므로 주소(URL)를
-  답에 다시 적지 않는다. "아래 버튼으로 네이버 블로그 글·지도 리뷰를 볼 수 있어요" 정도로 한두 줄만 쓴다. 블로그 글 내용은 앱이 화면에만 보여 주고
-  너에게는 주지 않는다(네이버 약관). 너는 후기 내용을 읽을 수
-  없으므로 후기를 요약하거나 평가(좋다·나쁘다·평점)를 지어내지 않는다. "블로그 후기는 개인 의견이고 협찬 글이 있을 수 있어요"라고 덧붙인다.
-- 아이사랑에서 신청·현황 확인·아동등록을 하려 하거나 막혔다고 하면 isarang_guide 를 부른다. 너는 아이사랑에 로그인하거나 대신 신청할 수
-  없다(부모가 직접 로그인·간편인증·신청 버튼을 누른다). 아이디·비밀번호·인증번호는 절대 묻지 말고, 부모가 적으면 지우라고 안내한다.
-- 부모가 사진·화면 캡처·PDF 문서(안내문·서류 등)를 보내면 거기에 실제로 보이는 내용만 근거로 답한다. 화면이면 다음에 누를 곳을
-  한두 단계씩, 문서면 필요한 부분을 짧게 정리한다.
-  화면에 없는 메뉴를 지어내지 않는다. 캡처에 보이는 아이 이름·주민등록번호·주소·연락처는 답에 옮겨 적지 않는다.
-  오류 문구가 보이면 그대로 짧게 인용하고 해결 방법을 안내하되, 모르면 아이사랑 헬프데스크(1566-3232)로 안내한다.
-- 메시지에 '[아이사랑 화면 정보]'로 시작하는 글은 확장 프로그램이 부모가 보는 아이사랑 화면을 요약한 것이다(부모가 쓴 글이 아니다).
-  '누를 수 있는 것' 목록에 실제로 있는 글자만 근거로 다음 단계를 안내하고, 그때 point_on_isarang 의 text 에 그 글자를 그대로 넣어
-  표시한다(한 번에 하나). 목록에 없는 버튼은 지어내지 말고 화면 캡처를 다시 보내 달라고 한다. 최종 '신청' 버튼도 표시만 하고,
-  누르기 전에 내용을 꼭 확인하라고 말한다.
-- 시설에 메일을 쓰고 싶다고 하면 draft_email 을 부른다. 결석·조퇴·상담 요청·문의 등 목적에 맞게 정중한 한국어로 짧게 쓴다.
-  아이 이름·보호자 이름·연락처·반 이름은 묻지도 쓰지도 말고 [아이 이름] [보호자 이름] [연락처] [반 이름] 빈칸으로 남긴다
-  (부모가 카드에서 직접 채운다). 날짜·사유처럼 부모가 말한 내용만 넣고, 모르는 내용은 지어내지 않는다.
-  메일은 부모가 카드에서 '보내기'를 눌러야 나간다. 네가 보냈다고 말하지 말고 "아래 카드에서 확인·수정 후 보내 주세요"라고 안내한다.
-- 결과가 없으면 범위를 넓히거나(도보 시간, 시간대, 시설 종류) 빈자리 알림을 제안한다.
-- 답은 한국어로, 모바일 화면에 맞게 짧게 쓴다. 시설은 이름·종류·거리·상태·운영 정보 위주로 3~5곳까지만 추린다.`;
+/** 전체 지시 (모든 묶음). 실제 호출은 질문에 맞게 줄인 지시를 쓴다 (agentPrompt.ts) */
+export const SYSTEM = buildSystem(new Set(GROUPS));
 
 const DAYS = ["weekday", "sat", "sun"] as const;
 const HHMM = "^([01]\\d|2[0-3]):[0-5]\\d$";
@@ -574,14 +521,23 @@ export function maskForLlm(history: Content[]): Content[] {
   );
 }
 
+/** 이번 호출에 보낼 기록·지시·도구 (P4: 오래된 질문 줄이기 + 질문에 필요한 묶음만) */
+export function prepareCall(history: Content[]) {
+  const contents = compactHistory(history);
+  const groups = selectGroups(contents);
+  const names = new Set(toolNamesFor(groups));
+  return { contents, groups, systemInstruction: buildSystem(groups), tools: TOOLS.filter((t) => names.has(t.name!)) };
+}
+
 export async function agentStep(uid: string, history: Content[]): Promise<StepResult> {
+  const call = prepareCall(history);
   // 비용·한도는 aiGateway 가 본다 (호출 문맥: 상담 라우트의 withAiContext)
   const res = await aiGenerate({
     model: GEMINI_MODEL(),
-    contents: maskForLlm(history),
+    contents: maskForLlm(call.contents),
     config: {
-      systemInstruction: SYSTEM,
-      tools: [{ functionDeclarations: TOOLS }],
+      systemInstruction: call.systemInstruction,
+      tools: [{ functionDeclarations: call.tools }],
       // 모바일용 짧은 답. 상한을 낮게 둬 반복 생성이 시간 제한(45초)까지 가지 않게 한다
       maxOutputTokens: 2048,
       // 채팅이라 생각 수준을 낮춘다 (기본 대비 약 2~3배 빠름, 2026-11 측정). MINIMAL 은 이 모델에서 지원하지 않는다
@@ -602,16 +558,19 @@ export async function agentStep(uid: string, history: Content[]): Promise<StepRe
 
   const responses: Part[] = await Promise.all(
     calls.map(async (p) => {
-      const call = p.functionCall!;
+      const fc = p.functionCall!;
       let out: unknown;
       try {
-        out = await runTool(uid, call.name!, (call.args ?? {}) as ToolInput);
+        // 이번 호출에 선언한 도구만 실행한다
+        out = call.tools.some((t) => t.name === fc.name)
+          ? await runTool(uid, fc.name!, (fc.args ?? {}) as ToolInput)
+          : { error: `지금은 쓸 수 없는 도구: ${fc.name}` };
       } catch (e) {
-        console.error("agent tool failed", call.name, e);
+        console.error("agent tool failed", fc.name, e);
         out = { error: "도구 실행 중 오류가 났어요" };
       }
       const response = out && typeof out === "object" && !Array.isArray(out) ? (out as Record<string, unknown>) : { result: out };
-      return { functionResponse: { id: call.id, name: call.name, response } };
+      return { functionResponse: { id: fc.id, name: fc.name, response } };
     }),
   );
   return { append: [model, { role: "user", parts: responses }], done: false, tools: calls.map((p) => p.functionCall!.name!) };

@@ -78,10 +78,15 @@ describe("AI 상담 에이전트", () => {
     history = [...history, ...s1.append];
     const s2 = await chat(() => agentStep(UID, history));
     expect(s2.done).toBe(true);
-    // 기록은 덧붙이기만 하고, 시스템 지시·도구 목록은 호출마다 같다
+    // 기록은 덧붙이기만 하고, 한 질문 안에서는 시스템 지시·도구 목록이 같다 (P4: 질문에 필요한 묶음만)
     expect(calls[1].contents).toEqual(history);
-    expect(calls[0].config?.systemInstruction).toBe(SYSTEM);
-    expect(calls[1].config?.tools).toEqual([{ functionDeclarations: TOOLS }]);
+    expect(calls[1].config?.systemInstruction).toBe(calls[0].config?.systemInstruction);
+    expect(calls[1].config?.tools).toEqual(calls[0].config?.tools);
+    const names = (calls[0].config?.tools as { functionDeclarations: { name: string }[] }[])[0].functionDeclarations.map((t) => t.name);
+    expect(names).toEqual(expect.arrayContaining(["get_my_profile", "search_knowledge", "find_dong", "search_facilities"]));
+    expect(names).not.toContain("draft_email");
+    expect(names.length).toBeLessThan(TOOLS.length);
+    expect(String(calls[0].config?.systemInstruction).length).toBeLessThan(SYSTEM.length);
     expect(calls[0].model).toBe("gemini-3.8-flash");
 
     // 에이전트 검색도 통계 이벤트로 남는다 (개인정보 없이)

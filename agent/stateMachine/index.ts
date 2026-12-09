@@ -1,149 +1,254 @@
-// CareOS 2.0 §5.1 에이전트 상태 머신. 마지막 두 터치(본인인증·최종 제출)는 항상 부모가 한다(§1 불변 조건 1).
-// - 상태는 아래 9개뿐. 추가하지 않는다. Playbook 실패는 상태가 아니라 AUTO_FILLING 안의 수동 분기(manual=true)다.
-// - WAIT_AUTH_HITL·WAIT_SUBMIT_HITL 을 거치지 않고 COMPLETED 에 갈 수 없다.
-// - DROPPED 에는 stage·dropReason 이 반드시 있어야 한다 (B2G 이탈 데이터의 원천).
-import type { B2GEvent } from "@/b2g/analyticsLogger";
+// CareOS 2.0 신청 작업 상태 머신 (docs/agent/STATE_MACHINE.md, 2026-12-09 확정).
+// 불변 원칙: 본인인증과 최종 제출 버튼은 항상 부모가 직접 한다. 시스템은 제출을 누르지 않는다.
+// 검토 기록(digest)은 "검토한 내용 = 지금 화면" 확인용이지 대리 제출 권한이 아니다.
+// 순수 함수: 저장·권한·시간은 호출부(lib/server/tasks.ts)가 맡는다.
+import type { DropCategory, DropReason, Outcome, Stage } from "@/b2g/analyticsLogger";
 
 export const STATES = [
-  "IDLE",
-  "PROFILING",
-  "ELIGIBILITY_CHECK",
-  "DOC_PREP",
-  "AUTO_FILLING",
-  "WAIT_AUTH_HITL",
-  "WAIT_SUBMIT_HITL",
+  "PLAN",
+  "CHECK",
+  "EXECUTE",
+  "WAIT_USER",
+  "REVIEW",
+  "SUBMIT",
+  "VERIFY",
   "COMPLETED",
-  "DROPPED",
+  "UNKNOWN",
+  "RECOVERING",
+  "REVIEW_EXPIRED",
+  "HANDED_OFF",
+  "CANCELLED",
 ] as const;
-export type AgentState = (typeof STATES)[number];
+export type TaskState = (typeof STATES)[number];
 
-export type DropInfo = { stage: B2GEvent["stage"]; dropReason: B2GEvent["dropReason"] };
+/** 끝난 상태 (REVIEW_EXPIRED 는 다시 시작 가능) */
+export const TERMINAL: TaskState[] = ["COMPLETED", "REVIEW_EXPIRED", "HANDED_OFF", "CANCELLED"];
+/** 제출됐을 수 있는 상태: 재제출 안내·작업 중단 금지 */
+export const POSSIBLY_SUBMITTED: TaskState[] = ["VERIFY", "UNKNOWN", "RECOVERING"];
 
-/** 상태를 바꾸는 사건 */
-export type AgentEvent =
-  | { type: "USER_MESSAGE" } // IDLE → PROFILING
-  | { type: "PROFILE_CONFIRMED" } // 확인 카드 승인 → ELIGIBILITY_CHECK
-  | { type: "ELIGIBLE_FOUND"; count: number } // ≥1 → DOC_PREP, 0 → DROPPED(ELIGIBILITY)
-  | { type: "DOCS_READY" } // DOC_PREP → AUTO_FILLING
-  | { type: "AUTH_SCREEN_DETECTED" } // AUTO_FILLING → WAIT_AUTH_HITL (1차 HITL)
-  | { type: "AUTH_DONE"; ok: boolean } // 인증 성공 → AUTO_FILLING(잔여 칸), 취소 → DROPPED(AUTH_ABORT)
-  | { type: "PLAYBOOK_STEP_FAILED"; reason: string } // AUTO_FILLING 유지 + 수동 분기
-  | { type: "FILL_COMPLETE" } // AUTO_FILLING → WAIT_SUBMIT_HITL (2차 HITL), 인증을 거친 뒤에만
-  | { type: "SUBMIT_APPROVED" } // 부모가 제출 → COMPLETED
-  | { type: "SUBMIT_REJECTED" } // 부모가 거부 → DROPPED(SUBMIT, USER_ABORT)
-  | ({ type: "DROP" } & Partial<DropInfo>); // 어느 단계에서든 중단 (stage·dropReason 필수)
+/** 사이트 지원 수준 */
+export type SupportLevel = "L1" | "L2" | "L3" | "L4";
+export const PREFILL_LEVELS: SupportLevel[] = ["L3", "L4"];
 
-export interface MachineContext {
-  state: AgentState;
-  /** 1차 HITL(간편인증)을 실제로 통과했는가 */
-  authPassed: boolean;
-  /** 2차 HITL(제출 확인)에 들어갔는가 */
-  submitShown: boolean;
-  /** Playbook 단계 실패로 부모에게 해당 화면을 직접 요청 중 */
-  manual: boolean;
-  manualReason?: string;
-  drop?: DropInfo;
-  history: AgentState[];
+/** 작업당 브라우저 행동 상한 (자동 입력·이동 등) */
+export const MAX_ACTIONS = 30;
+
+export interface ReviewRecord {
+  /** 검토한 화면 값(정규화)의 digest. 값 자체는 저장하지 않는다 */
+  digest: string;
+  approvedAt: string;
+  expiresAt: string;
+  /** 승인 뒤 화면 값이 바뀌어 무효가 됐는가 */
+  invalidated: boolean;
 }
 
+export interface Evidence {
+  source: "result_page" | "status_page" | "parent";
+  /** 접수번호 (가려서 저장해도 된다) */
+  receiptNo?: string;
+  /** 화면 문구 요약 (개인정보 없이) */
+  note?: string;
+  at: string;
+}
+
+export interface TaskMachine {
+  state: TaskState;
+  level: SupportLevel | null;
+  ineligible: boolean;
+  ineligibleReason?: DropReason;
+  actions: number;
+  review: ReviewRecord | null;
+  /** 제출 버튼 클릭을 확장 프로그램이 감지했는가 (감지 못 했다고 미제출은 아니다) */
+  submitClickSeen: boolean;
+  evidence: Evidence | null;
+  /** 끝날 때의 B2G 분류 */
+  end: { outcome: Outcome; category: DropCategory; reason: DropReason; stage: Stage } | null;
+  history: { from: TaskState; to: TaskState; event: TaskEvent["type"]; at: string }[];
+}
+
+export type HandoffReason = "SITE_UNSUPPORTED" | "PREFILL_NOT_ALLOWED" | "UNEXPECTED_SCREEN" | "SESSION_EXPIRED" | "EXT_DISCONNECTED" | "AUTH_ERROR" | "ACTION_LIMIT" | "AI_LIMIT" | "SITE_ERROR" | "PARENT_PREFERS_DIRECT";
+
+export type TaskEvent =
+  | { type: "PLAN_READY" }
+  | { type: "CHECK_DONE"; level: SupportLevel; eligibility: "ELIGIBLE" | "NEEDS_CHECK" | "INELIGIBLE"; ineligibleReason?: Extract<DropReason, "INCOME" | "HOUSEHOLD" | "RESIDENCY" | "CHILD_ORDER" | "AGE"> }
+  | { type: "ACTION_TAKEN" }
+  | { type: "AUTH_DETECTED" }
+  | { type: "AUTH_DONE" }
+  | { type: "AUTH_FAILED"; technical: boolean }
+  | { type: "PREFILL_DONE" }
+  | { type: "REVIEW_EDIT" }
+  | { type: "REVIEW_APPROVED"; digest: string; ttlMs: number }
+  | { type: "PAGE_CHANGED"; digest: string }
+  | { type: "SUBMIT_CLICK_SEEN" }
+  | { type: "RESULT_SEEN" }
+  | { type: "RECEIPT_CONFIRMED"; evidence: Omit<Evidence, "at"> }
+  | { type: "NO_EVIDENCE" }
+  | { type: "CANNOT_CONFIRM"; reason: "EXT_DISCONNECTED" | "SESSION_EXPIRED" | "SITE_ERROR" | "REVIEW_TIMEOUT" }
+  | { type: "START_RECOVERY" }
+  | { type: "NOT_SUBMITTED_CONFIRMED"; source: "status_page" | "parent" }
+  | { type: "RECOVERY_FAILED" }
+  | { type: "HANDOFF"; reason: HandoffReason }
+  | { type: "CANCEL"; reason?: "USER_ABORT" | "AUTH_ABORT" | "DOC_MISSING" }
+  | { type: "RESTART" };
+
 export class TransitionError extends Error {
-  constructor(from: AgentState, event: string, why = "허용되지 않은 전이") {
+  constructor(from: TaskState, event: string, why = "허용되지 않은 전이") {
     super(`${from} --${event}--> 거부: ${why}`);
     this.name = "TransitionError";
   }
 }
 
 /** 상태별 허용 사건 */
-const ALLOWED: Record<AgentState, AgentEvent["type"][]> = {
-  IDLE: ["USER_MESSAGE", "DROP"],
-  PROFILING: ["PROFILE_CONFIRMED", "DROP"],
-  ELIGIBILITY_CHECK: ["ELIGIBLE_FOUND", "DROP"],
-  DOC_PREP: ["DOCS_READY", "DROP"],
-  AUTO_FILLING: ["AUTH_SCREEN_DETECTED", "PLAYBOOK_STEP_FAILED", "FILL_COMPLETE", "DROP"],
-  WAIT_AUTH_HITL: ["AUTH_DONE", "DROP"],
-  WAIT_SUBMIT_HITL: ["SUBMIT_APPROVED", "SUBMIT_REJECTED", "DROP"],
+const ALLOWED: Record<TaskState, TaskEvent["type"][]> = {
+  PLAN: ["PLAN_READY", "HANDOFF", "CANCEL"],
+  CHECK: ["CHECK_DONE", "HANDOFF", "CANCEL"],
+  EXECUTE: ["ACTION_TAKEN", "AUTH_DETECTED", "PREFILL_DONE", "HANDOFF", "CANCEL"],
+  WAIT_USER: ["AUTH_DONE", "AUTH_FAILED", "HANDOFF", "CANCEL"],
+  REVIEW: ["REVIEW_EDIT", "REVIEW_APPROVED", "HANDOFF", "CANCEL"],
+  // 제출 단계: 부모가 직접 누른다. 중단(CANCEL)은 없다 — 제출 여부 확인이 먼저
+  SUBMIT: ["PAGE_CHANGED", "SUBMIT_CLICK_SEEN", "RESULT_SEEN", "CANNOT_CONFIRM", "NOT_SUBMITTED_CONFIRMED"],
+  VERIFY: ["RECEIPT_CONFIRMED", "NO_EVIDENCE", "CANNOT_CONFIRM"],
+  UNKNOWN: ["START_RECOVERY"],
+  RECOVERING: ["RECEIPT_CONFIRMED", "NOT_SUBMITTED_CONFIRMED", "RECOVERY_FAILED"],
   COMPLETED: [],
-  DROPPED: [],
+  REVIEW_EXPIRED: ["RESTART"],
+  HANDED_OFF: [],
+  CANCELLED: [],
 };
 
-/** 상태 → B2G 단계 (중단 시 기본값 제안용) */
-export const STAGE_OF: Partial<Record<AgentState, DropInfo["stage"]>> = {
-  PROFILING: "ELIGIBILITY",
-  ELIGIBILITY_CHECK: "ELIGIBILITY",
-  DOC_PREP: "DOC_PREP",
-  AUTO_FILLING: "AUTO_FILL",
-  WAIT_AUTH_HITL: "AUTH",
-  WAIT_SUBMIT_HITL: "SUBMIT",
+/** 상태별로 Agent·확장 프로그램이 할 수 있는 행동 (STATE_MACHINE.md §3) */
+export const ALLOWED_ACTIONS: Record<TaskState, string[]> = {
+  PLAN: ["lookup", "model"],
+  CHECK: ["lookup", "rules", "model"],
+  EXECUTE: ["navigate", "fill_allowed_field", "observe_sanitized"],
+  WAIT_USER: ["show_guide", "observe_presence"],
+  REVIEW: ["summarize_form", "make_digest"],
+  SUBMIT: ["highlight_submit_button", "observe_click", "observe_result"],
+  VERIFY: ["guide_to_status_page", "observe_result", "extract_receipt"],
+  UNKNOWN: ["show_status", "guide_to_status_page", "show_contact"],
+  RECOVERING: ["guide_to_status_page", "observe_result", "extract_receipt", "show_contact"],
+  COMPLETED: ["show_record"],
+  REVIEW_EXPIRED: ["show_record", "restart"],
+  HANDED_OFF: ["show_record", "show_official_link"],
+  CANCELLED: ["show_record"],
 };
 
-export function initialContext(): MachineContext {
-  return { state: "IDLE", authPassed: false, submitShown: false, manual: false, history: ["IDLE"] };
+/** 어느 상태에서든 금지: 시스템이 제출 클릭, 인증·비밀 칸 입력, UNKNOWN 이후 재제출 안내 */
+export const NEVER = ["click_submit", "fill_auth_field", "fill_secret_field", "suggest_resubmit_while_unknown"] as const;
+
+export const isAllowedAction = (s: TaskState, action: string) => !(NEVER as readonly string[]).includes(action) && ALLOWED_ACTIONS[s].includes(action);
+
+export function initialMachine(): TaskMachine {
+  return { state: "PLAN", level: null, ineligible: false, actions: 0, review: null, submitClickSeen: false, evidence: null, end: null, history: [] };
 }
 
-function dropTo(ctx: MachineContext, info: Partial<DropInfo> | undefined, event: string): MachineContext {
-  if (!info?.stage || !info?.dropReason) throw new TransitionError(ctx.state, event, "DROPPED 에는 stage·dropReason 이 필요해요");
-  return { ...ctx, state: "DROPPED", drop: { stage: info.stage, dropReason: info.dropReason }, manual: false, history: [...ctx.history, "DROPPED"] };
-}
+const STAGE_OF: Record<TaskState, Stage> = {
+  PLAN: "PLAN",
+  CHECK: "CHECK",
+  EXECUTE: "EXECUTE",
+  WAIT_USER: "WAIT_USER",
+  REVIEW: "REVIEW",
+  SUBMIT: "SUBMIT",
+  VERIFY: "VERIFY",
+  UNKNOWN: "RECOVER",
+  RECOVERING: "RECOVER",
+  COMPLETED: "VERIFY",
+  REVIEW_EXPIRED: "SUBMIT",
+  HANDED_OFF: "PLAN",
+  CANCELLED: "PLAN",
+};
 
-/** 순수 전이 함수: 잘못된 전이는 던진다 */
-export function transition(ctx: MachineContext, event: AgentEvent): MachineContext {
-  if (!ALLOWED[ctx.state].includes(event.type)) throw new TransitionError(ctx.state, event.type);
-  const go = (state: AgentState, patch: Partial<MachineContext> = {}): MachineContext => ({ ...ctx, ...patch, state, history: [...ctx.history, state] });
+const HANDOFF_CATEGORY: Record<HandoffReason, DropCategory> = {
+  SITE_UNSUPPORTED: "UNSUPPORTED_HANDOFF",
+  PREFILL_NOT_ALLOWED: "UNSUPPORTED_HANDOFF",
+  PARENT_PREFERS_DIRECT: "UNSUPPORTED_HANDOFF",
+  UNEXPECTED_SCREEN: "SYSTEM_ERROR",
+  SESSION_EXPIRED: "SYSTEM_ERROR",
+  EXT_DISCONNECTED: "SYSTEM_ERROR",
+  AUTH_ERROR: "SYSTEM_ERROR",
+  ACTION_LIMIT: "SYSTEM_ERROR",
+  AI_LIMIT: "SYSTEM_ERROR",
+  SITE_ERROR: "SYSTEM_ERROR",
+};
 
-  switch (event.type) {
-    case "USER_MESSAGE":
-      return go("PROFILING");
-    case "PROFILE_CONFIRMED":
-      return go("ELIGIBILITY_CHECK");
-    case "ELIGIBLE_FOUND":
-      return event.count > 0 ? go("DOC_PREP") : dropTo(ctx, { stage: "ELIGIBILITY", dropReason: "NONE" }, event.type);
-    case "DOCS_READY":
-      return go("AUTO_FILLING", { manual: false });
-    case "AUTH_SCREEN_DETECTED":
-      return go("WAIT_AUTH_HITL");
+/** 한 번 전이. 허용되지 않으면 TransitionError (상태는 바뀌지 않는다) */
+export function transition(m: TaskMachine, e: TaskEvent, now: Date): TaskMachine {
+  if (!ALLOWED[m.state].includes(e.type)) throw new TransitionError(m.state, e.type);
+  const at = now.toISOString();
+  const go = (to: TaskState, patch: Partial<TaskMachine> = {}): TaskMachine => ({
+    ...m,
+    ...patch,
+    state: to,
+    history: [...m.history, { from: m.state, to, event: e.type, at }],
+  });
+  const end = (outcome: Outcome, category: DropCategory, reason: DropReason) => ({ end: { outcome, category, reason, stage: STAGE_OF[m.state] } });
+
+  switch (e.type) {
+    case "PLAN_READY":
+      return go("CHECK");
+    case "CHECK_DONE": {
+      const patch = { level: e.level, ineligible: e.eligibility === "INELIGIBLE" };
+      // 자격 불충족이면 부모가 고를 때까지 CHECK 에 머문다 (그만두기 = CANCEL, 직접 진행 = HANDOFF)
+      if (e.eligibility === "INELIGIBLE") return { ...m, ...patch, ineligibleReason: e.ineligibleReason };
+      if (!PREFILL_LEVELS.includes(e.level)) return go("HANDED_OFF", { ...patch, ...end("HANDED_OFF", "UNSUPPORTED_HANDOFF", "SITE_UNSUPPORTED") });
+      return go("EXECUTE", patch);
+    }
+    case "ACTION_TAKEN":
+      if (m.actions + 1 > MAX_ACTIONS) return go("HANDED_OFF", { actions: m.actions + 1, ...end("HANDED_OFF", "SYSTEM_ERROR", "ACTION_LIMIT") });
+      return { ...m, actions: m.actions + 1 };
+    case "AUTH_DETECTED":
+      return go("WAIT_USER");
     case "AUTH_DONE":
-      return event.ok ? go("AUTO_FILLING", { authPassed: true }) : dropTo(ctx, { stage: "AUTH", dropReason: "AUTH_ABORT" }, event.type);
-    case "PLAYBOOK_STEP_FAILED":
-      // 상태를 늘리지 않는다: AUTO_FILLING 에 머물며 수동 분기
-      return { ...ctx, manual: true, manualReason: event.reason };
-    case "FILL_COMPLETE":
-      if (!ctx.authPassed) throw new TransitionError(ctx.state, event.type, "본인인증(1차 HITL)을 거치지 않았어요");
-      return go("WAIT_SUBMIT_HITL", { submitShown: true, manual: false });
-    case "SUBMIT_APPROVED":
-      if (!ctx.authPassed || !ctx.submitShown) throw new TransitionError(ctx.state, event.type, "인증·제출 확인 없이 완료할 수 없어요");
-      return go("COMPLETED");
-    case "SUBMIT_REJECTED":
-      return dropTo(ctx, { stage: "SUBMIT", dropReason: "USER_ABORT" }, event.type);
-    case "DROP":
-      return dropTo(ctx, event, event.type);
+      return go("EXECUTE");
+    case "AUTH_FAILED":
+      return e.technical ? go("HANDED_OFF", end("HANDED_OFF", "SYSTEM_ERROR", "AUTH_ERROR")) : go("CANCELLED", end("CANCELLED", "USER_STOPPED", "AUTH_ABORT"));
+    case "PREFILL_DONE":
+      return go("REVIEW");
+    case "REVIEW_EDIT":
+      return go("EXECUTE", { review: null });
+    case "REVIEW_APPROVED":
+      if (!/^[0-9a-f]{16,64}$/.test(e.digest)) throw new TransitionError(m.state, e.type, "검토 digest 형식이 올바르지 않아요");
+      return go("SUBMIT", { review: { digest: e.digest, approvedAt: at, expiresAt: new Date(now.getTime() + e.ttlMs).toISOString(), invalidated: false } });
+    case "PAGE_CHANGED":
+      // 승인 뒤 부모가 값을 바꿨다 → 검토 기록 무효, 재검토 안내 (공식 사이트의 직접 제출은 막지 않는다)
+      if (m.review && e.digest !== m.review.digest) return go("REVIEW", { review: { ...m.review, invalidated: true } });
+      return m;
+    case "SUBMIT_CLICK_SEEN":
+      return { ...m, submitClickSeen: true };
+    case "RESULT_SEEN":
+      return go("VERIFY");
+    case "RECEIPT_CONFIRMED": {
+      const ev = e.evidence;
+      if (!ev.receiptNo?.trim() && !ev.note?.trim()) throw new TransitionError(m.state, e.type, "접수 증거가 비어 있어요");
+      return go("COMPLETED", { evidence: { ...ev, at }, ...end("COMPLETED", "NONE", "NONE") });
+    }
+    case "NO_EVIDENCE":
+      return go("UNKNOWN", end("UNKNOWN", "RESULT_UNKNOWN", "RESULT_UNCONFIRMED"));
+    case "CANNOT_CONFIRM":
+      // 제출 클릭을 못 봤다는 것만으로 미제출로 보지 않는다 → 확인 불가면 UNKNOWN
+      return go("UNKNOWN", end("UNKNOWN", "RESULT_UNKNOWN", e.reason === "REVIEW_TIMEOUT" ? "RESULT_UNCONFIRMED" : e.reason));
+    case "START_RECOVERY":
+      return go("RECOVERING");
+    case "NOT_SUBMITTED_CONFIRMED":
+      return go("REVIEW_EXPIRED", { ...end("REVIEW_EXPIRED", "USER_STOPPED", "REVIEW_NOT_SUBMITTED"), evidence: { source: e.source, note: "미제출 확인", at } });
+    case "RECOVERY_FAILED":
+      return go("HANDED_OFF", end("UNKNOWN", "RESULT_UNKNOWN", "RESULT_UNCONFIRMED"));
+    case "HANDOFF":
+      return go("HANDED_OFF", end("HANDED_OFF", HANDOFF_CATEGORY[e.reason], e.reason === "PARENT_PREFERS_DIRECT" ? "SITE_UNSUPPORTED" : e.reason));
+    case "CANCEL": {
+      if (m.ineligible) return go("CANCELLED", end("CANCELLED", "INELIGIBLE", m.ineligibleReason ?? "INCOME"));
+      return go("CANCELLED", end("CANCELLED", "USER_STOPPED", e.reason ?? "USER_ABORT"));
+    }
+    case "RESTART":
+      return { ...initialMachine(), history: [...m.history, { from: m.state, to: "PLAN", event: e.type, at }] };
   }
 }
 
-/** HITL·이탈 훅을 붙인 실행기. 모든 이탈 지점에서 B2G 이벤트를 남긴다 (§6.5 6단계) */
-export interface MachineHooks {
-  onAuthHitl?: () => void; // SHOW_AUTH_SHEET 를 띄운다
-  onSubmitHitl?: () => void; // SHOW_SUBMIT_CONFIRM 을 띄운다
-  onManual?: (reason: string) => void; // 해당 화면만 부모에게 요청
-  onDropped?: (drop: DropInfo) => void | Promise<void>; // B2G 적재
-  onCompleted?: () => void | Promise<void>;
-}
-
-export function createMachine(hooks: MachineHooks = {}, ctx: MachineContext = initialContext()) {
-  let cur = ctx;
-  return {
-    get context() {
-      return cur;
-    },
-    async send(event: AgentEvent): Promise<MachineContext> {
-      const next = transition(cur, event);
-      const entered = next.state !== cur.state;
-      cur = next;
-      if (entered && next.state === "WAIT_AUTH_HITL") hooks.onAuthHitl?.();
-      if (entered && next.state === "WAIT_SUBMIT_HITL") hooks.onSubmitHitl?.();
-      if (event.type === "PLAYBOOK_STEP_FAILED") hooks.onManual?.(event.reason);
-      if (entered && next.state === "DROPPED") await hooks.onDropped?.(next.drop!);
-      if (entered && next.state === "COMPLETED") await hooks.onCompleted?.();
-      return cur;
-    },
-  };
+/** 검토 기록이 지금 화면과 같고 유효한가 (제출 준비 완료 표시용 — 제출 권한이 아니다) */
+export function reviewMatches(m: TaskMachine, digest: string, now: Date): { ok: boolean; why?: "NO_REVIEW" | "INVALIDATED" | "EXPIRED" | "CHANGED" } {
+  if (!m.review) return { ok: false, why: "NO_REVIEW" };
+  if (m.review.invalidated) return { ok: false, why: "INVALIDATED" };
+  if (Date.parse(m.review.expiresAt) < now.getTime()) return { ok: false, why: "EXPIRED" };
+  if (m.review.digest !== digest) return { ok: false, why: "CHANGED" };
+  return { ok: true };
 }

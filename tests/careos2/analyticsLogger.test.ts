@@ -4,7 +4,9 @@ import { ageGroupOf, aggregate, B2GRejectedError, createAnalyticsLogger, memoryS
 const ev = (over: Record<string, unknown> = {}) => ({
   regionCode: "11590",
   serviceId: "134200005012",
-  stage: "ELIGIBILITY",
+  stage: "CHECK",
+  outcome: "CANCELLED",
+  dropCategory: "INELIGIBLE",
   dropReason: "INCOME",
   ageGroup: "AGE_1",
   timestampBucket: "2026-12-08T14",
@@ -16,7 +18,7 @@ describe("b2g/analyticsLogger", () => {
     const sink = memorySink();
     await createAnalyticsLogger(sink).log(ev());
     expect(sink.rows).toHaveLength(1);
-    expect(Object.keys(sink.rows[0]).sort()).toEqual(["ageGroup", "dropReason", "receivedAt", "regionCode", "serviceId", "stage", "timestampBucket"]);
+    expect(Object.keys(sink.rows[0]).sort()).toEqual(["ageGroup", "dropCategory", "dropReason", "outcome", "receivedAt", "regionCode", "serviceId", "stage", "timestampBucket"]);
   });
 
   it("금지 키가 있으면 거부 + 알람 (중첩·표기 변형 포함, 조용히 지우지 않는다)", async () => {
@@ -43,7 +45,7 @@ describe("b2g/analyticsLogger", () => {
   it("k<5 셀은 숫자를 숨기고, 월 단위로 묶는다", () => {
     const events = [
       ...Array.from({ length: 5 }, () => ev()),
-      ...Array.from({ length: 3 }, () => ev({ dropReason: "DOC_MISSING" })),
+      ...Array.from({ length: 3 }, () => ev({ dropCategory: "USER_STOPPED", dropReason: "DOC_MISSING" })),
       ev({ timestampBucket: "2026-11-02T09" }),
     ] as never[];
     const cells = aggregate(events);
@@ -63,5 +65,21 @@ describe("b2g/analyticsLogger", () => {
     expect(sink.rows).toHaveLength(1);
     expect(toBucket(new Date("2026-12-08T05:30:00Z"))).toBe("2026-12-08T14");
     expect([ageGroupOf(null, true), ageGroupOf(5), ageGroupOf(30), ageGroupOf(80)]).toEqual(["PREGNANT", "AGE_0", "AGE_2", "AGE_6P"]);
+  });
+
+  it("이탈 분류: 사유와 분류가 맞아야 하고, 기술 문제·결과 불명은 수요 포기와 따로", async () => {
+    const sink = memorySink();
+    const log = createAnalyticsLogger(sink, vi.fn()).log;
+    await expect(log(ev({ outcome: "HANDED_OFF", dropCategory: "SYSTEM_ERROR", dropReason: "EXT_DISCONNECTED" }))).resolves.toBeTruthy();
+    await expect(log(ev({ outcome: "UNKNOWN", dropCategory: "RESULT_UNKNOWN", dropReason: "RESULT_UNCONFIRMED", stage: "RECOVER" }))).resolves.toBeTruthy();
+    await expect(log(ev({ outcome: "HANDED_OFF", dropCategory: "UNSUPPORTED_HANDOFF", dropReason: "SITE_UNSUPPORTED" }))).resolves.toBeTruthy();
+    // 사유가 분류와 안 맞으면 거부 (예: 시스템 오류를 사용자 중단으로)
+    await expect(log(ev({ dropCategory: "USER_STOPPED", dropReason: "EXT_DISCONNECTED" }))).rejects.toThrow(B2GRejectedError);
+    // 결과 불명은 RESULT_UNKNOWN 으로만
+    await expect(log(ev({ outcome: "UNKNOWN", dropCategory: "USER_STOPPED", dropReason: "USER_ABORT" }))).rejects.toThrow(B2GRejectedError);
+    // 완료는 분류 NONE
+    await expect(log(ev({ outcome: "COMPLETED", dropCategory: "INELIGIBLE", dropReason: "INCOME" }))).rejects.toThrow(B2GRejectedError);
+    const cells = aggregate(sink.rows);
+    expect(new Set(cells.map((c) => c.dropCategory))).toEqual(new Set(["SYSTEM_ERROR", "RESULT_UNKNOWN", "UNSUPPORTED_HANDOFF"]));
   });
 });

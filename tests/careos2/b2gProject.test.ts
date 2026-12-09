@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { memorySink } from "@/b2g/analyticsLogger";
 import { b2gDaily, b2gDb, b2gSink, B2GUnavailableError, logB2G } from "@/lib/server/b2g";
 
-const ev = (over: Record<string, unknown> = {}) => ({ regionCode: "11590", serviceId: "WLF00001188", stage: "AUTH", dropReason: "AUTH_ABORT", ageGroup: "AGE_1", timestampBucket: "2026-12-08T10", ...over });
+const ev = (over: Record<string, unknown> = {}) => ({ regionCode: "11590", serviceId: "WLF00001188", stage: "WAIT_USER", outcome: "CANCELLED", dropCategory: "USER_STOPPED", dropReason: "AUTH_ABORT", ageGroup: "AGE_1", timestampBucket: "2026-12-08T10", ...over });
 const env = { ...process.env };
 afterEach(() => {
   process.env = { ...env };

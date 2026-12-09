@@ -1,7 +1,7 @@
 // B2G 저장소 = 별도 GCP/Firebase 프로젝트 (물리 분리, §6.5).
 //   앱 프로젝트(careos-dev-1103174)        B2G 프로젝트(B2G_PROJECT_ID, 예: careos-b2g-dev)
 //   users·contacts·agent_logs …   ─╳─>   b2g_events/{autoId}  (90일 TTL: expireAt)
-//                                        b2g_aggregates/{month_region_service_stage_reason}  (k<5 숨김)
+//                                        b2g_aggregates/{month_region_service_stage_outcome_category_reason}  (k<5 숨김)
 // · 앱 함수의 서비스 계정에는 B2G 프로젝트의 roles/datastore.user 만 준다 (B2G 쪽에서 앱 DB 로는 권한 없음).
 // · 구청 대시보드는 B2G 프로젝트의 b2g_aggregates 만 읽는다 (개별 이벤트 읽기 권한 없음).
 // · B2G_PROJECT_ID 가 없으면 운영에서는 적재를 멈춘다. 앱 DB 로 대신 쓰는 일은 절대 없다.
@@ -97,7 +97,7 @@ export async function b2gDaily(now = new Date(), deps: { sink?: B2GSink; db?: Fi
     for (let i = 0; i < cells.length; i += 400) {
       const batch = db.batch();
       for (const c of cells.slice(i, i + 400)) {
-        const id = [c.month, c.regionCode, c.serviceId, c.stage, c.dropReason ?? "NONE"].join("_");
+        const id = [c.month, c.regionCode, c.serviceId, c.stage, c.outcome, c.dropCategory, c.dropReason].join("_");
         batch.set(db.collection(B2G_AGGREGATES).doc(id), { ...c, publishedAt: now.toISOString() });
       }
       await batch.commit();

@@ -9,6 +9,7 @@ import { reviewLinks } from "@/lib/reviewLinks";
 import BlogPosts from "@/components/BlogPosts";
 import EmailCompose from "@/components/EmailCompose";
 import IsarangGuideCard from "@/components/IsarangGuideCard";
+import TaskPanel from "@/components/TaskPanel";
 import { canCaptureScreen, IMAGE_ACCEPT, PDF_ACCEPT, shotFromDataUrl, shotFromFile, shotFromScreen, type Shot } from "@/lib/capture";
 import { CameraIcon, ChatIcon, ChevronRightIcon, FileIcon, ImageIcon, LinkIcon, LocateIcon, MicIcon, PlusIcon, ScreenIcon, SearchIcon, SendIcon, StopIcon } from "@/components/icons";
 import { useSpeechInput } from "@/components/useSpeechInput";
@@ -405,6 +406,7 @@ export default function AgentChat({ variant = "page", actions }: { variant?: Age
 
       <div className="flex-1 overflow-y-auto">
         <div className="mx-auto max-w-2xl space-y-3 px-4 pb-4 pt-1">
+          {variant === "page" && <TaskPanel />}
           {topic && !topicSent && (
             <section className="animate-pop-in rounded-[22px] bg-white p-5 shadow-card" aria-label="대화할 대상">
               <div className="flex items-start gap-2.5">

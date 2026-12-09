@@ -1,0 +1,114 @@
+"use client";
+
+// AI 상담 탭의 '내 신청' — 진행 중인 신청 작업의 현재 단계·부모가 할 일·공식 링크·다음 행동.
+// 모델을 쓰지 않는다 (AI 한도·킬스위치와 무관하게 상태 확인·복구·인계가 된다). 제출 버튼은 공식 사이트에서 부모가 누른다.
+import { useCallback, useEffect, useState } from "react";
+import { LinkIcon } from "@/components/icons";
+import { api, badge, card } from "@/lib/ui";
+
+type Machine = { state: string; level: string | null; review: { invalidated: boolean } | null; evidence: { receiptNo?: string; note?: string } | null };
+type Task = { id: string; stateVersion: number; target: { name: string; officialUrl: string }; siteLabel: string; machine: Machine; updatedAt: string };
+
+/** 상태 → 부모에게 보여 줄 말 (현재 단계 · 부모가 할 일) */
+const LABEL: Record<string, { step: string; todo: string; tone: "ok" | "warn" | "plain" }> = {
+  PLAN: { step: "계획", todo: "무엇을 신청할지 정리하고 있어요", tone: "plain" },
+  CHECK: { step: "조건 확인", todo: "지원 조건과 필요 서류를 확인해요", tone: "plain" },
+  EXECUTE: { step: "사전 작성", todo: "공식 사이트에서 신청서를 함께 채워요", tone: "plain" },
+  WAIT_USER: { step: "본인인증", todo: "공식 사이트에서 부모님이 직접 본인인증해 주세요", tone: "warn" },
+  REVIEW: { step: "검토", todo: "채운 내용을 함께 확인해요", tone: "warn" },
+  SUBMIT: { step: "제출", todo: "공식 사이트의 제출 버튼을 부모님이 직접 눌러 주세요", tone: "warn" },
+  VERIFY: { step: "접수 확인", todo: "접수 결과를 확인하고 있어요", tone: "plain" },
+  UNKNOWN: { step: "결과 확인 필요", todo: "제출됐는지 아직 몰라요. 다시 제출하지 말고 신청현황을 먼저 확인해 주세요", tone: "warn" },
+  RECOVERING: { step: "신청현황 확인 중", todo: "공식 사이트 신청현황에서 접수 여부를 확인해 주세요", tone: "warn" },
+  COMPLETED: { step: "접수 확인", todo: "공식 접수를 확인했어요 (지원 결정은 담당 기관이 해요)", tone: "ok" },
+  REVIEW_EXPIRED: { step: "미제출 확인", todo: "제출하지 않은 것을 확인했어요. 다시 시작할 수 있어요", tone: "plain" },
+  HANDED_OFF: { step: "공식 사이트에서 진행", todo: "공식 사이트에서 부모님이 직접 신청해 주세요", tone: "plain" },
+  CANCELLED: { step: "그만둠", todo: "이 신청은 그만뒀어요", tone: "plain" },
+};
+const ACTIVE = ["PLAN", "CHECK", "EXECUTE", "WAIT_USER", "REVIEW", "SUBMIT", "VERIFY", "UNKNOWN", "RECOVERING"];
+
+export default function TaskPanel() {
+  const [tasks, setTasks] = useState<Task[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
+
+  const load = useCallback(() => {
+    api<{ tasks: Task[] }>("/api/agent/tasks")
+      .then((r) => setTasks(r.tasks))
+      .catch(() => setTasks([]));
+  }, []);
+  useEffect(load, [load]);
+
+  const act = async (t: Task, event: Record<string, unknown>) => {
+    setBusy(t.id);
+    setError(null);
+    try {
+      await api(`/api/agent/tasks/${t.id}/events`, { method: "POST", json: { event, stateVersion: t.stateVersion } });
+      load();
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const shown = (tasks ?? []).filter((t) => ACTIVE.includes(t.machine.state) || Date.now() - Date.parse(t.updatedAt) < 3 * 86_400_000);
+  if (!shown.length) return null;
+
+  return (
+    <section className={`${card} p-4`} aria-label="내 신청">
+      <p className="px-1 pb-2 text-[13px] font-bold text-stone-500">내 신청</p>
+      <ul className="space-y-3">
+        {shown.slice(0, 5).map((t) => {
+          const l = LABEL[t.machine.state] ?? LABEL.PLAN;
+          const s = t.machine.state;
+          const btn = "inline-flex h-8 items-center rounded-[10px] bg-stone-100 px-3 text-[12px] font-semibold text-stone-700 transition hover:bg-stone-200 disabled:opacity-40";
+          return (
+            <li key={t.id} className="rounded-[14px] bg-stone-100 p-3">
+              <div className="flex items-start gap-2">
+                <p className="min-w-0 flex-1 text-[14px] font-bold leading-snug text-stone-900">{t.target.name}</p>
+                <span className={badge(l.tone)}>{l.step}</span>
+              </div>
+              <p className="mt-1 text-[12px] leading-relaxed text-stone-600">
+                {l.todo}
+                {s === "REVIEW" && t.machine.review?.invalidated && " — 검토한 뒤 내용이 바뀌어 다시 확인이 필요해요"}
+                {s === "COMPLETED" && t.machine.evidence?.receiptNo && ` · 접수번호 ${t.machine.evidence.receiptNo}`}
+              </p>
+              <div className="mt-2 flex flex-wrap gap-1.5">
+                {t.target.officialUrl && (
+                  <a href={t.target.officialUrl} target="_blank" rel="noopener noreferrer" className={btn}>
+                    <LinkIcon className="mr-1 h-3.5 w-3.5" /> {t.siteLabel}
+                  </a>
+                )}
+                {s === "UNKNOWN" && (
+                  <button type="button" disabled={busy === t.id} className={btn} onClick={() => act(t, { type: "START_RECOVERY" })}>
+                    신청현황 확인 시작
+                  </button>
+                )}
+                {s === "RECOVERING" && (
+                  <>
+                    <button type="button" disabled={busy === t.id} className={btn} onClick={() => act(t, { type: "RECEIPT_CONFIRMED", evidence: { source: "status_page", note: "신청현황에서 접수 확인" } })}>
+                      접수돼 있어요
+                    </button>
+                    <button type="button" disabled={busy === t.id} className={btn} onClick={() => act(t, { type: "NOT_SUBMITTED_CONFIRMED", source: "status_page" })}>
+                      접수 안 돼 있어요
+                    </button>
+                    <button type="button" disabled={busy === t.id} className={btn} onClick={() => act(t, { type: "RECOVERY_FAILED" })}>
+                      확인이 안 돼요
+                    </button>
+                  </>
+                )}
+                {["PLAN", "CHECK", "EXECUTE", "WAIT_USER", "REVIEW"].includes(s) && (
+                  <button type="button" disabled={busy === t.id} className={btn} onClick={() => act(t, { type: "CANCEL" })}>
+                    그만두기
+                  </button>
+                )}
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+      {error && <p className="mt-2 px-1 text-[12px] text-red-600">{error}</p>}
+    </section>
+  );
+}

@@ -18,7 +18,8 @@
   ],
   "host_permissions": [
     "https://www.childcare.go.kr/*",
-    "https://careos-dev-1103174.web.app/*"
+    "https://careos-dev-1103174.web.app/*",
+    "http://localhost:3000/*"
   ],
   "background": {
     "service_worker": "background.js"

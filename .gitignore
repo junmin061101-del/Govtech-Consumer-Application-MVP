@@ -17,3 +17,7 @@ public/extension/
 # 로컬 비밀값 스크립트 (커밋 금지)
 scripts-secret.sh
 *.secret.sh
+
+# Playwright
+/test-results/
+/playwright-report/

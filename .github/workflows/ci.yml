@@ -1,4 +1,4 @@
-# 모든 PR·main 푸시: 타입체크 → 단위·API 테스트 → 에뮬레이터 테스트(규칙·저장소·Functions E2E) → 정적 빌드·번들 검사
+# 모든 PR·main 푸시: 타입체크 → 단위·API 테스트 → 에뮬레이터 테스트(규칙·저장소·Functions E2E) → 확장 프로그램 브라우저 E2E(합성 화면) → 정적 빌드·번들 검사
 name: ci
 on:
   pull_request:
@@ -20,6 +20,8 @@ jobs:
       - run: npm test
       - run: npm run test:emulator
       - run: npm run test:stack
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:browser
       - run: npm run build
         env:
           NEXT_PUBLIC_FIREBASE_PROJECT_ID: demo-careos

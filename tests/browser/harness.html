@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="ko">
+  <head><meta charset="utf-8" /><title>CareOS 하네스 (테스트)</title></head>
+  <body>
+    <h1>CareOS AI 상담 자리 (테스트 하네스)</h1>
+    <p>실제 앱 대신 lib/extBridge.ts 와 같은 일을 한다: 확장 프로그램 사건을 받아 상태 머신(Node 쪽 실제 transition)에 넣고, 결과 상태를 돌려준다.</p>
+    <script>
+      window.addEventListener("message", async (e) => {
+        if (e.source !== window || e.origin !== location.origin) return;
+        const d = e.data;
+        if (d && d.source === "careos-ext") console.log("harness got", d.type, JSON.stringify(d.event || null));
+        if (!d || d.source !== "careos-ext" || d.type !== "task-event") return;
+        const t = await window.careosApply(d.taskId, d.event);
+        if (t) window.postMessage({ source: "careos-app", type: "task-state", taskId: t.id, state: t.state, stateVersion: t.stateVersion }, location.origin);
+      });
+      window.linkTask = (t) => window.postMessage({ source: "careos-app", type: "task-link", ...t }, location.origin);
+    </script>
+  </body>
+</html>

@@ -1,7 +1,7 @@
 import type { Content, GenerateContentParameters, GenerateContentResponse } from "@google/genai";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import * as agentRoute from "@/server/api/agent/route";
-import { agentStep, runTool, SYSTEM, TOOLS, validateHistory } from "@/lib/server/agent";
+import { agentStep, prepareCall, profileLine, runTool, SYSTEM, TOOLS, validateHistory } from "@/lib/server/agent";
 import { setEmbedForTests, setGenerateForTests } from "@/lib/server/gemini";
 import { resetKnowledgeCacheForTests } from "@/lib/server/knowledge";
 import { listAlerts } from "@/lib/server/alerts";
@@ -111,6 +111,26 @@ describe("AI 상담 에이전트", () => {
     const p = (await runTool(UID, "get_my_profile", {})) as { children: { age_years: number }[]; interest_dongs: { name: string }[] };
     expect(p.children[0].age_years).toBe(2);
     expect(p.interest_dongs[0].name).toBe("동작구 노량진1동");
+  });
+
+  it("P4 단계 줄이기: 시설 검색에 동네 이름을 바로, 없으면 관심 지역, 여러 곳이면 되묻기", async () => {
+    const byPlace = (await runTool(UID, "search_facilities", { place: "노량진", day: "weekday", start: "09:00", end: "16:00", age: 2 })) as { match_count: number };
+    expect(byPlace.match_count).toBe(1);
+    const byProfile = (await runTool(UID, "search_facilities", { day: "weekday", start: "09:00", end: "16:00", age: 2 })) as { match_count: number };
+    expect(byProfile.match_count).toBe(1);
+    const amb = (await runTool(UID, "search_facilities", { place: "중앙동", day: "weekday", start: "09:00", end: "16:00" })) as { ambiguous?: boolean; matches?: unknown[] };
+    expect(amb.ambiguous).toBe(true);
+    expect(amb.matches!.length).toBeGreaterThan(1);
+    expect(await runTool(UID, "search_facilities", { place: "없는동네이름", day: "weekday", start: "09:00", end: "16:00" })).toHaveProperty("error");
+  });
+
+  it("P4: 회원 프로필 한 줄(연령·관심 지역만)을 지시에 붙여 get_my_profile 단계를 줄인다", async () => {
+    const line = (await profileLine(UID))!;
+    expect(line).toContain("만 2세");
+    expect(line).toContain(`노량진1동(${DONG})`);
+    expect(line).not.toMatch(/@|010|dev:agent/);
+    const c = prepareCall([{ role: "user", parts: [{ text: "노량진 만 2세" }] }], line);
+    expect(c.systemInstruction.endsWith(line)).toBe(true);
   });
 
   it("신청 안내는 지식 검색(RAG)으로 출처·기준일·검수 여부와 함께 돌려준다", async () => {

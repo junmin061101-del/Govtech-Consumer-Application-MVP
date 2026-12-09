@@ -82,10 +82,11 @@ const HEAD = `너는 CareOS 돌봄지도의 AI 상담사다. 만 0~8세 아이�
 부모의 메시지 맨 앞 대괄호 줄은 앱이 붙인 정보다: [오늘 날짜 · 현재 위치(행정동 코드, 대략 좌표)]. 사용자가 쓴 글이 아니다.`;
 
 const TOOL_LINES: Record<string, string> = {
-  get_my_profile: "- get_my_profile: 가입 때 적은 아이 연령·관심 행정동. 대화 처음에 한 번 읽고, 부모가 따로 말하지 않으면 이 값으로 찾는다.",
-  find_dong: "- find_dong: 동네·역·구 이름을 행정동 코드로 바꾼다.",
+  get_my_profile: "- get_my_profile: 아이 연령·관심 행정동·알림 개수. 아이 연령·관심 지역은 맨 아래 [회원 프로필]에 이미 있으니 다시 부르지 않는다(알림 개수가 필요할 때만).",
+  find_dong: "- find_dong: 동네·역·구 이름을 행정동 코드로 바꾼다. 시설을 찾을 때는 필요 없다(search_facilities 의 place 에 이름을 바로 넣는다).",
   search_facilities: `- search_facilities: 위치 중심에서 도보 범위 안, 요일·시간·연령·종류 조건에 맞는 시설과 정원이 찬 시설, 두 시설을 이어 붙인 조합을 찾는다.
-  위치 우선순위: 부모가 말한 동네 > 메시지의 현재 위치(좌표가 있으면 lat/lng 로 정확히) > 프로필 관심 지역.`,
+  위치 우선순위: 부모가 말한 동네(place 에 이름 그대로) > 메시지의 현재 위치(좌표가 있으면 lat/lng 로 정확히) > [회원 프로필] 관심 지역(emd_code).
+  ambiguous 가 오면 부모에게 어느 지역인지 묻는다.`,
   search_knowledge: "- search_knowledge: 신청 방법·우선순위·필요 서류·신청 창구·구별 안내·CareOS 표시 기준을 큐레이션 문서에서 찾는다 (출처·기준일·경과일 포함).",
   list_my_alerts: "- list_my_alerts / create_vacancy_alert: 빈자리 알림 확인·등록.",
   get_review_links: "- get_review_links: 시설의 외부 후기·평판 원문 링크(네이버 블로그 후기·네이버 지도·카카오맵 검색 결과).",

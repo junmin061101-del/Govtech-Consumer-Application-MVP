@@ -94,11 +94,12 @@ export const TOOLS: FunctionDeclaration[] = [
   {
     name: "search_facilities",
     description:
-      "행정동 중심에서 도보 범위 안 돌봄 시설을 찾는다. 조건에 맞는 시설(가까운 순), 정원이 찬 시설 수, 한 곳으로 시간이 안 될 때의 두 시설 조합을 돌려준다.",
+      "행정동 중심에서 도보 범위 안 돌봄 시설을 찾는다. 위치는 place(동네 이름) 또는 emd_code 중 하나, 둘 다 없으면 회원 관심 지역. 조건에 맞는 시설(가까운 순), 정원이 찬 시설 수, 한 곳으로 시간이 안 될 때의 두 시설 조합을 돌려준다.",
     parametersJsonSchema: {
       type: "object",
       properties: {
-        emd_code: { type: "string", description: "find_dong·get_my_profile·현재 위치에서 얻은 10자리 행정동 코드" },
+        place: { type: "string", description: "동네·역·구 이름(예: '노량진', '상도동', '수원 정자동'). emd_code 를 모를 때 이것만 주면 된다" },
+        emd_code: { type: "string", description: "[회원 프로필]·현재 위치·find_dong 에서 얻은 10자리 행정동 코드" },
         lat: { type: "number", description: "현재 위치 좌표를 중심으로 찾을 때 (메시지 앞 대괄호 줄의 좌표)" },
         lng: { type: "number" },
         age: { type: "integer", minimum: 0, maximum: 8, description: "만 나이. 모르면 생략" },
@@ -108,7 +109,7 @@ export const TOOLS: FunctionDeclaration[] = [
         kinds: { type: "array", items: { type: "string", enum: KIND_ORDER }, description: "시설 종류. 비우면 전체" },
         walk_min: { type: "integer", minimum: 5, maximum: 30, description: "도보 범위(분). 기본 15" },
       },
-      required: ["emd_code", "day", "start", "end"],
+      required: ["day", "start", "end"],
       additionalProperties: false,
     },
   },
@@ -269,6 +270,39 @@ const facilitySummary = (f: Facility, distanceM: number | null, hoursLabel?: str
 
 type ToolInput = Record<string, unknown>;
 
+/** 동네·역·구 이름 → 전국 행정동 후보 (점수 높은 순, 최대 8개) */
+export function findDongs(raw: string): { code: string; name: string; score: number }[] {
+  const q = raw.replace(/\s+/g, "").replace(/역$/, "");
+  if (!q) return [];
+  const r = regionsPayload();
+  const guNames = new Map(r.sigungu.map((g) => [g.code, g.name]));
+  const sidoShort = new Map(r.sido.map((x) => [x.code, x.name.replace(/(특별자치시|특별자치도|통합특별시|특별시|광역시|도)$/, "")]));
+  return r.dongs
+    .map((d) => {
+      const full = `${sidoShort.get(d.code.slice(0, 2)) ?? ""}${(guNames.get(d.sigunguCode) ?? "").replace(/\s+/g, "")}${d.name}`;
+      const base = d.name.replace(/\d*동$/, "").replace(/제\d+$/, "");
+      const score = full === q || d.name === q ? 3 : d.name.startsWith(q) || q.includes(d.name) ? 2 : full.includes(q) || (base.length >= 2 && q.includes(base)) ? 1 : 0;
+      return { d, score };
+    })
+    .filter((x) => x.score > 0)
+    .sort((a, b) => b.score - a.score)
+    .slice(0, 8)
+    .map(({ d, score }) => ({
+      code: d.code,
+      name: `${d.code.startsWith("11") ? "" : `${sidoShort.get(d.code.slice(0, 2))} `}${guNames.get(d.sigunguCode)} ${d.name}`,
+      score,
+    }));
+}
+
+/** 시스템 지시에 붙일 회원 프로필 한 줄 (아이 연령·관심 행정동만. 이름·연락처 없음) — get_my_profile 단계를 줄인다 (P4) */
+export async function profileLine(uid: string): Promise<string | null> {
+  const p = await getProfile(uid);
+  if (!p) return null;
+  const kids = p.children.map((c, i) => `${i + 1}째 ${ageText(currentMonths(c))}(만 ${Math.min(8, ageYears(currentMonths(c)))}세)`).join(", ");
+  const dongs = p.interestDongs.map((code) => `${dongName(code)}(${code})`).join(", ");
+  return `[회원 프로필] 아이: ${kids || "정보 없음"} · 관심 지역: ${dongs || "없음"}. 부모가 따로 말하지 않으면 이 값으로 찾는다.`;
+}
+
 export async function runTool(uid: string, name: string, input: ToolInput): Promise<unknown> {
   switch (name) {
     case "get_my_profile": {
@@ -286,33 +320,25 @@ export async function runTool(uid: string, name: string, input: ToolInput): Prom
     }
 
     case "find_dong": {
-      const q = String(input.query ?? "").replace(/\s+/g, "").replace(/역$/, "");
-      if (!q) return { error: "이름을 알려 주세요" };
-      const r = regionsPayload();
-      const guNames = new Map(r.sigungu.map((g) => [g.code, g.name]));
-      const sidoShort = new Map(r.sido.map((x) => [x.code, x.name.replace(/(특별자치시|특별자치도|통합특별시|특별시|광역시|도)$/, "")]));
-      const scored = r.dongs
-        .map((d) => {
-          const full = `${sidoShort.get(d.code.slice(0, 2)) ?? ""}${(guNames.get(d.sigunguCode) ?? "").replace(/\s+/g, "")}${d.name}`;
-          const base = d.name.replace(/\d*동$/, "").replace(/제\d+$/, "");
-          const score = full === q || d.name === q ? 3 : d.name.startsWith(q) || q.includes(d.name) ? 2 : full.includes(q) || (base && q.includes(base)) ? 1 : 0;
-          return { d, score };
-        })
-        .filter((x) => x.score > 0)
-        .sort((a, b) => b.score - a.score)
-        .slice(0, 8);
-      return {
-        matches: scored.map(({ d }) => ({
-          emd_code: d.code,
-          name: `${d.code.startsWith("11") ? "" : `${sidoShort.get(d.code.slice(0, 2))} `}${guNames.get(d.sigunguCode)} ${d.name}`,
-        })),
-      };
+      const q = String(input.query ?? "");
+      if (!q.trim()) return { error: "이름을 알려 주세요" };
+      return { matches: findDongs(q).map((x) => ({ emd_code: x.code, name: x.name })) };
     }
 
     case "search_facilities": {
-      const emd = String(input.emd_code ?? "");
+      // 위치: emd_code > place(동네 이름) > 회원 관심 지역. 이름이 여러 곳에 맞으면 고르게 돌려준다 (단계 줄이기, P4)
+      let emd = String(input.emd_code ?? "");
+      if (!dongByCode(emd) && typeof input.place === "string" && input.place.trim()) {
+        const found = findDongs(input.place);
+        if (!found.length) return { error: `'${input.place}' 동네를 찾지 못했어요. 다른 이름으로 알려 주세요` };
+        const top = found.filter((x) => x.score === found[0].score);
+        if (top.length > 1 && new Set(top.map((x) => x.code.slice(0, 5))).size > 1)
+          return { ambiguous: true, note: "여러 지역에 같은 이름이 있어요. 부모에게 어느 곳인지 물어본 뒤 emd_code 로 다시 찾으세요", matches: top.map((x) => ({ emd_code: x.code, name: x.name })) };
+        emd = found[0].code;
+      }
+      if (!dongByCode(emd)) emd = (await getProfile(uid))?.interestDongs[0] ?? "";
       const d = dongByCode(emd);
-      if (!d) return { error: "행정동 코드가 올바르지 않아요. find_dong 으로 먼저 찾아 주세요" };
+      if (!d) return { error: "어느 동네에서 찾을지 알려 주세요" };
       // 현재 위치 좌표를 주면 그 지점을 중심으로 (국내 범위 안일 때만)
       const lat = Number(input.lat);
       const lng = Number(input.lng);
@@ -522,15 +548,16 @@ export function maskForLlm(history: Content[]): Content[] {
 }
 
 /** 이번 호출에 보낼 기록·지시·도구 (P4: 오래된 질문 줄이기 + 질문에 필요한 묶음만) */
-export function prepareCall(history: Content[]) {
+export function prepareCall(history: Content[], profile: string | null = null) {
   const contents = compactHistory(history);
   const groups = selectGroups(contents);
   const names = new Set(toolNamesFor(groups));
-  return { contents, groups, systemInstruction: buildSystem(groups), tools: TOOLS.filter((t) => names.has(t.name!)) };
+  const system = buildSystem(groups);
+  return { contents, groups, systemInstruction: profile ? `${system}\n\n${profile}` : system, tools: TOOLS.filter((t) => names.has(t.name!)) };
 }
 
 export async function agentStep(uid: string, history: Content[]): Promise<StepResult> {
-  const call = prepareCall(history);
+  const call = prepareCall(history, await profileLine(uid).catch(() => null));
   // 비용·한도는 aiGateway 가 본다 (호출 문맥: 상담 라우트의 withAiContext)
   const res = await aiGenerate({
     model: GEMINI_MODEL(),

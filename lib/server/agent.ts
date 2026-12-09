@@ -271,7 +271,7 @@ const facilitySummary = (f: Facility, distanceM: number | null, hoursLabel?: str
 type ToolInput = Record<string, unknown>;
 
 /** 시도 이름 → 짧은 이름 (경상북도 → 경북) */
-const SIDO_SHORT: Record<string, string> = { 경상북도: "경북", 경상남도: "경남", 충청북도: "충북", 충청남도: "충남", 전라남도: "전남", 전라북도: "전북", 전북특별자치도: "전북" };
+const SIDO_SHORT: Record<string, string> = { 전남광주통합특별시: "전남광주", 경상북도: "경북", 경상남도: "경남", 충청북도: "충북", 충청남도: "충남", 전라남도: "전남", 전라북도: "전북", 전북특별자치도: "전북" };
 const sidoShortName = (n: string) => SIDO_SHORT[n] ?? n.replace(/(특별자치시|특별자치도|통합특별시|특별시|광역시|도)$/, "");
 /** 시군구 이름 → 알아볼 낱말 ("수원시 장안구" → 수원·장안, "강남구" → 강남) */
 const sigunguWords = (n: string) => n.split(/\s+/).map((w) => w.replace(/(시|군|구)$/, "")).filter((w) => w.length >= 2);
@@ -287,20 +287,34 @@ export function findDongs(raw: string): { code: string; name: string; score: num
   const r = regionsPayload();
   const guNames = new Map(r.sigungu.map((g) => [g.code, g.name]));
   const sidoShort = new Map(r.sido.map((x) => [x.code, sidoShortName(x.name)]));
-  const regionWords = (d: { code: string; sigunguCode: string }) => [sidoShort.get(d.code.slice(0, 2)) ?? "", ...sigunguWords(guNames.get(d.sigunguCode) ?? "")].filter((w) => w.length >= 2);
+  // 합친 시도 이름(전남광주)은 두 낱말로도 알아본다
+  const sidoWords = (short: string) => (short.length === 4 ? [short, short.slice(0, 2), short.slice(2)] : [short]);
+  const regionWords = (d: { code: string; sigunguCode: string }) =>
+    [...sidoWords(sidoShort.get(d.code.slice(0, 2)) ?? ""), ...sigunguWords(guNames.get(d.sigunguCode) ?? "")].filter((w) => w.length >= 2);
   // 질문에 든 지역 낱말 (어느 행정동의 시도·시군구 낱말이든)
   const allWords = new Set<string>();
   for (const d of r.dongs) for (const w of regionWords(d)) allWords.add(w);
-  // 앞에 나온 지역 낱말부터, 서로 맞는 것만 차례로 적용한다 ("경주 황남동" 의 '남동'은 인천 남동구가 아님)
-  const hinted = [...allWords].filter((w) => q.includes(w)).sort((x, y) => q.indexOf(x) - q.indexOf(y) || y.length - x.length);
   const has = (d: (typeof r.dongs)[number], w: string) => regionWords(d).some((x) => x === w || x.startsWith(w) || w.startsWith(x));
   let pool = r.dongs;
   let dongQ = q;
-  for (const w of hinted) {
-    const next = pool.filter((d) => has(d, w));
-    if (!next.length) continue;
-    pool = next;
-    dongQ = dongQ.replace(new RegExp(`${w}(특별자치시|특별자치도|특별시|광역시|시|군|구|도)?`), "");
+  const tokens = raw.trim().replace(/역$/, "").split(/\s+/).filter(Boolean);
+  if (tokens.length > 1) {
+    // 띄어 쓴 질문: 마지막 낱말이 동네, 앞 낱말들은 시도·시군구 힌트 ("고양 일산 주엽동" → 고양·일산 안의 주엽동)
+    dongQ = tokens.at(-1)!;
+    for (const t of tokens.slice(0, -1)) {
+      const w = t.replace(/(특별자치시|특별자치도|특별시|광역시|시|군|구|도)$/, "") || t;
+      const next = pool.filter((d) => has(d, w));
+      if (next.length) pool = next;
+    }
+  } else {
+    // 붙여 쓴 질문: 앞에 나온 지역 낱말부터, 서로 맞는 것만 차례로 ("경주황남동" 의 '남동'은 인천 남동구가 아님)
+    const hinted = [...allWords].filter((w) => q.includes(w)).sort((x, y) => q.indexOf(x) - q.indexOf(y) || y.length - x.length);
+    for (const w of hinted) {
+      const next = pool.filter((d) => has(d, w));
+      if (!next.length) continue;
+      pool = next;
+      dongQ = dongQ.replace(new RegExp(`${w}(특별자치시|특별자치도|특별시|광역시|시|군|구|도)?`), "");
+    }
   }
   if (!dongQ) dongQ = q;
   const unnumbered = (n: string) => n.replace(/제?\d+(?:\.\d+)?(동|가)$/, "$1");

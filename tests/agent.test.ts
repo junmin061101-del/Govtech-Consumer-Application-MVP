@@ -131,6 +131,12 @@ describe("AI 상담 에이전트", () => {
     expect(names("부산 해운대구 우동")[0]).toBe("부산 해운대구 우1동");
     expect(names("강남구 대치동").every((n) => n.startsWith("강남구 대치"))).toBe(true); // 안동 강남동 제외
     expect(names("노형동")[0]).toBe("제주 제주시 노형동");
+    expect(names("고양 일산 주엽동")[0]).toMatch(/고양시 일산서구 주엽1동$/); // '일산'은 구 힌트, 일산1동 아님
+    expect(names("성남 분당 정자동")[0]).toBe("경기 성남시 분당구 정자동");
+    expect(names("인천 남동구 구월동")[0]).toMatch(/인천 남동구 구월1동$/);
+    expect(names("경주황남동").every((n) => n.startsWith("경북 경주시"))).toBe(true);
+    expect(names("광주 수완동")[0]).toMatch(/광산구 수완동$/); // 합친 시도(전남광주)의 '광주'
+    expect(names("포항 양덕동")).toEqual([]); // 자료에 없는 동은 다른 도시(창원 양덕동)로 새지 않고 못 찾음
     expect(names("정자동").filter((n) => n.includes("성남") || n.includes("수원")).length).toBeGreaterThan(1);
     expect(findDongs("대구 북구 국우동")[0].name).toBe("대구 북구 국우동");
     expect(names("경주 황남동").every((n) => n.startsWith("경북 경주시"))).toBe(true);

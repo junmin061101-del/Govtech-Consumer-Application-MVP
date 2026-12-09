@@ -1,7 +1,7 @@
 // 회원가입 필수 가드 (정적 호스팅이라 서버 리디렉션 대신 클라이언트에서 판단한다).
 // API 는 요청마다 따로 권한을 확인하므로, 이 가드는 화면 이동만 맡는다.
 
-export const PUBLIC_PATHS = ["/login", "/terms", "/privacy"];
+export const PUBLIC_PATHS = ["/login", "/find-account", "/terms", "/privacy"];
 
 const isPublic = (path: string) => PUBLIC_PATHS.some((p) => path === p || path.startsWith(`${p}/`));
 

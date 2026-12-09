@@ -6,9 +6,10 @@ export function GET(req: Request) {
   return handle(async () => {
     const s = await sessionFrom(req);
     if (!s) return json({ user: null, profile: null, flags: await flags() });
+    const profile = await getProfileView(s.uid);
     return json({
-      user: { uid: s.uid, nickname: anonNickname(s.uid), isAdmin: isAdmin(s.uid, s.email), onboarded: s.onboarded },
-      profile: await getProfileView(s.uid),
+      user: { uid: s.uid, nickname: profile?.nickname ?? anonNickname(s.uid), isAdmin: isAdmin(s.uid, s.email), onboarded: s.onboarded },
+      profile,
       flags: await flags(),
     });
   });

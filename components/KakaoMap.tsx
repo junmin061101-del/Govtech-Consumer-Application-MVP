@@ -20,6 +20,8 @@ interface Props {
 }
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
+const MIN_FIT_PX = 160;
+
 export default function KakaoMap({
   matches,
   selectedId,
@@ -37,6 +39,9 @@ export default function KakaoMap({
   const mapRef = useRef<any>(null);
   const pins = useRef<any[]>([]);
   const area = useRef<any[]>([]);
+  // 지도가 작을 때 미뤄 둔 '원에 맞추기'
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const pendingFit = useRef<any>(null);
   const [ready, setReady] = useState(false);
   const [error, setError] = useState<string | null>(KAKAO_KEY ? null : "no-key");
 
@@ -74,6 +79,12 @@ export default function KakaoMap({
         // 시설 상세가 열려 지도가 작아지면 선택한 시설을 다시 가운데로
         ro = new ResizeObserver(() => {
           map.relayout();
+          // 지도가 아주 작을 때(조건 창이 열려 있을 때) 검색했으면, 다시 커질 때 원(이동 범위)에 맞춘다
+          const fit = pendingFit.current;
+          if (fit && box.current && box.current.clientHeight >= MIN_FIT_PX) {
+            pendingFit.current = null;
+            map.setBounds(fit, 24, 24, 24, 24);
+          }
           const sel = selectedRef.current;
           if (sel) map.setCenter(new kakao.maps.LatLng(sel.lat, sel.lng));
         });
@@ -148,7 +159,12 @@ export default function KakaoMap({
     circle.setMap(map);
     marker.setMap(map);
     area.current = [circle, marker];
-    map.setBounds(circle.getBounds(), 24, 24, 24, 24);
+    // 지도가 너무 작으면(조건 창이 덮은 상태) 지금 맞추면 전국이 보일 만큼 멀어진다 → 커질 때 맞춘다
+    if ((box.current?.clientHeight ?? 0) < MIN_FIT_PX) pendingFit.current = circle.getBounds();
+    else {
+      pendingFit.current = null;
+      map.setBounds(circle.getBounds(), 24, 24, 24, 24);
+    }
   }, [ready, center, radiusM]);
 
   // 선택한 시설로 이동

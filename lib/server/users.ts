@@ -5,6 +5,9 @@ import {
   nicknameFromSeed,
   PRIVACY_VERSION,
   TERMS_VERSION,
+  nicknameKey,
+  validateAvatar,
+  validateNickname,
   validateProfileInput,
   type Profile,
   type ProfileInput,
@@ -74,11 +77,19 @@ export async function signup(uid: string, input: SignupInput): Promise<Profile> 
     updatedAt: now,
   };
   await store().set(USERS, uid, profile as unknown as Record<string, unknown>);
+  // 자동 닉네임도 자리를 잡아 둔다 (다른 회원이 같은 이름으로 바꾸지 못하게)
+  await store().set(NICKNAMES, nicknameKey(profile.nickname), { uid, at: now });
   if (phone) await store().set(CONTACTS, uid, { phone, verified_at: now });
   return profile;
 }
 
+export const NICKNAMES = "nicknames";
+
 export interface ProfileUpdate {
+  /** 직접 정한 닉네임 (중복 불가) */
+  nickname?: string;
+  /** 프로필 사진 data URL, null 이면 지우기 */
+  avatar?: string | null;
   children?: { months: number }[];
   interestDongs?: string[];
   notify?: boolean;
@@ -123,6 +134,28 @@ export async function updateProfile(uid: string, patch: ProfileUpdate): Promise<
     if (!patch.aiLog) await deleteAgentLogs(uid);
   }
 
+  if (patch.avatar !== undefined) {
+    const a = validateAvatar(patch.avatar);
+    if (!a.ok) throw new HttpError(400, a.error);
+    next.avatar = a.value;
+  }
+
+  if (patch.nickname !== undefined && patch.nickname !== cur.nickname) {
+    const n = validateNickname(patch.nickname);
+    if (!n.ok) throw new HttpError(400, n.error);
+    // 다른 회원과 겹치지 않게 이름 자리를 예약한다 (자동 닉네임도 예약된 것으로 본다)
+    const key = nicknameKey(n.value);
+    await store().transact(async (tx) => {
+      const owner = await tx.get<{ uid: string }>(NICKNAMES, key);
+      if (owner && owner.uid !== uid) throw new HttpError(409, "이미 쓰는 닉네임이에요");
+      tx.set(NICKNAMES, key, { uid, at: next.updatedAt });
+    });
+    if (nicknameKey(cur.nickname) !== key) await store().delete(NICKNAMES, nicknameKey(cur.nickname)).catch(() => undefined);
+    next.nickname = n.value;
+    // 리뷰 쓰기 규칙이 토큰의 닉네임과 비교하므로 로그인 정보의 닉네임도 바꾼다 (화면은 토큰을 새로 받는다)
+    await authBackend().setOnboarded(uid, n.value);
+  }
+
   await store().set(USERS, uid, next as unknown as Record<string, unknown>);
   return next;
 }
@@ -153,6 +186,8 @@ export async function withdraw(uid: string): Promise<void> {
   const s = store();
   // 대화 로그는 가명 키로 찾으므로 솔트를 지우기 전에 먼저 지운다
   await deleteAgentLogs(uid);
+  const prof = await getProfile(uid);
+  if (prof) await s.delete(NICKNAMES, nicknameKey(prof.nickname)).catch(() => undefined);
   await s.delete(USERS, uid);
   await s.delete(CONTACTS, uid);
   await s.delete(PHONE_VERIFICATIONS, uid);

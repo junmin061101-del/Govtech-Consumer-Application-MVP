@@ -27,6 +27,8 @@ export interface Consent {
 
 export interface Profile {
   nickname: string;
+  /** 프로필 사진 (작게 줄인 JPEG data URL, 40KB 이하). 없으면 null */
+  avatar?: string | null;
   children: ChildAge[];
   /** 관심 행정동 코드 1~2개 */
   interestDongs: string[];
@@ -98,6 +100,29 @@ const ADJ = ["포근한", "다정한", "씩씩한", "느긋한", "반짝이는",
 const NOUN = ["다람쥐", "고래", "참새", "토끼", "부엉이", "펭귄", "수달", "코알라", "판다", "돌고래"];
 
 /** 자동 생성 익명 닉네임. seed 는 서버가 uid 를 비밀값으로 해시한 바이트 */
+/** 직접 정한 닉네임 검사: 2~12자 한글·영문·숫자·공백·_, 연락처·이메일처럼 보이거나 운영자 사칭이면 거절 */
+export const NICKNAME_RE = /^[가-힣A-Za-z0-9_ ]{2,12}$/;
+const RESERVED = /(관리자|운영자|careos|케어오에스|admin|구청|공무원)/i;
+export function validateNickname(raw: unknown): { ok: true; value: string } | { ok: false; error: string } {
+  const v = String(raw ?? "").replace(/\s+/g, " ").trim();
+  if (!NICKNAME_RE.test(v)) return { ok: false, error: "닉네임은 한글·영문·숫자 2~12자로 지어 주세요" };
+  if (/\d{5,}/.test(v.replace(/\s/g, ""))) return { ok: false, error: "연락처처럼 보이는 숫자는 쓸 수 없어요" };
+  if (RESERVED.test(v)) return { ok: false, error: "쓸 수 없는 단어가 들어 있어요" };
+  return { ok: true, value: v };
+}
+export const nicknameKey = (v: string) => v.replace(/\s+/g, "").toLowerCase();
+
+/** 프로필 사진: 브라우저에서 줄인 JPEG data URL, 40KB 이하 */
+export const AVATAR_MAX_BYTES = 40_000;
+export function validateAvatar(raw: unknown): { ok: true; value: string | null } | { ok: false; error: string } {
+  if (raw === null) return { ok: true, value: null };
+  const v = String(raw ?? "");
+  const m = v.match(/^data:image\/(jpeg|webp);base64,([A-Za-z0-9+/=]+)$/);
+  if (!m) return { ok: false, error: "사진 형식이 올바르지 않아요" };
+  if ((m[2].length * 3) / 4 > AVATAR_MAX_BYTES) return { ok: false, error: "사진이 너무 커요" };
+  return { ok: true, value: v };
+}
+
 export function nicknameFromSeed(seed: Uint8Array): string {
   const n = ((seed[2] << 8) | seed[3]) % 1000;
   return `${ADJ[seed[0] % ADJ.length]} ${NOUN[seed[1] % NOUN.length]} ${String(n).padStart(3, "0")}`;

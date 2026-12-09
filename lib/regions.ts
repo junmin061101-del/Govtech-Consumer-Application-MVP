@@ -29,12 +29,15 @@ export interface RegionsPayload {
   attribution: string;
 }
 
+/** 지역 데이터가 바뀌면 올린다 → 브라우저·CDN 이 하루 캐시한 옛 목록(서울만)을 바로 버린다 */
+export const REGIONS_VERSION = "20261001-kr";
+
 let cache: Promise<RegionsPayload> | null = null;
 
 /** 브라우저에서 지역 목록을 한 번만 받아 둔다. */
 export function loadRegions(): Promise<RegionsPayload> {
   if (!cache) {
-    cache = fetch("/api/regions").then(async (r) => {
+    cache = fetch(`/api/regions?v=${REGIONS_VERSION}`).then(async (r) => {
       if (!r.ok) {
         cache = null;
         throw new Error("지역 정보를 불러오지 못했어요");

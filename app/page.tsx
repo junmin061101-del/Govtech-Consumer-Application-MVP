@@ -250,8 +250,10 @@ function MapApp({ profile, regions, flags }: { profile: ProfileView | null; regi
     setDraft((f) => ({ ...f, ...patch }));
   }, []);
 
-  const onSearch = useCallback(() => {
-    setFilters(draft);
+  const onSearch = useCallback((patch?: Partial<Filters>) => {
+    const next = { ...draft, ...patch };
+    if (patch) setDraft(next);
+    setFilters(next);
     setSelectedId(null);
     setSearchSeq((n) => n + 1);
   }, [draft]);
@@ -311,8 +313,13 @@ function MapApp({ profile, regions, flags }: { profile: ProfileView | null; regi
     [filters],
   );
 
+  // 지도에서 찍으면 그 위치로 바로 검색한다
   const onPick = useCallback((pos: { lat: number; lng: number }) => {
-    setDraft((f) => ({ ...f, center: { ...pos, label: "선택한 위치" } }));
+    const center = { ...pos, label: "선택한 위치" };
+    setDraft((f) => ({ ...f, center }));
+    setFilters((f) => ({ ...f, center }));
+    setSelectedId(null);
+    setSearchSeq((n) => n + 1);
     setPickMode(false);
   }, []);
 
@@ -382,6 +389,16 @@ function MapApp({ profile, regions, flags }: { profile: ProfileView | null; regi
           initialCenter={initialCenter}
           onBounds={onBounds}
         />
+        {pickMode && (
+          <div className="pointer-events-none absolute inset-x-0 top-3 z-30 flex justify-center px-3">
+            <div className="pointer-events-auto flex items-center gap-3 rounded-full bg-stone-900 py-2 pl-4 pr-2 text-[13px] font-semibold text-white shadow-float">
+              지도를 탭해서 위치를 고르세요
+              <button type="button" onClick={() => setPickMode(false)} className="h-7 rounded-full bg-white/15 px-3 text-[12px] transition hover:bg-white/25">
+                취소
+              </button>
+            </div>
+          </div>
+        )}
         <div className="absolute right-3 top-3 z-20 flex flex-col items-end gap-1">
           <button
             onClick={onHere}

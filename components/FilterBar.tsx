@@ -28,7 +28,8 @@ interface Props {
   availableKinds: FacilityKind[];
   /** 조건을 바꿨지만 아직 검색을 누르지 않은 상태 */
   dirty: boolean;
-  onSearch: () => void;
+  /** patch 를 주면 그 값까지 반영해 바로 검색한다 (입력한 장소 이름 등) */
+  onSearch: (patch?: Partial<Filters>) => void;
   /** 관심 지역(행정동) 빠른 선택 */
   quickPlaces: QuickPlace[];
   /** 장소 검색 기준점 (지도 중심) */
@@ -60,14 +61,33 @@ export default function FilterBar({
 }: Props) {
   const [open, setOpen] = useState<Section | null>(null);
   useEffect(() => onPanelChange?.(open !== null), [open, onPanelChange]);
+  // '지도에서 찍기'를 켜면 패널을 접어 지도를 보이게 한다
+  useEffect(() => {
+    if (pickMode) setOpen(null);
+  }, [pickMode]);
+  // 장소 입력칸 (패널의 '이 조건으로 검색'도 입력한 글을 반영하도록 여기서 들고 있다)
+  const [placeQ, setPlaceQ] = useState("");
+  const [placeMsg, setPlaceMsg] = useState<string | null>(null);
 
   const toggle = (s: Section) => {
     setOpen((cur) => (cur === s ? null : s));
     if (s !== "place") onPickMode(false);
   };
 
-  const search = () => {
-    onSearch();
+  const search = async () => {
+    // 장소 이름만 쳐 놓고 목록에서 고르지 않았으면 첫 결과로 정한다
+    let patch: Partial<Filters> | undefined;
+    if (open === "place" && placeQ.trim().length >= 2) {
+      const hit = (await searchPlaces(placeQ.trim(), searchCenter).catch(() => []))[0];
+      if (!hit) {
+        setPlaceMsg(`'${placeQ.trim()}' 검색 결과가 없어요. 다른 이름으로 찾아 주세요`);
+        return;
+      }
+      patch = { center: { lat: hit.lat, lng: hit.lng, label: hit.label } };
+      setPlaceQ("");
+    }
+    setPlaceMsg(null);
+    onSearch(patch);
     onPickMode(false);
     setOpen(null);
   };
@@ -146,11 +166,20 @@ export default function FilterBar({
               onPickMode={onPickMode}
               quickPlaces={quickPlaces}
               searchCenter={searchCenter}
+              q={placeQ}
+              setQ={setPlaceQ}
+              notFound={placeMsg}
+              onEnter={search}
             />
           )}
 
           <button onClick={search} className={`${primaryBtn} mt-4`}>
             이 조건으로 검색
+          </button>
+          {/* 접기 손잡이: 어디를 눌러야 닫히는지 보이게 */}
+          <button type="button" onClick={() => setOpen(null)} aria-label="조건 창 접기" className="mt-2 flex w-full flex-col items-center gap-1 pt-1 text-[12px] font-semibold text-stone-400 transition hover:text-stone-600">
+            <span aria-hidden className="h-1 w-10 rounded-full bg-stone-300" />
+            접기
           </button>
         </div>
       )}
@@ -258,8 +287,16 @@ function PlaceSection({
   onPickMode,
   quickPlaces,
   searchCenter,
-}: Pick<Props, "filters" | "onChange" | "pickMode" | "onPickMode" | "quickPlaces" | "searchCenter">) {
-  const [q, setQ] = useState("");
+  q,
+  setQ,
+  notFound,
+  onEnter,
+}: Pick<Props, "filters" | "onChange" | "pickMode" | "onPickMode" | "quickPlaces" | "searchCenter"> & {
+  q: string;
+  setQ: (v: string) => void;
+  notFound: string | null;
+  onEnter: () => void;
+}) {
   const [hits, setHits] = useState<PlaceHit[]>([]);
   const [msg, setMsg] = useState<string | null>(null);
   const seq = useRef(0);
@@ -294,11 +331,19 @@ function PlaceSection({
         <input
           value={q}
           onChange={(e) => setQ(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" && !e.nativeEvent.isComposing) {
+              e.preventDefault();
+              onEnter();
+            }
+          }}
+          enterKeyHint="search"
           placeholder="집·직장·역 이름 검색 (예: 시청역)"
           className={input}
         />
+        {/* 목록은 패널 안에 펼친다 (패널 밖으로 넘치면 잘려 안 보이던 문제) */}
         {hits.length > 0 && (
-          <ul className="absolute z-20 mt-1.5 max-h-56 w-full animate-pop-in overflow-auto rounded-[16px] bg-white py-1 shadow-float">
+          <ul className="mt-1.5 max-h-56 w-full animate-pop-in overflow-auto rounded-[16px] border border-stone-100 bg-white py-1">
             {hits.map((h) => (
               <li key={`${h.label}${h.lat}`}>
                 <button
@@ -352,7 +397,7 @@ function PlaceSection({
         </div>
       </div>
       {pickMode && <p className="text-xs text-emerald-700">지도를 탭하면 그 위치가 선택돼요.</p>}
-      {msg && <p className="text-xs text-red-600">{msg}</p>}
+      {(msg || notFound) && <p className="text-xs text-red-600">{notFound ?? msg}</p>}
 
       <div>
         <p className="mb-2 text-[13px] font-semibold text-stone-500">이동 범위</p>

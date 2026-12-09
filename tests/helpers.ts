@@ -4,6 +4,9 @@ import { resetStoreForTests } from "@/lib/server/store";
 let auth = useTestAuth();
 
 /** 빈 메모리 저장소 + 테스트용 인증 (토큰 "test:<uid>") */
+/** 현재 테스트 인증 백엔드 (계정 추가·조회용) */
+export const testAuth = () => auth;
+
 export const fresh = () => {
   resetStoreForTests();
   auth = useTestAuth();

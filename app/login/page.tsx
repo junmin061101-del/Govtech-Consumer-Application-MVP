@@ -4,7 +4,6 @@ import { FirebaseError } from "firebase/app";
 import {
   createUserWithEmailAndPassword,
   sendEmailVerification,
-  sendPasswordResetEmail,
   signInWithCustomToken,
   signInWithEmailAndPassword,
 } from "firebase/auth";
@@ -64,17 +63,6 @@ export default function Login() {
     } catch (err) {
       setMsg(authMessage(err));
       setBusy(false);
-    }
-  };
-
-  const reset = async () => {
-    setMsg(null);
-    if (!email.trim()) return setMsg("비밀번호를 재설정할 이메일을 먼저 적어 주세요");
-    try {
-      await sendPasswordResetEmail(auth(), email.trim());
-      setMsg("비밀번호 재설정 메일을 보냈어요 (가입한 이메일인 경우)");
-    } catch (err) {
-      setMsg(authMessage(err));
     }
   };
 
@@ -145,9 +133,9 @@ export default function Login() {
             </button>
           </form>
           {mode === "signin" && (
-            <button className="block w-full text-center text-[13px] font-semibold text-stone-500" onClick={reset}>
-              비밀번호를 잊었어요
-            </button>
+            <Link href="/find-account" className="block w-full text-center text-[13px] font-semibold text-stone-500">
+              아이디·비밀번호를 잊었어요
+            </Link>
           )}
         </section>
 

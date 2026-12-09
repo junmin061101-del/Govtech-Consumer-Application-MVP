@@ -35,7 +35,7 @@ export interface PlaceHit {
   lng: number;
 }
 
-/** 기준점(지도 중심) 반경 6km 안에서 키워드 검색 */
+/** 키워드 검색 — 전국에서 찾고(반경 제한 없음), 기준점은 정렬 힌트로만 쓴다 */
 export async function searchPlaces(query: string, center: { lat: number; lng: number }): Promise<PlaceHit[]> {
   const kakao = await loadKakao();
   return new Promise((resolve) => {
@@ -52,7 +52,7 @@ export async function searchPlaces(query: string, center: { lat: number; lng: nu
           })),
         );
       },
-      { location: new kakao.maps.LatLng(center.lat, center.lng), radius: 6000 },
+      { location: new kakao.maps.LatLng(center.lat, center.lng), sort: kakao.maps.services.SortBy.ACCURACY },
     );
   });
 }

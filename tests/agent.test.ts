@@ -1,7 +1,7 @@
 import type { Content, GenerateContentParameters, GenerateContentResponse } from "@google/genai";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import * as agentRoute from "@/server/api/agent/route";
-import { agentStep, prepareCall, profileLine, routeModel, runTool, SYSTEM, TOOLS, validateHistory } from "@/lib/server/agent";
+import { agentStep, findDongs, prepareCall, profileLine, routeModel, runTool, SYSTEM, TOOLS, validateHistory } from "@/lib/server/agent";
 import { setEmbedForTests, setGenerateForTests } from "@/lib/server/gemini";
 import { resetKnowledgeCacheForTests } from "@/lib/server/knowledge";
 import { listAlerts } from "@/lib/server/alerts";
@@ -122,6 +122,31 @@ describe("AI 상담 에이전트", () => {
     expect(amb.ambiguous).toBe(true);
     expect(amb.matches!.length).toBeGreaterThan(1);
     expect(await runTool(UID, "search_facilities", { place: "없는동네이름", day: "weekday", start: "09:00", end: "16:00" })).toHaveProperty("error");
+  });
+
+  it("동네 이름 찾기: 시·구 이름이 있으면 그 안에서, 번호 없는 이름은 번호 동까지 (평가에서 찾은 오류)", () => {
+    const names = (q: string) => findDongs(q).map((x) => x.name);
+    expect(names("수원 정자동").length).toBeGreaterThan(0);
+    expect(names("수원 정자동").every((n) => n.includes("수원"))).toBe(true); // 성남 분당 정자동으로 새지 않는다
+    expect(names("부산 해운대구 우동")[0]).toBe("부산 해운대구 우1동");
+    expect(names("강남구 대치동").every((n) => n.startsWith("강남구 대치"))).toBe(true); // 안동 강남동 제외
+    expect(names("노형동")[0]).toBe("제주 제주시 노형동");
+    expect(names("정자동").filter((n) => n.includes("성남") || n.includes("수원")).length).toBeGreaterThan(1);
+    expect(findDongs("대구 북구 국우동")[0].name).toBe("대구 북구 국우동");
+    expect(names("경주 황남동").every((n) => n.startsWith("경북 경주시"))).toBe(true);
+  });
+
+  it("검색 중심: 행정동 면적 중심이 아니라 그 동 시설들의 평균 위치 (넓은 동에서 0건 방지)", async () => {
+    // 노량진1동 면적 중심에서 떨어진 곳에 시설 3곳(기본 1 + 2) → 도보 5분으로도 찾혀야 한다
+    const far = NORYANGJIN; // 노량진1동 안, 면적 중심에서 약 600m
+    for (let i = 0; i < 2; i++) {
+      const f = normalizeRow({ STCODE: `far${i}`, CRNAME: `먼곳어린이집${i}`, CRSTATUSNAME: "정상", CRCAPAT: "20", CRCHCNT: "15", LA: String(far.lat + i * 0.0002), LO: String(far.lng), CLASS_CNT_02: 1, DATASTDRDT: new Date().toISOString().slice(0, 10) })!;
+      const loc = locate(f, new Date().toISOString());
+      if (loc?.emdCode === DONG) await store().set(FACILITIES, loc.id, loc);
+    }
+    const r = (await runTool(UID, "search_facilities", { emd_code: DONG, walk_min: 5, day: "weekday", start: "09:00", end: "16:00", age: 2 })) as { matches: { name: string }[] };
+    expect(r.matches.map((m) => m.name).join()).toContain("먼곳어린이집");
+    expect(r.matches.map((m) => m.name)).toContain("햇살어린이집");
   });
 
   it("P4: 회원 프로필 한 줄(연령·관심 지역만)을 지시에 붙여 get_my_profile 단계를 줄인다", async () => {

@@ -270,18 +270,52 @@ const facilitySummary = (f: Facility, distanceM: number | null, hoursLabel?: str
 
 type ToolInput = Record<string, unknown>;
 
-/** 동네·역·구 이름 → 전국 행정동 후보 (점수 높은 순, 최대 8개) */
+/** 시도 이름 → 짧은 이름 (경상북도 → 경북) */
+const SIDO_SHORT: Record<string, string> = { 경상북도: "경북", 경상남도: "경남", 충청북도: "충북", 충청남도: "충남", 전라남도: "전남", 전라북도: "전북", 전북특별자치도: "전북" };
+const sidoShortName = (n: string) => SIDO_SHORT[n] ?? n.replace(/(특별자치시|특별자치도|통합특별시|특별시|광역시|도)$/, "");
+/** 시군구 이름 → 알아볼 낱말 ("수원시 장안구" → 수원·장안, "강남구" → 강남) */
+const sigunguWords = (n: string) => n.split(/\s+/).map((w) => w.replace(/(시|군|구)$/, "")).filter((w) => w.length >= 2);
+
+/**
+ * 동네·역·구 이름 → 전국 행정동 후보 (점수 높은 순, 최대 8개).
+ * - 시도·시군구 이름이 들어 있으면 그 안에서만 찾는다 ("수원 정자동" → 수원시의 정자1~3동, 성남 정자동 제외)
+ * - "우동" 처럼 번호 없는 이름은 "우1동·우2동" 에도 맞춘다
+ */
 export function findDongs(raw: string): { code: string; name: string; score: number }[] {
   const q = raw.replace(/\s+/g, "").replace(/역$/, "");
   if (!q) return [];
   const r = regionsPayload();
   const guNames = new Map(r.sigungu.map((g) => [g.code, g.name]));
-  const sidoShort = new Map(r.sido.map((x) => [x.code, x.name.replace(/(특별자치시|특별자치도|통합특별시|특별시|광역시|도)$/, "")]));
-  return r.dongs
+  const sidoShort = new Map(r.sido.map((x) => [x.code, sidoShortName(x.name)]));
+  const regionWords = (d: { code: string; sigunguCode: string }) => [sidoShort.get(d.code.slice(0, 2)) ?? "", ...sigunguWords(guNames.get(d.sigunguCode) ?? "")].filter((w) => w.length >= 2);
+  // 질문에 든 지역 낱말 (어느 행정동의 시도·시군구 낱말이든)
+  const allWords = new Set<string>();
+  for (const d of r.dongs) for (const w of regionWords(d)) allWords.add(w);
+  // 앞에 나온 지역 낱말부터, 서로 맞는 것만 차례로 적용한다 ("경주 황남동" 의 '남동'은 인천 남동구가 아님)
+  const hinted = [...allWords].filter((w) => q.includes(w)).sort((x, y) => q.indexOf(x) - q.indexOf(y) || y.length - x.length);
+  const has = (d: (typeof r.dongs)[number], w: string) => regionWords(d).some((x) => x === w || x.startsWith(w) || w.startsWith(x));
+  let pool = r.dongs;
+  let dongQ = q;
+  for (const w of hinted) {
+    const next = pool.filter((d) => has(d, w));
+    if (!next.length) continue;
+    pool = next;
+    dongQ = dongQ.replace(new RegExp(`${w}(특별자치시|특별자치도|특별시|광역시|시|군|구|도)?`), "");
+  }
+  if (!dongQ) dongQ = q;
+  const unnumbered = (n: string) => n.replace(/제?\d+(?:\.\d+)?(동|가)$/, "$1");
+  return pool
     .map((d) => {
       const full = `${sidoShort.get(d.code.slice(0, 2)) ?? ""}${(guNames.get(d.sigunguCode) ?? "").replace(/\s+/g, "")}${d.name}`;
       const base = d.name.replace(/\d*동$/, "").replace(/제\d+$/, "");
-      const score = full === q || d.name === q ? 3 : d.name.startsWith(q) || q.includes(d.name) ? 2 : full.includes(q) || (base.length >= 2 && q.includes(base)) ? 1 : 0;
+      const score =
+        d.name === dongQ || full === q || unnumbered(d.name) === dongQ
+          ? 3
+          : d.name.startsWith(dongQ) || dongQ.includes(d.name)
+            ? 2
+            : full.includes(q) || (base.length >= 2 && dongQ.includes(base))
+              ? 1
+              : 0;
       return { d, score };
     })
     .filter((x) => x.score > 0)
@@ -301,6 +335,16 @@ export async function profileLine(uid: string): Promise<string | null> {
   const kids = p.children.map((c, i) => `${i + 1}째 ${ageText(currentMonths(c))}(만 ${Math.min(8, ageYears(currentMonths(c)))}세)`).join(", ");
   const dongs = p.interestDongs.map((code) => `${dongName(code)}(${code})`).join(", ");
   return `[회원 프로필] 아이: ${kids || "정보 없음"} · 관심 지역: ${dongs || "없음"}. 부모가 따로 말하지 않으면 이 값으로 찾는다.`;
+}
+
+/** 행정동 검색 중심: 그 동에 있는 시설들의 평균 위치(3곳 이상일 때), 아니면 면적 중심 */
+async function dongCenter(d: { emd_code: string; center: { lat: number; lng: number }; bbox?: number[] }): Promise<{ lat: number; lng: number }> {
+  if (!d.bbox || d.bbox.length !== 4) return d.center;
+  const [s, w, n, e] = d.bbox;
+  const { facilities } = await facilitiesInBounds({ swLat: s, swLng: w, neLat: n, neLng: e });
+  const inside = facilities.filter((f) => f.emdCode === d.emd_code);
+  if (inside.length < 3) return d.center;
+  return { lat: inside.reduce((a, f) => a + f.lat, 0) / inside.length, lng: inside.reduce((a, f) => a + f.lng, 0) / inside.length };
 }
 
 export async function runTool(uid: string, name: string, input: ToolInput): Promise<unknown> {
@@ -342,7 +386,9 @@ export async function runTool(uid: string, name: string, input: ToolInput): Prom
       // 현재 위치 좌표를 주면 그 지점을 중심으로 (국내 범위 안일 때만)
       const lat = Number(input.lat);
       const lng = Number(input.lng);
-      const center = Number.isFinite(lat) && Number.isFinite(lng) && lat > 33 && lat < 38.7 && lng > 124.5 && lng < 132 ? { lat, lng } : d.center;
+      const byCoord = Number.isFinite(lat) && Number.isFinite(lng) && lat > 33 && lat < 38.7 && lng > 124.5 && lng < 132;
+      // 넓은 행정동은 면적 중심이 사람 사는 곳에서 멀다 (예: 제주 노형동) → 그 동 시설들의 평균 위치를 중심으로
+      const center = byCoord ? { lat, lng } : await dongCenter(d);
       const walk = Number.isInteger(input.walk_min) ? Math.min(30, Math.max(5, input.walk_min as number)) : 15;
       const age = Number.isInteger(input.age) ? Math.min(8, Math.max(0, input.age as number)) : null;
       const day = (DAYS as readonly string[]).includes(String(input.day)) ? (input.day as Day) : "weekday";

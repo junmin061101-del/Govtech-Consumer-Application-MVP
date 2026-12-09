@@ -1,7 +1,7 @@
 import type { Content, GenerateContentParameters, GenerateContentResponse } from "@google/genai";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import * as agentRoute from "@/server/api/agent/route";
-import { agentStep, prepareCall, profileLine, runTool, SYSTEM, TOOLS, validateHistory } from "@/lib/server/agent";
+import { agentStep, prepareCall, profileLine, routeModel, runTool, SYSTEM, TOOLS, validateHistory } from "@/lib/server/agent";
 import { setEmbedForTests, setGenerateForTests } from "@/lib/server/gemini";
 import { resetKnowledgeCacheForTests } from "@/lib/server/knowledge";
 import { listAlerts } from "@/lib/server/alerts";
@@ -166,5 +166,44 @@ describe("AI 상담 에이전트", () => {
     const body = { contents: [{ role: "user", parts: [{ text: "hi" }] }] };
     expect((await agentRoute.POST(req("/api/agent", { json: body }))).status).toBe(401);
     expect((await agentRoute.POST(req("/api/agent", { uid: UID, json: body }))).status).toBe(503);
+  });
+
+  it("P4 평가 모드: 허용 목록 계정만, 비용은 평가 예산·저가 모델, 구청 기록에 안 남김", async () => {
+    const body = { contents: [{ role: "user", parts: [{ text: "결석 메일 써 줘" }] }], evalModel: "lite" };
+    expect((await agentRoute.POST(req("/api/agent", { uid: UID, json: body }))).status).toBe(403);
+    process.env.AI_EVAL_UIDS = UID;
+    // 평가 호출은 게이트웨이 스위치(AI_EVAL_ENABLED)도 켜야 한다
+    expect((await agentRoute.POST(req("/api/agent", { uid: UID, json: body }))).status).toBe(503);
+    process.env.AI_EVAL_ENABLED = "true";
+    try {
+      const seen: Params[] = [];
+      setGenerateForTests(async (p) => {
+        seen.push(p);
+        return reply([{ text: "아래 카드에서 확인해 주세요." }]);
+      });
+      expect((await agentRoute.POST(req("/api/agent", { uid: UID, json: { ...body, evalModel: "gpt" } }))).status).toBe(400);
+      const r = await agentRoute.POST(req("/api/agent", { uid: UID, json: body }));
+      expect(r.status).toBe(200);
+      expect(seen[0].model).toBe("gemini-3.5-flash-lite");
+      const calls = await store().list<{ feature: string; model: string }>("ai_calls");
+      expect(calls.at(-1)).toMatchObject({ feature: "eval" });
+    } finally {
+      delete process.env.AI_EVAL_UIDS;
+      delete process.env.AI_EVAL_ENABLED;
+    }
+  });
+
+  it("P4 라우팅: AI_LITE_GROUPS 에 든 묶음만 저가 모델, 섞이면 기본 모델, 기본은 끔", () => {
+    const g = (...x: string[]) => new Set(x);
+    expect(routeModel(g("email"))).toBe("gemini-3.8-flash");
+    process.env.AI_LITE_GROUPS = "email,benefits";
+    try {
+      expect(routeModel(g("email"))).toBe("gemini-3.5-flash-lite");
+      expect(routeModel(g("email", "benefits"))).toBe("gemini-3.5-flash-lite");
+      expect(routeModel(g("email", "facility"))).toBe("gemini-3.8-flash");
+      expect(prepareCall([{ role: "user", parts: [{ text: "내일 결석한다고 선생님께 메일 써 줘" }] }]).model).toBe("gemini-3.5-flash-lite");
+    } finally {
+      delete process.env.AI_LITE_GROUPS;
+    }
   });
 });

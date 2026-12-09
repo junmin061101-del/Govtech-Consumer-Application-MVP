@@ -8,6 +8,8 @@ import { HttpError } from "./http";
 
 /** 기본 모델. AGENT_MODEL 로 바꿀 수 있다 (2026-11 이 프로젝트에서 호출 확인: gemini-3.8-flash, global) */
 export const GEMINI_MODEL = () => process.env.AGENT_MODEL || "gemini-3.8-flash";
+/** 저가 모델 (P4). 평가를 통과한 질문 묶음(AI_LITE_GROUPS)만 보낸다. 기본은 아무 묶음도 보내지 않음 */
+export const LITE_MODEL = () => process.env.AGENT_LITE_MODEL || "gemini-3.5-flash-lite";
 const LOCATION = () => process.env.GEMINI_LOCATION || "global";
 
 export type Generate = (params: GenerateContentParameters) => Promise<GenerateContentResponse>;

@@ -21,7 +21,7 @@ import { FACILITIES, facilitiesInBounds, facilityById } from "./facilities";
 import { aiGenerate } from "./aiGateway";
 import { runContract, startApplication } from "./agentContracts";
 import { buildSystem, compactHistory, GROUPS, selectGroups, toolNamesFor } from "./agentPrompt";
-import { GEMINI_MODEL } from "./gemini";
+import { GEMINI_MODEL, LITE_MODEL } from "./gemini";
 import { HttpError } from "./http";
 import { searchKnowledge } from "./knowledge";
 import { dongByCode, isKnownDong, regionsPayload } from "./regions";
@@ -548,19 +548,30 @@ export function maskForLlm(history: Content[]): Content[] {
 }
 
 /** 이번 호출에 보낼 기록·지시·도구 (P4: 오래된 질문 줄이기 + 질문에 필요한 묶음만) */
+/** 평가를 통과해 저가 모델로 보내는 묶음 (AI_LITE_GROUPS, 쉼표). 비어 있으면 전부 기본 모델 */
+export const liteGroups = () =>
+  new Set((process.env.AI_LITE_GROUPS ?? "").split(",").map((x) => x.trim()).filter(Boolean));
+
+/** 이번 질문의 묶음이 모두 저가 모델 허용 묶음이면 저가 모델 (한 질문 안에서는 묶음이 고정이라 모델도 고정) */
+export function routeModel(groups: Set<string>): string {
+  const lite = liteGroups();
+  return lite.size && groups.size && [...groups].every((g) => lite.has(g)) ? LITE_MODEL() : GEMINI_MODEL();
+}
+
 export function prepareCall(history: Content[], profile: string | null = null) {
   const contents = compactHistory(history);
   const groups = selectGroups(contents);
   const names = new Set(toolNamesFor(groups));
   const system = buildSystem(groups);
-  return { contents, groups, systemInstruction: profile ? `${system}\n\n${profile}` : system, tools: TOOLS.filter((t) => names.has(t.name!)) };
+  return { contents, groups, model: routeModel(groups), systemInstruction: profile ? `${system}\n\n${profile}` : system, tools: TOOLS.filter((t) => names.has(t.name!)) };
 }
 
-export async function agentStep(uid: string, history: Content[]): Promise<StepResult> {
+/** model: 평가 모드에서만 지정 (그 밖에는 묶음별 라우팅) */
+export async function agentStep(uid: string, history: Content[], opts: { model?: string } = {}): Promise<StepResult> {
   const call = prepareCall(history, await profileLine(uid).catch(() => null));
   // 비용·한도는 aiGateway 가 본다 (호출 문맥: 상담 라우트의 withAiContext)
   const res = await aiGenerate({
-    model: GEMINI_MODEL(),
+    model: opts.model ?? call.model,
     contents: maskForLlm(call.contents),
     config: {
       systemInstruction: call.systemInstruction,

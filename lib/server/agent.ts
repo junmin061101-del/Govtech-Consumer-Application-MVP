@@ -18,6 +18,7 @@ import { createAlert, describeTarget, listAlerts, type AlertTarget } from "./ale
 import { logDemandEvent } from "./events";
 import { FACILITIES, facilitiesInBounds, facilityById } from "./facilities";
 import { aiGenerate } from "./aiGateway";
+import { runContract, startApplication } from "./agentContracts";
 import { GEMINI_MODEL } from "./gemini";
 import { HttpError } from "./http";
 import { searchKnowledge } from "./knowledge";
@@ -53,6 +54,12 @@ export const SYSTEM = `너는 CareOS 돌봄지도의 AI 상담사다. 만 0~8세
 - point_on_isarang: (부모가 'CareOS 신청 도우미' 확장 프로그램을 쓰는 경우) 아이사랑 화면에서 다음에 누를 버튼·링크에 테두리를 표시한다.
   표시만 하고 누르지는 않는다.
 - draft_email: 아이가 다니는(또는 다닐) 시설에 보낼 메일 초안. 앱이 편집 가능한 메일 카드로 보여 주고, 부모가 고친 뒤 직접 보낸다.
+- match_benefits: 이 가족이 받을 수 있는 공공 혜택 1차 후보(신청 가능·확인 필요). 수당·지원금·바우처 질문이면 먼저 부른다.
+- get_official_requirements: 혜택·시설의 공식 원문(지원 대상·선정 기준·신청 방법·공식 링크·기준일).
+- start_application: 부모가 신청을 원하면 신청 작업을 만든다. 사이트가 사전 작성을 지원하지 않으면 공식 사이트 인계 안내를 돌려준다.
+- track_application: 진행 중인 신청 작업 상태.
+
+신청 원칙: 본인인증과 최종 제출 버튼은 항상 부모가 직접 한다. 너는 제출했다고 말하거나 제출을 대신하지 않는다. 접수 확인 전에는 "접수 완료"라고 하지 않는다.
 
 최신 기준으로 답하기 (중요):
 - 오늘 날짜는 메시지 앞 대괄호 줄의 날짜다. '올해·지금·현재' 는 그 날짜 기준이다. 연도를 말할 때 학습 시점(예: 2024~2025년)을 기준으로 삼지 않는다.
@@ -92,6 +99,36 @@ const DAYS = ["weekday", "sat", "sun"] as const;
 const HHMM = "^([01]\\d|2[0-3]):[0-5]\\d$";
 
 export const TOOLS: FunctionDeclaration[] = [
+  {
+    name: "match_benefits",
+    description: "가족 정보로 고른 공공 혜택 1차 후보(id·이름·상태·확인할 것).",
+    parametersJsonSchema: { type: "object", properties: { status: { type: "string", enum: ["ALL", "ELIGIBLE", "CHECK"] } }, additionalProperties: false },
+  },
+  {
+    name: "get_official_requirements",
+    description: "혜택·시설의 공식 원문 요약과 공식 링크·기준일·사이트 지원 수준.",
+    parametersJsonSchema: {
+      type: "object",
+      properties: { target_type: { type: "string", enum: ["benefit", "facility"] }, target_id: { type: "string" } },
+      required: ["target_type", "target_id"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "start_application",
+    description: "신청 작업 시작(부모가 원할 때만). 다음 단계와 공식 링크를 돌려준다.",
+    parametersJsonSchema: {
+      type: "object",
+      properties: { target_type: { type: "string", enum: ["benefit", "facility"] }, target_id: { type: "string" } },
+      required: ["target_type", "target_id"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "track_application",
+    description: "부모의 신청 작업 목록과 상태.",
+    parametersJsonSchema: { type: "object", properties: {}, additionalProperties: false },
+  },
   {
     name: "get_my_profile",
     description: "회원의 아이 연령(현재 개월·만 나이)과 관심 행정동, 빈자리 알림 개수를 돌려준다.",
@@ -237,6 +274,10 @@ export const TOOL_LABELS: Record<string, string> = {
   isarang_guide: "아이사랑 안내 준비",
   point_on_isarang: "아이사랑 화면에 표시",
   create_vacancy_alert: "빈자리 알림 등록",
+  match_benefits: "받을 수 있는 혜택 찾기",
+  get_official_requirements: "공식 신청 조건 확인",
+  start_application: "신청 준비",
+  track_application: "신청 상태 확인",
 };
 
 // --- 도구 실행 ---
@@ -454,6 +495,28 @@ export async function runTool(uid: string, name: string, input: ToolInput): Prom
         return { ok: false, error: e instanceof Error ? e.message : "등록하지 못했어요" };
       }
     }
+  }
+  // CareOS 2.0 실행 계약 (4단계 검증은 runContract 안에서)
+  const target = (): ["benefit" | "facility", string] => [input.target_type === "facility" ? "facility" : "benefit", String(input.target_id ?? "")];
+  try {
+    switch (name) {
+      case "match_benefits":
+        return await runContract(uid, "match_benefits", { status: input.status === "ELIGIBLE" || input.status === "CHECK" ? input.status : "ALL", limit: 8 });
+      case "get_official_requirements": {
+        const [t, id] = target();
+        return await runContract(uid, "get_official_requirements", { targetType: t, targetId: id });
+      }
+      case "start_application": {
+        const [t, id] = target();
+        return await startApplication(uid, t, id);
+      }
+      case "track_application": {
+        const { listTasks, view } = await import("./tasks");
+        return { tasks: (await listTasks(uid)).slice(0, 5).map((x) => ({ task_id: x.id, target: x.target.name, state: x.machine.state, site: view(x).siteLabel, official_url: x.target.officialUrl })) };
+      }
+    }
+  } catch (e) {
+    return { error: e instanceof Error ? e.message : "도구 실행 중 오류가 났어요" };
   }
   return { error: `알 수 없는 도구: ${name}` };
 }

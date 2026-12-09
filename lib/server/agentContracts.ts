@@ -1,0 +1,207 @@
+// CareOS 2.0 실행 도구 계약 9개 (시스템 전체 계약). 호출마다 ① 스키마 검증 ② 소유자 ③ 작업 상태 ④ 감사 기록.
+// - 상담 모델에 노출하는 것은 일부(match_benefits·get_official_requirements·start_application·track_application)뿐.
+// - submit_application 은 서버 내부 전용: "부모 제출 준비 완료"를 확인할 뿐 제출을 실행하지 않는다. 승인 토큰·제출 실행을 모델에 노출하지 않는다.
+// - 가족 상세 정보(이름·생년월일 등) 입력·저장은 개인정보 처리방침·법률 검토 전까지 꺼져 있다 → prepare_application 은 필드 이름만 다룬다.
+import { z } from "zod";
+import { isAllowedAction, reviewMatches, type TaskState } from "@/agent/stateMachine";
+import { listBenefits } from "./benefits";
+import { HttpError } from "./http";
+import { SERVICES } from "./services";
+import { siteLevels, SITE_LABEL } from "./sites";
+import { store } from "./store";
+import { AGENT_TASKS, applyClientEvent, createTask, getTask, runCheck, view, type AgentTask } from "./tasks";
+
+export const PERSONAL_DETAIL_INPUT_ENABLED = false;
+
+const taskId = z.string().regex(/^[\w-]{1,40}$/);
+const targetType = z.enum(["facility", "benefit"]);
+const targetId = z.string().regex(/^[\w:-]{1,80}$/);
+
+export const CONTRACTS = {
+  search_facilities: z.object({ region: z.string().regex(/^\d{10}$/), ageMonths: z.number().int().min(0).max(120).optional(), careHours: z.object({ start: z.string().regex(/^\d{2}:\d{2}$/), end: z.string().regex(/^\d{2}:\d{2}$/) }).optional() }).strict(),
+  match_benefits: z.object({ status: z.enum(["ALL", "ELIGIBLE", "CHECK"]).default("ALL"), limit: z.number().int().min(1).max(20).default(8) }).strict(),
+  get_official_requirements: z.object({ targetType, targetId }).strict(),
+  prepare_application: z.object({ taskId, filledFields: z.array(z.string().regex(/^[\w.-]{1,60}$/)).max(80) }).strict(),
+  request_user_action: z.object({ taskId, actionType: z.enum(["AUTH", "SUBMIT", "DOCUMENT", "CHECK_STATUS"]), guide: z.string().max(300) }).strict(),
+  request_approval: z.object({ taskId, summary: z.array(z.object({ label: z.string().max(40), value: z.string().max(120) }).strict()).max(30) }).strict(),
+  submit_application: z.object({ taskId, digest: z.string().regex(/^[0-9a-f]{16,64}$/) }).strict(),
+  verify_receipt: z.object({ taskId, evidence: z.object({ source: z.enum(["result_page", "status_page", "parent"]), receiptNo: z.string().max(40).optional(), note: z.string().max(80).optional() }).strict() }).strict(),
+  track_application: z.object({ taskId }).strict(),
+} as const;
+export type ContractName = keyof typeof CONTRACTS;
+
+/** 계약마다 허용 상태 (작업이 있는 계약만) */
+const REQUIRED_STATE: Partial<Record<ContractName, TaskState[]>> = {
+  prepare_application: ["EXECUTE"],
+  request_user_action: ["EXECUTE", "WAIT_USER", "SUBMIT", "UNKNOWN", "RECOVERING", "VERIFY"],
+  request_approval: ["REVIEW"],
+  submit_application: ["SUBMIT"],
+  verify_receipt: ["VERIFY", "RECOVERING"],
+};
+
+const AUDIT = "agent_contract_audit";
+
+async function audit(uid: string, name: ContractName, task: string | null, ok: boolean, why?: string) {
+  // 감사: 계약 이름·작업·결과만 (입력 값 없음)
+  await store().set(AUDIT, `${Date.now()}_${Math.random().toString(36).slice(2, 8)}`, {
+    owner: uid,
+    contract: name,
+    taskId: task,
+    ok,
+    why: why ?? null,
+    at: new Date().toISOString(),
+    expires_at: new Date(Date.now() + 90 * 86_400_000),
+  });
+}
+
+/** 계약 실행 (4단계). 모델 도구·API·확장 프로그램이 모두 이 입구로 */
+export async function runContract(uid: string, name: ContractName, raw: unknown, now = new Date()): Promise<unknown> {
+  // ① 스키마
+  const parsed = CONTRACTS[name].safeParse(raw);
+  if (!parsed.success) {
+    await audit(uid, name, null, false, "schema");
+    throw new HttpError(400, `입력이 올바르지 않아요 (${name})`);
+  }
+  const input = parsed.data as Record<string, unknown>;
+  const tid = typeof input.taskId === "string" ? input.taskId : null;
+  // ② 소유자 ③ 상태
+  let task: AgentTask | null = null;
+  if (tid) {
+    task = await getTask(uid, tid); // 남의 작업은 404
+    const need = REQUIRED_STATE[name];
+    if (need && !need.includes(task.machine.state)) {
+      await audit(uid, name, tid, false, `state_${task.machine.state}`);
+      throw new HttpError(409, `지금 단계(${task.machine.state})에서는 할 수 없어요`);
+    }
+  }
+  try {
+    const out = await handlers[name](uid, input as never, task, now);
+    await audit(uid, name, tid, true); // ④
+    return out;
+  } catch (e) {
+    await audit(uid, name, tid, false, e instanceof HttpError ? String(e.status) : "error");
+    throw e;
+  }
+}
+
+type Handler<N extends ContractName> = (uid: string, input: z.infer<(typeof CONTRACTS)[N]>, task: AgentTask | null, now: Date) => Promise<unknown>;
+
+const handlers: { [N in ContractName]: Handler<N> } = {
+  async search_facilities(_uid, input) {
+    // 지도 검색과 같은 데이터 (상담의 search_facilities 도구가 시간·연령 조건까지 처리)
+    const { regionsPayload } = await import("./regions");
+    const d = regionsPayload().dongs.find((x) => x.code === input.region);
+    if (!d) throw new HttpError(400, "행정동 코드가 올바르지 않아요");
+    const { facilitiesInBounds } = await import("./facilities");
+    const r = 0.01;
+    const { facilities } = await facilitiesInBounds({ swLat: d.center.lat - r, swLng: d.center.lng - r, neLat: d.center.lat + r, neLng: d.center.lng + r });
+    const age = input.ageMonths === undefined ? null : Math.floor(input.ageMonths / 12);
+    return { facilities: facilities.filter((f) => age === null || f.ageOpen[age]).slice(0, 20).map((f) => ({ id: f.id, name: f.name, kind: f.kind, vacancy: f.vacancy, address: f.address })) };
+  },
+
+  async match_benefits(uid, input) {
+    const r = await listBenefits(uid);
+    const items = r.items.filter((i) => input.status === "ALL" || i.status === (input.status === "ELIGIBLE" ? "ELIGIBLE" : "CHECK"));
+    return {
+      as_of: r.asOf,
+      counts: r.counts,
+      used: { regionCodes: r.used.regionCodes, childMonths: r.used.childMonths },
+      benefits: items.slice(0, input.limit).map((i) => ({ id: i.id, name: i.name, agency: i.agency, status: i.status, checks: i.checks, scope: i.scope, summary: i.summary })),
+      notice: "1차 후보예요. 최종 자격은 담당 기관이 정해요.",
+    };
+  },
+
+  async get_official_requirements(_uid, input) {
+    const levels = await siteLevels();
+    if (input.targetType === "benefit") {
+      const s = await store().get<{ name: string; source: string; target: string; criteria: string; content: string; howToApply: string; citation?: { sourceUrl?: string; lastModYmd?: string }; onlineUrl?: string | null }>(SERVICES, input.targetId);
+      if (!s) throw new HttpError(404, "혜택을 찾을 수 없어요");
+      const site = s.source === "GOV24" ? "gov24" : "bokjiro";
+      const clip = (t: string) => (t ?? "").replace(/\s+/g, " ").trim().slice(0, 600);
+      return {
+        name: s.name,
+        target: clip(s.target),
+        criteria: clip(s.criteria),
+        how_to_apply: clip(s.howToApply),
+        official_url: s.onlineUrl || s.citation?.sourceUrl || "",
+        as_of: s.citation?.lastModYmd ?? "",
+        site: SITE_LABEL[site],
+        support_level: levels[site],
+        notice: "공식 원문 기준이에요. 최종 자격은 담당 기관이 정해요.",
+      };
+    }
+    const { facilityById } = await import("./facilities");
+    const f = await facilityById(input.targetId);
+    if (!f) throw new HttpError(404, "시설을 찾을 수 없어요");
+    const isDaycare = f.kind === "daycare";
+    return {
+      name: f.name,
+      how_to_apply: isDaycare ? "아이사랑(임신육아종합포털)에서 입소대기 신청 — 보호자 로그인·본인인증 후 희망 어린이집·입소 희망일·우선순위 서류를 정해 신청" : "시설 또는 기관 누리집에 문의해 신청",
+      official_url: isDaycare ? "https://www.childcare.go.kr/?menuno=175" : f.homepage || "",
+      site: isDaycare ? SITE_LABEL.isarang : SITE_LABEL.other,
+      support_level: isDaycare ? levels.isarang : "L2",
+      documents_hint: "우선순위(맞벌이·다자녀 등)에 따라 재직·가족관계 증빙이 필요할 수 있어요 — search_knowledge 로 최신 안내를 확인",
+    };
+  },
+
+  async prepare_application(_uid, input, task) {
+    // 개인정보 입력·저장이 꺼져 있고, 사이트가 사전 작성을 허용하지 않으면 거절 (필드 이름만 기록)
+    if (!PERSONAL_DETAIL_INPUT_ENABLED) throw new HttpError(503, "신청서 사전 작성은 아직 준비 중이에요. 공식 사이트에서 직접 작성해 주세요");
+    if (!isAllowedAction(task!.machine.state, "fill_allowed_field")) throw new HttpError(409, "지금은 입력할 수 없어요");
+    return { taskId: task!.id, fields: input.filledFields.length };
+  },
+
+  async request_user_action(_uid, input, task) {
+    // 부모가 직접 할 일 안내 카드 (인증·제출·서류·신청현황 확인). 시스템이 대신 하지 않는다
+    const s = task!.machine.state;
+    if (input.actionType === "SUBMIT" && s !== "SUBMIT") throw new HttpError(409, "검토를 마친 뒤에 제출 안내를 할 수 있어요");
+    if (input.actionType === "AUTH" && !["EXECUTE", "WAIT_USER"].includes(s)) throw new HttpError(409, "지금은 인증 단계가 아니에요");
+    return { card: { kind: input.actionType, guide: input.guide, by: "parent", official_url: task!.target.officialUrl } };
+  },
+
+  async request_approval(_uid, input, task) {
+    // 검토 카드 (값은 저장하지 않는다). 승인은 부모가 화면에서 → events 의 REVIEW_APPROVED(digest)
+    return { card: { kind: "REVIEW", items: input.summary, taskId: task!.id, note: "검토한 내용과 화면이 같은지 확인해요. 제출 버튼은 부모님이 직접 눌러요." } };
+  },
+
+  async submit_application(_uid, input, task, now) {
+    // 서버 내부 전용: 검토 기록과 지금 화면 digest 가 같은지 확인해 '제출 준비 완료'만 알려 준다. 제출 실행 없음
+    const r = reviewMatches(task!.machine, input.digest, now);
+    return { ready: r.ok, why: r.why ?? null, by: "parent", message: r.ok ? "검토한 내용과 같아요. 공식 사이트의 제출 버튼을 부모님이 직접 눌러 주세요." : "검토한 내용과 달라요. 다시 확인해 주세요. (제출은 막지 않아요)" };
+  },
+
+  async verify_receipt(uid, input, task) {
+    const t = await applyClientEvent(uid, task!.id, { type: "RECEIPT_CONFIRMED", evidence: input.evidence }, task!.stateVersion);
+    return { task: view(t) };
+  },
+
+  async track_application(_uid, _input, task) {
+    return { task: view(task!) };
+  },
+};
+
+/** 상담 도구: 신청 작업 시작 (작업 만들기 + 서버 확인). 지금은 모든 기관 L2 → 공식 사이트 인계 안내 */
+export async function startApplication(uid: string, type: "facility" | "benefit", id: string) {
+  const t = await createTask(uid, type, id);
+  const checked = t.machine.state === "PLAN" ? await runCheck(uid, t.id) : t;
+  const v = view(checked);
+  return {
+    task_id: v.id,
+    state: v.machine.state,
+    support_level: v.machine.level,
+    site: v.siteLabel,
+    official_url: v.target.officialUrl,
+    next:
+      v.machine.state === "HANDED_OFF"
+        ? "이 기관은 아직 사전 작성을 지원하지 않아요. 공식 사이트에서 부모님이 직접 신청하도록 준비 서류와 순서를 안내해요."
+        : v.machine.state === "CHECK"
+          ? "자격 조건을 먼저 확인해야 해요."
+          : "사전 작성을 시작할 수 있어요. 본인인증과 최종 제출은 부모님이 직접 해요.",
+  };
+}
+
+export async function contractAuditFor(uid: string) {
+  return store().list(AUDIT, [["owner", "==", uid]]);
+}
+
+export { AGENT_TASKS };

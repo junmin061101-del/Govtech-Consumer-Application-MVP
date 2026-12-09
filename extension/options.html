@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="utf-8" />
+    <title>CareOS 신청 도우미 설정</title>
+    <style>
+      body { font: 14px/1.6 sans-serif; margin: 24px; color: #1c1917; max-width: 720px; }
+      .warn { background: #fef3c7; border-radius: 12px; padding: 10px 12px; margin: 6px 0 12px; font-size: 13px; }
+      .site { border: 1px solid #e7e5e4; border-radius: 14px; padding: 12px 14px; margin: 10px 0; }
+      button { border: 0; border-radius: 10px; background: #059669; color: #fff; font-weight: 700; padding: 8px 14px; cursor: pointer; }
+      button.off { background: #e7e5e4; color: #44403c; }
+      input[type=text] { width: 260px; padding: 6px 8px; }
+      .muted { color: #78716c; font-size: 13px; }
+    </style>
+  </head>
+  <body>
+    <h1>CareOS 신청 도우미 설정</h1>
+    <p id="channel" class="muted"></p>
+    <section id="tester">
+      <h2>테스터 모드 (검증 전 기능)</h2>
+      <p>실제 사이트 검증을 맡은 <b>권한 있는 성인 테스터</b>만 켜세요. 본인 계정·본인(또는 법정대리 자녀) 정보로만 쓰고, 다른 사람 정보는 넣지 마세요.
+        켜도 CareOS 는 클릭·입력·제출을 하지 않아요. 입력값은 서버로 보내지 않아요. <b>실제 신청 제출은 별도 승인 없이 하지 마세요.</b></p>
+      <div id="sites"></div>
+      <p>위 내용을 확인했으면 아래 칸에 <b>테스트에 동의합니다</b> 라고 적고 켜세요.</p>
+      <input id="phrase" type="text" placeholder="테스트에 동의합니다" />
+      <button id="save" type="button">선택한 사이트 테스터 모드 켜기</button>
+      <button id="off" type="button" class="off">모두 끄기</button>
+      <p id="msg" class="muted"></p>
+    </section>
+    <script src="channel.js"></script>
+    <script src="options.js"></script>
+  </body>
+</html>

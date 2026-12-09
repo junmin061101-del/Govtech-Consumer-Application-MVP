@@ -9,6 +9,8 @@
     label: "정부24",
     version: "0.2.0-synthetic",
     verified: false,
+    // 테스터 모드 설정 화면에 보여 줄 약관 주의 (2026-12-09 조사)
+    testerWarning: "정부24 이용약관(2026-03-09 시행) 제14조④9호: 사전 허락 없이 자동화된 수단으로 로그인·로그인 후 개인정보 수집 금지. 매크로 사용 시 1개월~영구 이용 정지 공지(2024-10-15). 정부24 사전 문의·허락 전에는 켜지 마세요.",
     hosts: ["www.gov.kr", "plus.gov.kr"],
     statusMenus: [],
     statusPath: /my_?minwon|mypage|AA040|신청내역/i,

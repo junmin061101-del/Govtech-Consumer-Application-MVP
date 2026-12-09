@@ -31,6 +31,20 @@ afterEach(() => {
 
 const send = (uid: string, t: AgentTask, event: Record<string, unknown>) => applyClientEvent(uid, t.id, event, t.stateVersion);
 
+describe("실제 사이트 검증용 테스터 계정 (SITE_TESTER_UIDS)", () => {
+  it("허용된 테스터만 검증 전 사이트를 L4 로, 다른 사용자는 공식 사이트 인계(L2) 그대로", async () => {
+    process.env.SITE_TESTER_UIDS = "parent-a";
+    try {
+      const a = await runCheck("parent-a", (await createTask("parent-a", "facility", DAYCARE.id)).id);
+      expect(a.machine).toMatchObject({ state: "EXECUTE", level: "L4" });
+      const b = await runCheck("parent-b", (await createTask("parent-b", "facility", DAYCARE.id)).id);
+      expect(b.machine).toMatchObject({ state: "HANDED_OFF", level: "L2" });
+    } finally {
+      delete process.env.SITE_TESTER_UIDS;
+    }
+  });
+});
+
 describe("작업 만들기·보기", () => {
   it("시설(어린이집)은 아이사랑, 혜택은 출처 사이트. 같은 대상의 진행 중 작업은 하나만", async () => {
     const a = await createTask("parent-a", "facility", DAYCARE.id);

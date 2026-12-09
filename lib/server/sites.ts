@@ -55,3 +55,13 @@ export async function siteLevels(now = Date.now()): Promise<Record<Site, Support
 export function setAdapterReadyForTests(site: Site, ready: boolean) {
   ADAPTER_READY[site] = ready;
 }
+
+/**
+ * 실제 사이트 검증용: 허용된 테스터 계정(SITE_TESTER_UIDS, 쉼표)에만 검증 전 사이트를 L4 로 연다.
+ * 다른 사용자는 그대로(siteLevels). 기본은 비어 있음 → 운영 영향 없음. 확장 프로그램 쪽도 테스터 모드를 켜야 동작한다.
+ */
+export async function siteLevelFor(uid: string, site: Site): Promise<SupportLevel> {
+  const testers = (process.env.SITE_TESTER_UIDS ?? "").split(",").map((x) => x.trim()).filter(Boolean);
+  if (site !== "other" && testers.includes(uid)) return "L4";
+  return (await siteLevels())[site];
+}

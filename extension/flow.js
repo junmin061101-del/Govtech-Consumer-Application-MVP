@@ -9,6 +9,8 @@
   function decide(o) {
     const s = o.state;
     if ((s === "SUBMIT" || s === "VERIFY") && o.sessionExpired) return [{ type: "CANNOT_CONFIRM", reason: "SESSION_EXPIRED" }];
+    // 제출·확인 단계의 오류 화면: 제출됐는지 모른다 → 결과 확인 필요(UNKNOWN). 미제출로 단정하지 않는다
+    if ((s === "SUBMIT" || s === "VERIFY") && o.screen === "error") return [{ type: "CANNOT_CONFIRM", reason: "SITE_ERROR" }];
     if (s === "EXECUTE" && o.screen === "auth") return [{ type: "AUTH_DETECTED" }];
     if (s === "WAIT_USER" && o.screen !== "auth" && o.screen !== "login" && o.loggedIn) return [{ type: "AUTH_DONE" }];
     if (s === "SUBMIT" && o.screen === "result") return [{ type: "RESULT_SEEN" }];
@@ -27,7 +29,7 @@
     REVIEW: "채운 칸을 확인해 주세요. 값은 CareOS 로 보내지 않아요.",
     SUBMIT: "초록 테두리의 제출 버튼은 부모님이 직접 눌러 주세요. CareOS 는 누르지 않아요.",
     VERIFY: "접수 결과를 확인하고 있어요. 접수번호가 안 보이면 신청현황에서 확인해 주세요.",
-    UNKNOWN: "제출됐는지 아직 몰라요. 다시 제출하지 말고 신청현황을 먼저 확인해 주세요.",
+    UNKNOWN: "제출됐는지 아직 몰라요. 다시 제출하지 말고 신청현황(신청내역)을 먼저 확인해 주세요.",
     RECOVERING: "신청현황 화면을 열면 접수 여부를 확인해요.",
     COMPLETED: "접수를 확인했어요. 지원 결정은 담당 기관이 해요.",
   };

@@ -1,12 +1,25 @@
 // 공식 사이트(아이사랑·복지로·정부24) 탭 ↔ CareOS 탭 중계. 화면 캡처는 부모가 버튼을 누를 때만, 그 탭에서 보이는 부분만 찍는다.
 const CAREOS = ["https://careos-dev-1103174.web.app/*", "http://localhost:3000/*"];
 const ISARANG = "https://www.childcare.go.kr/*";
-/** 신청 작업을 함께 진행할 수 있는 사이트 (어댑터 hosts 와 같다) */
-const SITE_ORIGINS = {
-  isarang: ["https://www.childcare.go.kr/"],
-  bokjiro: ["https://www.bokjiro.go.kr/"],
-  gov24: ["https://www.gov.kr/", "https://plus.gov.kr/"],
-};
+
+// 사이트 목록은 어댑터 파일 하나에서만 정한다: manifest 의 content_scripts 에 실린 adapters/*.js 를 그대로 읽는다
+// (공개판·테스트판 빌드마다 실린 어댑터가 다르다). channel.js 는 빌드가 만든다 (public | tester | dev)
+importScripts("channel.js", ...[...new Set(chrome.runtime.getManifest().content_scripts.flatMap((c) => c.js).filter((f) => f.startsWith("adapters/")))]);
+const ADAPTERS = self.CareOSAdapters || {};
+/** 신청 작업을 함께 진행할 수 있는 사이트 → 주소 */
+const SITE_ORIGINS = Object.fromEntries(Object.values(ADAPTERS).map((a) => [a.site, a.hosts.map((h) => `https://${h}/`)]));
+
+// --- 테스터 모드: 검증 전(verified: false) 사이트의 신청 작업 기능은 테스터가 직접 켠 경우에만 ---
+const TESTER_KEY = "careosTester";
+const getTester = async () => (await chrome.storage.local.get(TESTER_KEY))[TESTER_KEY] ?? { enabled: false, sites: [] };
+async function siteEnabled(site) {
+  const a = Object.values(ADAPTERS).find((x) => x.site === site);
+  if (!a) return false;
+  if (a.verified) return true;
+  if (self.CAREOS_CHANNEL === "public") return false; // 공개판은 검증 전 기능을 켤 수 없다
+  const t = await getTester();
+  return Boolean(t.enabled && t.sites.includes(site));
+}
 const sitePatterns = (site) => (SITE_ORIGINS[site] ?? []).map((o) => `${o}*`);
 const siteOfUrl = (url) => Object.keys(SITE_ORIGINS).find((k) => SITE_ORIGINS[k].some((o) => String(url || "").startsWith(o))) ?? null;
 
@@ -76,6 +89,7 @@ async function onTaskMessage(msg, sender) {
       const site = siteOfUrl(url);
       // 공식 사이트 주소이고, 페이지가 말한 사이트와 같을 때만
       if (!site || (msg.site && msg.site !== site)) return { ok: false };
+      if (!(await siteEnabled(site))) return { ok: false, reason: "site-not-enabled" };
       const prev = await getTask();
       const task = {
         taskId: String(msg.taskId).slice(0, 80),
@@ -108,7 +122,11 @@ async function onTaskMessage(msg, sender) {
   const site = fromSite(sender);
   if (site) {
     const t = await getTask();
-    if (msg.type === "task-get") return { task: t && { ...t, salt: undefined }, linked: Boolean(t) };
+    if (msg.type === "task-get") {
+      const on = t && (await siteEnabled(t.site));
+      return { task: on ? { ...t, salt: undefined } : null, linked: Boolean(on) };
+    }
+    if (t && !(await siteEnabled(t.site))) return { ok: false, reason: "site-not-enabled" };
     // 연결한 작업의 사이트 탭에서 온 것만
     if (!t || msg.taskId !== t.taskId || (t.site && t.site !== site)) return { ok: false };
     if (msg.type === "task-digest") {
@@ -165,6 +183,8 @@ chrome.action.onClicked.addListener(async (tab) => {
 // 값·숨김 칸·인증 칸 없이 화면 구조만 모아 확장 프로그램 안의 화면에 보여 준다. 서버로 보내지 않는다.
 chrome.commands.onCommand.addListener(async (command, tab) => {
   if (command !== "collect-structure" || !siteOfUrl(tab?.url)) return;
+  // 구조 수집은 테스터 모드에서만 (공개판에는 없음)
+  if (self.CAREOS_CHANNEL === "public" || !(await getTester()).enabled) return;
   const r = await chrome.tabs.sendMessage(tab.id, { type: "collect-structure" }).catch(() => null);
   if (!r?.structure) return;
   await chrome.storage.session.set({ careosStructure: r.structure });

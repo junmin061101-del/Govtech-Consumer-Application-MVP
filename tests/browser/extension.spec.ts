@@ -2,6 +2,7 @@
 // - 아이사랑 주소(https://www.childcare.go.kr/*)는 tests/fixtures/isarang 합성 화면으로 응답한다. 실제 사이트에 접속하지 않는다.
 // - CareOS 탭은 하네스(localhost:3000/agent)가 대신하고, 상태 전이는 Node 쪽 실제 상태 머신(agent/stateMachine)이 한다.
 // - 통과해도 '합성 기준 동작'이다. 실제 아이사랑 연동 완료가 아니다.
+import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -44,6 +45,13 @@ test.beforeAll(async () => {
     ],
   });
   // 순서: 나중에 등록한 route 가 먼저 — 맨 먼저 '나머지 전부 차단'
+  // 테스트는 개발판(channel=dev)으로 돈다 → 검증 전 사이트는 테스터 모드를 켜야 동작
+  {
+    const sw = ctx.serviceWorkers()[0] ?? (await ctx.waitForEvent("serviceworker"));
+    await sw.evaluate(() =>
+      (globalThis as unknown as { chrome: { storage: { local: { set(v: unknown): Promise<void> } } } }).chrome.storage.local.set({ careosTester: { enabled: true, sites: ["isarang", "bokjiro", "gov24"] } }),
+    );
+  }
   if (process.env.E2E_DEBUG) {
     ctx.on("page", (pg) => pg.on("console", (m) => console.log(`[page ${pg.url().slice(0, 60)}]`, m.text())));
     const sw = ctx.serviceWorkers()[0] ?? (await ctx.waitForEvent("serviceworker"));
@@ -89,7 +97,7 @@ test.beforeEach(() => reset());
 async function openCareos(): Promise<Page> {
   const p = await ctx.newPage();
   await p.goto(CAREOS);
-  await expect.poll(() => p.evaluate(() => document.documentElement.dataset.careosExt)).toBe("0.3.0");
+  await expect.poll(() => p.evaluate(() => document.documentElement.dataset.careosExt)).toBe(JSON.parse(fs.readFileSync(path.join(EXT, "manifest.json"), "utf8")).version);
   return p;
 }
 
@@ -287,6 +295,59 @@ test("다른 사이트 작업은 아이사랑 화면에 안내 창을 띄우지 
   await isa.close();
   await gov.close();
   await careos.close();
+});
+
+test("테스터 모드를 끄면 검증 전 사이트 연결을 거절한다 (안내 창·탭 없음)", async () => {
+  const sw = ctx.serviceWorkers()[0];
+  type Chrome = { chrome: { storage: { local: { set(v: unknown): Promise<void> } } } };
+  await sw.evaluate(() => (globalThis as unknown as Chrome).chrome.storage.local.set({ careosTester: { enabled: false, sites: [] } }));
+  try {
+    const careos = await openCareos();
+    const before = ctx.pages().length;
+    await careos.evaluate(() =>
+      (window as unknown as { linkTask(t: unknown): void }).linkTask({ taskId: "t_off", targetName: "가상 아동 지원", officialUrl: "https://www.gov.kr/apply?fx=apply.html", site: "gov24", state: "EXECUTE", stateVersion: 1 }),
+    );
+    await careos.waitForTimeout(1500);
+    expect(ctx.pages().length).toBe(before); // 새 탭이 열리지 않음
+    await careos.close();
+  } finally {
+    await sw.evaluate(() => (globalThis as unknown as Chrome).chrome.storage.local.set({ careosTester: { enabled: true, sites: ["isarang", "bokjiro", "gov24"] } }));
+  }
+});
+
+test("공개판(0.2.1): 테스터 설정을 넣어도 검증 전 신청 기능이 켜지지 않고, 복지로·정부24 권한이 없다", async () => {
+  const zipPath = path.resolve(__dirname, "../../public/extension/careos-helper.zip");
+  test.skip(!fs.existsSync(zipPath), "공개판 zip 이 없으면 npm run build:extension 먼저");
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "careos-pub-"));
+  execFileSync("unzip", ["-q", zipPath, "-d", dir]);
+  const m = JSON.parse(fs.readFileSync(path.join(dir, "manifest.json"), "utf8"));
+  expect(m.version).toBe("0.2.1");
+  expect(JSON.stringify(m.host_permissions)).not.toMatch(/bokjiro|gov\.kr|localhost/);
+  const pub = await chromium.launchPersistentContext(fs.mkdtempSync(path.join(os.tmpdir(), "careos-pubprof-")), {
+    channel: "chromium",
+    headless: true,
+    args: [`--disable-extensions-except=${dir}`, `--load-extension=${dir}`, "--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE localhost"],
+  });
+  try {
+    await pub.route("**/*", (r) => r.abort());
+    await pub.route(`${ISARANG}/**`, (r) => r.fulfill({ contentType: "text/html; charset=utf-8", body: `<!doctype html><meta charset="utf-8"><body>${fs.readFileSync(path.join(FIX, "apply.html"), "utf8")}</body>` }));
+    const sw = pub.serviceWorkers()[0] ?? (await pub.waitForEvent("serviceworker"));
+    await sw.evaluate(() =>
+      (globalThis as unknown as { chrome: { storage: { local: { set(v: unknown): Promise<void> } } } }).chrome.storage.local.set({ careosTester: { enabled: true, sites: ["isarang"] } }),
+    );
+    // 공개판은 localhost 에 붙지 않으므로, 확장 프로그램 안에서 직접 작업 연결을 시도해 본다
+    const r = await sw.evaluate(async () => {
+      const g = globalThis as unknown as { CAREOS_CHANNEL: string; CareOSAdapters: Record<string, unknown> };
+      return { channel: g.CAREOS_CHANNEL, sites: Object.keys(g.CareOSAdapters) };
+    });
+    expect(r).toEqual({ channel: "public", sites: ["isarang"] });
+    const p = await pub.newPage();
+    await p.goto(at("apply.html"));
+    await p.waitForTimeout(1200);
+    await expect(p.locator("[data-careos=panel]")).toBeHidden(); // 작업 연결이 없으니 안내 창 없음
+  } finally {
+    await pub.close();
+  }
 });
 
 test("확장 프로그램이 직접 연 탭도 실제 아이사랑에 닿지 않는다 (DNS 차단)", async () => {

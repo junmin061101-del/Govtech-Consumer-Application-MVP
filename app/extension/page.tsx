@@ -6,7 +6,7 @@ export default function ExtensionGuide() {
   return (
     <PageShell title="CareOS 신청 도우미" back="/agent">
       <p className="rounded-[14px] bg-amber-50 px-4 py-3 text-[13px] text-amber-800">
-        시험판(0.3)이에요. 컴퓨터의 Chrome·Edge 에서만 쓸 수 있어요 (휴대폰 브라우저는 확장 프로그램을 지원하지 않아요).
+        시험판(0.2.1)이에요. 컴퓨터의 Chrome·Edge 에서만 쓸 수 있어요 (휴대폰 브라우저는 확장 프로그램을 지원하지 않아요).
       </p>
 
       <Card title="무엇을 하나요">
@@ -14,7 +14,7 @@ export default function ExtensionGuide() {
           <li>아이사랑 화면 왼쪽 아래 &lsquo;CareOS 에 이 화면 보내기&rsquo;를 누르면 지금 화면의 버튼·제목·안내 문구가, 브라우저 도구 막대의 CareOS 아이콘을 누르면 화면 캡처까지 AI 상담에 첨부돼요.</li>
           <li>AI 가 다음에 누를 버튼을 아이사랑 화면에 초록 테두리와 말풍선으로 표시해요.</li>
           <li>로그인·간편인증·신청 버튼은 직접 눌러요. 도우미는 누르거나 입력하지 않아요.</li>
-          <li>(준비 중) AI 상담 &lsquo;내 신청&rsquo;에서 &lsquo;아이사랑·복지로·정부24에서 함께 진행&rsquo;을 누르면 단계 안내 창이 떠요. 입력한 값(계좌번호·연락처 등)은 보내지 않고, 검토한 내용과 지금 화면이 같은지만 확인해요. 사이트마다 실제 화면 검증을 마친 뒤 열려요.</li>
+          <li>(준비 중) 공식 사이트에서 신청 단계를 함께 확인하는 기능은 사이트별 실제 검증을 마친 뒤 열려요. 지금 버전에서는 꺼져 있어요.</li>
         </ul>
       </Card>
 

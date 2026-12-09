@@ -1,6 +1,6 @@
 // CareOS 화면에서 동작. 페이지(AI 상담)와 확장 프로그램 사이에서 정해진 메시지만 전달한다.
 (() => {
-  document.documentElement.dataset.careosExt = "0.3.0";
+  document.documentElement.dataset.careosExt = chrome.runtime.getManifest().version;
   const post = (data) => window.postMessage({ source: "careos-ext", ...data }, location.origin);
   chrome.runtime.onMessage.addListener((msg, _sender, reply) => {
     // 확장 → 페이지: 아이사랑 화면 요약·캡처를 AI 상담에 첨부

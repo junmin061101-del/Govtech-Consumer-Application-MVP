@@ -74,5 +74,9 @@
       },
       "description": "(테스터용) 지금 아이사랑 화면의 구조만 모으기 — 값·개인정보 제외"
     }
+  },
+  "options_ui": {
+    "page": "options.html",
+    "open_in_tab": true
   }
 }

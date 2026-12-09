@@ -8,7 +8,7 @@ import { logB2G } from "./b2g";
 import { facilityById } from "./facilities";
 import { HttpError } from "./http";
 import { SERVICES } from "./services";
-import { siteLevels, SITE_HOME, SITE_LABEL, type Site } from "./sites";
+import { siteLevelFor, SITE_HOME, SITE_LABEL, type Site } from "./sites";
 import { newId, store } from "./store";
 import { getProfile } from "./users";
 
@@ -219,7 +219,7 @@ export async function applyClientEvent(
 export async function runCheck(uid: string, id: string, now = new Date()): Promise<AgentTask> {
   const t = await getTask(uid, id);
   if (t.machine.state !== "PLAN" && t.machine.state !== "CHECK") throw new HttpError(409, "이미 확인을 마쳤어요");
-  const level = (await siteLevels())[t.target.site];
+  const level = await siteLevelFor(uid, t.target.site);
   let eligibility: "ELIGIBLE" | "NEEDS_CHECK" | "INELIGIBLE" = "NEEDS_CHECK";
   if (t.target.type === "benefit") {
     const { listBenefits } = await import("./benefits");

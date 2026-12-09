@@ -21,3 +21,6 @@ scripts-secret.sh
 # Playwright
 /test-results/
 /playwright-report/
+
+# 확장 프로그램 테스트판 (공개하지 않음)
+/dist/

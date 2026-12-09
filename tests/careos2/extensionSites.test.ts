@@ -101,13 +101,14 @@ describe.each(SITES)("$site 합성 화면", (S) => {
     expect(O.sessionExpired(document, A())).toBe(true);
   });
 
-  it("계좌번호·연락처 원문, 숨김·인증 칸은 요약·digest·구조 수집 어디에도 없다", async () => {
+  it("민감 칸(계좌·연락처)은 요약·구조 수집에 값 없음, 비밀·숨김 칸은 digest 에도 없음", async () => {
     show("apply.html");
     fill();
-    const summary = JSON.stringify(O.fieldSummary(document));
-    expect(summary).not.toMatch(/111-222|010-0000|K1|SYNTHETIC/);
-    // 계좌번호 칸은 민감 칸이라 digest 입력에서도 빠진다
-    expect(O.digestInput(document)).not.toMatch(/111-222|SYNTHETIC|certPassword/);
+    const summary = O.fieldSummary(document);
+    expect(JSON.stringify(summary)).not.toMatch(/111-222|010-0000|K1|SYNTHETIC/);
+    expect(summary.find((f) => f.label.includes("계좌"))).toMatchObject({ filled: true, private: true });
+    // 비밀·숨김 칸은 digest 입력(브라우저 안)에도 없다. 민감 칸 값은 브라우저 안 HMAC 입력에만 들어간다
+    expect(O.digestInput(document)).not.toMatch(/SYNTHETIC|certPassword/);
     const st = JSON.stringify(O.collectStructure(document, loc(), A()));
     expect(st).not.toMatch(/SECRET|SYNTHETIC|111-222|010-0000/);
     show("status.html");
@@ -132,6 +133,23 @@ describe.each(SITES)("$site 합성 화면", (S) => {
     for (const e of evs) t = await press(t, e);
     return t;
   }
+
+  it("승인 뒤 계좌번호만 바꿔도 재검토(승인 무효). 서버로 가는 것은 64자리 확인값뿐", async () => {
+    let t = await runCheck("parent-a", (await createTask("parent-a", "benefit", `${S.site}_V1`)).id);
+    show("apply.html");
+    fill();
+    t = await press(t, { type: "PREFILL_DONE" });
+    const d = await O.hmac(SALT, O.digestInput(document), subtle);
+    expect(d).toMatch(/^[0-9a-f]{64}$/);
+    t = await press(t, { type: "REVIEW_APPROVED", digest: d });
+    expect(t.machine.state).toBe("SUBMIT");
+    (document.querySelector("[name=acctNo]") as HTMLInputElement).value = "999-888-777777";
+    t = await observe(t, d);
+    expect(t.machine.state).toBe("REVIEW");
+    expect(t.machine.review?.invalidated).toBe(true);
+    // 저장된 작업 어디에도 계좌번호·연락처 원문이 없다
+    expect(JSON.stringify(t)).not.toMatch(/111-222|999-888|010-0000/);
+  });
 
   it("E2E: 인증 → 작성 → 검토 → 부모 제출 → 접수번호로 완료 (가린 번호만 저장)", async () => {
     let t = await createTask("parent-a", "benefit", `${S.site}_V1`);

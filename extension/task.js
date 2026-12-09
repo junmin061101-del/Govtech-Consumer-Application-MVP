@@ -122,7 +122,7 @@
       list.style.cssText = "margin:8px 0 0;padding:0;list-style:none;max-height:160px;overflow:auto";
       for (const f of fields.slice(0, 30)) {
         const li = document.createElement("li");
-        li.textContent = `${f.filled ? "✓" : f.required ? "⚠ 빈칸(필수)" : "· 빈칸"}  ${f.label}`;
+        li.textContent = `${f.filled ? "✓" : f.required ? "⚠ 빈칸(필수)" : "· 빈칸"}  ${f.label}${f.private && f.filled ? " (값은 이 컴퓨터에서만 확인)" : ""}`;
         li.style.color = f.filled ? "#1c1917" : f.required ? "#b91c1c" : "#78716c";
         list.appendChild(li);
       }

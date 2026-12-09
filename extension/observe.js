@@ -13,7 +13,14 @@
       .replace(/\b\d{4}[-./]\d{1,2}[-./]\d{1,2}\b/g, "[날짜]");
 
   /** 인증·비밀 칸: 읽지도, digest 에 넣지도 않는다 */
-  const SENSITIVE = /비밀번호|암호|인증번호|주민|외국인등록|password|passwd|pwd|otp|cert|auth|token|session|csrf|card|계좌/i;
+  /**
+   * 칸 분류
+   * - 비밀 칸(SECRET): 비밀번호·인증번호·주민번호·카드번호·토큰 등 — 값을 읽지도, 어디에 넣지도 않는다
+   * - 민감 칸(PRIVATE): 계좌번호·연락처·이메일·주소 — 값은 이 브라우저 안의 검토 digest(작업별 비밀 salt 로 HMAC)에만 쓴다.
+   *   화면 요약·구조 수집·CareOS 서버로는 값이 나가지 않는다. 승인 뒤 바뀌면 digest 가 달라져 재검토(승인 무효)가 된다.
+   */
+  const SECRET = /비밀번호|암호|인증번호|주민|외국인등록|password|passwd|pwd|otp|cert|auth|token|session|csrf|card|카드|cvc|보안코드/i;
+  const PRIVATE = /계좌|account|acct|연락처|전화|휴대폰|핸드폰|phone|tel|mobile|이메일|e-?mail|주소|address/i;
 
   function visible(el) {
     if (!el || !el.getBoundingClientRect) return false;
@@ -32,7 +39,9 @@
     return mask((byFor && byFor.textContent) || (wrap && wrap.textContent) || el.getAttribute("aria-label") || el.title || el.placeholder || (th && th.textContent) || el.name || el.type || "").slice(0, 40);
   };
 
-  const isSensitive = (el) => el.type === "password" || el.type === "hidden" || SENSITIVE.test(`${el.name || ""} ${el.id || ""} ${el.autocomplete || ""} ${labelOf(el)}`);
+  const meta = (el) => `${el.name || ""} ${el.id || ""} ${el.autocomplete || ""} ${labelOf(el)}`;
+  const isSensitive = (el) => el.type === "password" || el.type === "hidden" || SECRET.test(meta(el));
+  const isPrivate = (el) => !isSensitive(el) && (["tel", "email"].includes(el.type) || PRIVATE.test(meta(el)));
 
   /** 부모가 채우는 칸 (보이고, 숨김·인증·비밀 칸이 아닌 것) */
   function editableFields(doc) {
@@ -95,6 +104,7 @@
   function fieldSummary(doc) {
     return editableFields(doc).map((el) => ({
       label: labelOf(el),
+      private: isPrivate(el),
       filled: el.type === "checkbox" || el.type === "radio" ? Boolean(el.checked) : Boolean(norm(el.value)),
       required: Boolean(el.required || el.getAttribute("aria-required") === "true"),
     }));
@@ -177,6 +187,8 @@
           .map((el) =>
             isSensitive(el)
               ? { kind: "sensitive" }
+              : isPrivate(el)
+                ? { kind: "private", tag: el.tagName.toLowerCase(), label: labelOf(el), required: Boolean(el.required) }
               : { tag: el.tagName.toLowerCase(), type: el.type || null, label: labelOf(el), required: Boolean(el.required), options: el.tagName === "SELECT" ? el.options.length : undefined },
           )
           .slice(0, 80),
@@ -187,5 +199,5 @@
     };
   }
 
-  root.CareOSObserve = { classify, loggedIn, sessionExpired, findSubmit, fieldSummary, digestInput, hmac, readReceipt, findStatusRow, collectStructure, safePath, mask, editableFields };
+  root.CareOSObserve = { isPrivate, isSensitive, classify, loggedIn, sessionExpired, findSubmit, fieldSummary, digestInput, hmac, readReceipt, findStatusRow, collectStructure, safePath, mask, editableFields };
 })(typeof window !== "undefined" ? window : globalThis);

@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useAuth } from "@/components/AuthProvider";
+import { readAgentTopic, type AgentTopic } from "@/lib/benefits";
 import { useCurrentLocation, type Here } from "@/components/useCurrentLocation";
 import { api, cardList, sectLabel } from "@/lib/ui";
 import { reviewLinks } from "@/lib/reviewLinks";
@@ -40,14 +41,15 @@ const SUGGESTIONS = [
 
 const WEEK = ["일", "월", "화", "수", "목", "금", "토"];
 
-/** 앱이 메시지 앞에 붙이는 정보 줄. AI 는 이 줄로 오늘 날짜·현재 위치를 안다 (화면에는 숨긴다) */
-function contextLine(here: Here | null) {
+/** 앱이 메시지 앞에 붙이는 정보 줄. AI 는 이 줄로 오늘 날짜·현재 위치(·신청 대상)를 안다 (화면에는 숨긴다) */
+function contextLine(here: Here | null, topic: AgentTopic | null = null) {
   const now = new Date();
   const ymd = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
   const loc = here
     ? `현재 위치: ${here.label} (행정동 ${here.emdCode}, 대략 좌표 ${here.lat.toFixed(3)},${here.lng.toFixed(3)})`
     : "현재 위치: 사용 안 함";
-  return `[오늘 ${ymd}(${WEEK[now.getDay()]}) · ${loc}]`;
+  const t = topic ? ` · 대상: ${topic.targetType === "benefit" ? "혜택" : "시설"} ${topic.targetId} "${topic.name}" (${topic.action === "apply" ? "신청하고 싶어함" : "자격 확인 원함"})` : "";
+  return `[오늘 ${ymd}(${WEEK[now.getDay()]}) · ${loc}${t}]`;
 }
 const CONTEXT_RE = /^\[오늘 [^\]]*\]\n?/;
 
@@ -183,6 +185,12 @@ export default function AgentChat({ variant = "page", actions }: { variant?: Age
   const pdfRef = useRef<HTMLInputElement>(null);
   const [error, setError] = useState<string | null>(null);
   const bottom = useRef<HTMLDivElement>(null);
+  // 지도·혜택에서 넘어온 대상: "〈이름〉에 대해 대화하기" — 부모가 필요한 도움을 말할 때까지 모델을 부르지 않는다
+  const [topic, setTopic] = useState<AgentTopic | null>(null);
+  const [topicSent, setTopicSent] = useState(false);
+  useEffect(() => {
+    if (variant === "page") setTopic(readAgentTopic(window.location.search));
+  }, [variant]);
   // 현재 위치 (지도 화면과 같은 설정을 쓴다)
   const { here, busy: locBusy, error: locError, enable, disable } = useCurrentLocation();
   const toggleLocation = async () => {
@@ -255,7 +263,9 @@ export default function AgentChat({ variant = "page", actions }: { variant?: Age
     if (!q || busy) return;
     setError(null);
     setInput("");
-    const parts: Part[] = [{ text: `${contextLine(here)}\n${q}` }];
+    // 대상 정보는 그 대상 대화의 첫 질문에만 싣는다
+    const parts: Part[] = [{ text: `${contextLine(here, topic && !topicSent ? topic : null)}\n${q}` }];
+    if (topic) setTopicSent(true);
     if (pageInfo) parts.push({ text: pageInfo });
     if (shot) parts.push({ inlineData: { mimeType: shot.mimeType, data: shot.data } });
     setShot(null);
@@ -395,7 +405,34 @@ export default function AgentChat({ variant = "page", actions }: { variant?: Age
 
       <div className="flex-1 overflow-y-auto">
         <div className="mx-auto max-w-2xl space-y-3 px-4 pb-4 pt-1">
-          {view.length === 0 && (
+          {topic && !topicSent && (
+            <section className="animate-pop-in rounded-[22px] bg-white p-5 shadow-card" aria-label="대화할 대상">
+              <div className="flex items-start gap-2.5">
+                <span className="grid h-9 w-9 shrink-0 place-items-center rounded-[10px] bg-emerald-50 text-emerald-700">
+                  <ChatIcon className="h-[18px] w-[18px]" />
+                </span>
+                <div className="min-w-0 flex-1">
+                  <p className="text-[12px] text-stone-400">{topic.targetType === "benefit" ? "혜택" : "시설"} · {topic.action === "apply" ? "신청" : "자격 확인"}</p>
+                  <p className="text-[17px] font-bold leading-snug tracking-[-0.02em] text-stone-900">
+                    {topic.name}
+                    <span className="font-semibold text-stone-500">에 대해 대화하기</span>
+                  </p>
+                </div>
+                <button type="button" onClick={() => setTopic(null)} aria-label="대상 지우기" className="-mr-1 grid h-8 w-8 shrink-0 place-items-center rounded-full text-[18px] text-stone-400 hover:bg-stone-100">
+                  ×
+                </button>
+              </div>
+              <p className="mt-3 text-[14px] leading-relaxed text-stone-500">어떤 도움이 필요하세요? 본인인증과 최종 제출은 부모님이 직접 하고, 나머지는 함께 준비해요.</p>
+              <div className="mt-3 flex flex-wrap gap-2">
+                {(topic.action === "apply" ? ["신청 방법 알려줘", "필요한 서류가 뭐야?", "신청 준비 시작할래"] : ["우리 집이 받을 수 있는지 확인해줘", "선정 기준 알려줘", "필요한 서류가 뭐야?"]).map((q) => (
+                  <button key={q} type="button" disabled={Boolean(busy)} onClick={() => send(q)} className="h-9 rounded-full border border-stone-200 bg-white px-3.5 text-[13px] font-semibold text-stone-700 transition hover:border-stone-300 active:scale-[0.97] disabled:opacity-40">
+                    {q}
+                  </button>
+                ))}
+              </div>
+            </section>
+          )}
+          {view.length === 0 && !(topic && !topicSent) && (
             <div className="animate-pop-in">
               <section className="rounded-[22px] bg-white p-5 shadow-card">
                 <div className="flex items-center gap-2.5">

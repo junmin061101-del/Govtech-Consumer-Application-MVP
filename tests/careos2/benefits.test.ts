@@ -210,3 +210,16 @@ describe("혜택 API (가상 회원 · 볼트 암호화)", () => {
     expect((await benefitById.GET(req("/api/benefits/x", { uid: "parent-a" }), params("../users"))).status).toBe(400);
   });
 });
+
+describe("지도·혜택 → AI 상담 핸드오프 주소", () => {
+  it("대상 종류·ID·행동·이름만 싣고, 형식이 틀리면 무시한다", async () => {
+    const { agentHref, readAgentTopic } = await import("@/lib/benefits");
+    const href = agentHref({ targetType: "facility", targetId: "11590000001", name: "가상 해님 어린이집", action: "apply" });
+    expect(href).toMatch(/^\/agent\?targetType=facility&targetId=11590000001&action=apply&name=/);
+    expect(readAgentTopic(href.split("?")[1])).toEqual({ targetType: "facility", targetId: "11590000001", action: "apply", name: "가상 해님 어린이집" });
+    expect(readAgentTopic("targetType=user&targetId=x&action=apply")).toBeNull();
+    expect(readAgentTopic("targetType=benefit&targetId=../x&action=apply")).toBeNull();
+    // 이름의 대괄호·줄바꿈은 지운다 (숨김 문맥 줄을 깨지 않게)
+    expect(readAgentTopic("targetType=benefit&targetId=GOV24_1&action=check&name=" + encodeURIComponent("가상]\n[오늘"))!.name).not.toMatch(/[\[\]\n]/);
+  });
+});

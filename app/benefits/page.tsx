@@ -202,7 +202,7 @@ function BenefitRow({ b, first, onOpen }: { b: BenefitItem; first: boolean; onOp
       </button>
       <div className="mt-3 flex gap-2">
         <Link
-          href={agentHref(b.id, b.status === "ELIGIBLE" ? "apply" : "check")}
+          href={agentHref({ targetType: "benefit", targetId: b.id, name: b.name, action: b.status === "ELIGIBLE" ? "apply" : "check" })}
           className={`inline-flex h-9 items-center rounded-[12px] px-3.5 text-[13px] font-bold transition active:scale-[0.97] ${
             b.status === "ELIGIBLE" ? "bg-emerald-600 text-white hover:bg-emerald-700" : "bg-stone-900 text-white hover:bg-stone-800"
           }`}
@@ -284,7 +284,7 @@ function DetailSheet({ id, onClose }: { id: string; onClose: () => void }) {
       </div>
       {d && (
         <div className="border-t border-stone-100 px-5 pb-4 pt-3">
-          <Link href={agentHref(d.id, d.status === "ELIGIBLE" ? "apply" : "check")} className={primaryBtn}>
+          <Link href={agentHref({ targetType: "benefit", targetId: d.id, name: d.name, action: d.status === "ELIGIBLE" ? "apply" : "check" })} className={primaryBtn}>
             {d.status === "ELIGIBLE" ? "AI로 신청하기" : "AI로 자격 확인하기"}
           </Link>
         </div>

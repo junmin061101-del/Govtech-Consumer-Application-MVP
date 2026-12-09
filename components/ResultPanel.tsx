@@ -6,6 +6,8 @@ import type { Combo } from "@/lib/combos";
 import { KIND_META } from "@/lib/kinds";
 import { availability } from "@/lib/status";
 import type { Facility, Match } from "@/lib/types";
+import Link from "next/link";
+import { agentHref } from "@/lib/benefits";
 import { badge, cardList, chip, primaryBtn, secondaryBtn, sectLabel } from "@/lib/ui";
 import type { WidenStep } from "@/lib/widen";
 import Reviews from "./Reviews";
@@ -398,10 +400,13 @@ export function FacilityDetail({
         </div>
       </section>
 
-      {/* 공식 링크 */}
+      {/* AI 와 함께 신청 + 공식 링크 */}
       <section className="space-y-2">
+        <Link href={agentHref({ targetType: "facility", targetId: f.id, name: f.name, action: "apply" })} className={primaryBtn}>
+          AI와 함께 신청하기
+        </Link>
         {meta.apply && (
-          <a href={meta.apply.url} target="_blank" rel="noopener noreferrer" className={primaryBtn}>
+          <a href={meta.apply.url} target="_blank" rel="noopener noreferrer" className={`${secondaryBtn} w-full`}>
             {meta.apply.label}
           </a>
         )}

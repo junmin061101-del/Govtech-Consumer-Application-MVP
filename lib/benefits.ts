@@ -96,6 +96,18 @@ export const SOURCE_LABEL: Record<BenefitItem["source"], string> = {
   BOKJIRO_LOCAL: "복지로 지자체",
 };
 
-/** 혜택 → AI 상담 핸드오프 (5탭 구조: /agent?targetType=…&targetId=…&action=…) */
-export const agentHref = (id: string, action: "apply" | "check") =>
-  `/agent?${new URLSearchParams({ targetType: "benefit", targetId: id, action })}`;
+/** 지도·혜택 → AI 상담 핸드오프 (5탭 구조: /agent?targetType=…&targetId=…&action=…&name=…). 공개 정보(대상 ID·이름)만 */
+export type AgentTopic = { targetType: "benefit" | "facility"; targetId: string; name: string; action: "apply" | "check" };
+export const agentHref = (t: AgentTopic) =>
+  `/agent?${new URLSearchParams({ targetType: t.targetType, targetId: t.targetId, action: t.action, name: t.name.slice(0, 60) })}`;
+
+/** URL 에서 핸드오프 대상을 읽는다 (형식이 맞지 않으면 null) */
+export function readAgentTopic(search: string): AgentTopic | null {
+  const q = new URLSearchParams(search);
+  const targetType = q.get("targetType");
+  const targetId = q.get("targetId") ?? "";
+  const action = q.get("action");
+  const name = (q.get("name") ?? "").replace(/[\[\]\n\r]/g, " ").trim().slice(0, 60);
+  if ((targetType !== "benefit" && targetType !== "facility") || !/^[\w:-]{1,80}$/.test(targetId) || (action !== "apply" && action !== "check")) return null;
+  return { targetType, targetId, action, name: name || "선택한 대상" };
+}

@@ -255,4 +255,5 @@
 | `RETENTION_AUDIT.md` | 컬렉션 전수 보존·삭제 검증, 운영 TTL, 처리방침 차이 |
 | `STATUS_REPORT_2026-12-10.md` | 12-10 진행 보고 |
 | `MOBILE_AGENT_TECH_REVIEW.md` | 모바일 Agent(앱 내장 Agent Browser) 기술 검토·권장 아키텍처·로드맵, WebView 주입 PoC 결과 |
+| `../mobile/MOBILE_APP_SPEC.md` · `../mobile/FEATURE_INVENTORY.md` | **CareOS 전체 모바일 앱** 명세·로드맵(F0~F7)·기존 기능 전수 목록 (2026-12-10 확정, C: RN 우선 하이브리드) |
 | `../CAREOS_2_0_ARCHITECTURE.md` | 2.0 전체 구조 구현 기록 |

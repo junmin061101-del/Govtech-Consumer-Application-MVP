@@ -39,3 +39,7 @@ yarn-error.*
 # generated native folders
 /ios
 /android
+
+# 네이티브 프로젝트는 app.json 에서 생성한다 (npx expo prebuild) — 커밋하지 않는다
+/android
+/ios

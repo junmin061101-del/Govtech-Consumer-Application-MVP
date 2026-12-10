@@ -8,10 +8,12 @@ const SHARED = {
   "@careos/crypto": path.join(root, "crypto"),
   "@careos/security": path.join(root, "security"),
   "@careos/bridge": path.join(root, "adapters/playbook/bridge"),
+  // Agent Browser 앱 쪽 실행기 (확장 프로그램과 같은 채우기 규칙). lib/familyFields 를 상대 경로로 부른다
+  "@careos/agent-host": path.join(root, "agent/browserHost"),
 };
 
 const config = getDefaultConfig(__dirname);
-config.watchFolders = [...(config.watchFolders ?? []), ...Object.values(SHARED)];
+config.watchFolders = [...(config.watchFolders ?? []), ...Object.values(SHARED), path.join(root, "lib")];
 
 const upstream = config.resolver.resolveRequest;
 config.resolver.resolveRequest = (context, moduleName, platform) => {

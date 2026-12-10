@@ -27,6 +27,8 @@ const adapters = adapterFiles.map((f) => ({ file: f, ...readAdapter(f) }));
 function stage(name, edit) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), `careos-ext-${name}-`));
   fs.cpSync(SRC, dir, { recursive: true });
+  // 앱 내장 Agent Browser 전용 실행기는 확장 프로그램에 넣지 않는다
+  fs.rmSync(path.join(dir, "webview-runtime.js"), { force: true });
   const m = structuredClone(manifest);
   edit(m, dir);
   fs.writeFileSync(path.join(dir, "manifest.json"), `${JSON.stringify(m, null, 2)}\n`);

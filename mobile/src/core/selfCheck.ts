@@ -4,6 +4,8 @@ import { aadFor, decryptField, encryptField, importKey } from "@careos/crypto/va
 import { createVault, localKeyWrapper, memoryDekStore } from "@careos/crypto/vault/envelope";
 import { scrubPII } from "@careos/security/piiScrubber";
 import { BridgeViolation, validateOutgoing } from "@careos/bridge/protocol";
+import { AgentBrowserHost } from "@careos/agent-host";
+import { agentPageBundle } from "../agent/injected.generated";
 
 export interface Check {
   name: string;
@@ -52,6 +54,18 @@ export async function selfCheck(): Promise<Check[]> {
         if (e instanceof BridgeViolation) return "일반 칸 통과 · 비밀번호 칸 거부";
       }
       throw new Error("비밀번호 칸이 통과됨");
+    }),
+    run("Agent Browser 실행기 (승인·무효·주입 묶음)", async () => {
+      const random = (n: number) => globalThis.crypto.getRandomValues(new Uint8Array(n));
+      const host = new AgentBrowserHost({ subtle: globalThis.crypto.subtle, random });
+      await host.setFamily({ applicantName: "가상보호자", childName: "가상아동" });
+      const id = await host.approve(["applicantName"]);
+      if (!id) throw new Error("승인 실패");
+      const r = await host.setFamily({ applicantName: "다른이름", childName: "가상아동" });
+      if (!r.invalidated) throw new Error("값이 바뀌었는데 승인이 남음");
+      const js = agentPageBundle("isarang");
+      if (!js.includes("__careosAgent")) throw new Error("주입 묶음 없음");
+      return `승인 HMAC · 값 변경 시 무효 · 주입 묶음 ${Math.round(js.length / 1024)}KB`;
     }),
   ]);
 }

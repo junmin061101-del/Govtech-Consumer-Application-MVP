@@ -6,6 +6,7 @@
       "@careos/crypto/*": ["./../crypto/*"],
       "@careos/security/*": ["./../security/*"],
       "@careos/bridge/*": ["./../adapters/playbook/bridge/*"],
+      "@careos/agent-host": ["./../agent/browserHost/index.ts"],
       "zod": ["./node_modules/zod"]
     }
   },

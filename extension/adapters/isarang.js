@@ -28,6 +28,19 @@
       sessionExpired: ["세션이 만료", "다시 로그인"],
     },
     // 제출(신청) 버튼 글자 — 시스템은 누르지 않고 테두리만 표시·클릭만 감지한다
+    // 신청서 채우기(테스트판·합성 화면 전용). 실제 화면 라벨로 검증하기 전까지 fill.verified=false → 실제 사이트에서는 꺼짐
+    fill: {
+      verified: false,
+      fields: [
+        { key: "applicantName", labels: ["보호자 성명", "보호자 이름"] },
+        { key: "applicantPhone", labels: ["보호자 연락처", "연락처", "휴대폰"] },
+        { key: "address", labels: ["주소"] },
+        { key: "childName", labels: ["아동", "대상 아동"] },
+        { key: "childBirthDate", labels: ["아동 생년월일", "생년월일"] },
+        { key: "hopeStartDate", labels: ["입소 희망일", "이용 희망일"] },
+      ],
+      nextLabels: ["다음", "다음 단계"],
+    },
     submitLabels: ["등록대기 신청", "입소대기 신청", "신청하기", "신청", "제출", "제출하기"],
     // 다음 단계로 가는 버튼 (제출 아님)
     nextLabels: ["다음", "다음 단계", "확인"],

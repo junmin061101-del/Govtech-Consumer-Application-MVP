@@ -77,6 +77,31 @@ export function linkTask(t: ExtTask) {
   post({ type: "task-link", taskId: t.id, targetName: t.target.name, officialUrl: t.target.officialUrl, site: t.target.site, state: t.machine.state, stateVersion: t.stateVersion });
 }
 
+/** 신청서 채우기용 가족 정보 (1회 입력). 확장 프로그램의 브라우저 세션 메모리로만 가고 CareOS 서버로는 보내지 않는다 */
+export const FAMILY_FIELDS = [
+  ["applicantName", "보호자 이름", "text"],
+  ["applicantPhone", "보호자 연락처", "tel"],
+  ["address", "주소", "text"],
+  ["childName", "아이 이름", "text"],
+  ["childBirthDate", "아이 생년월일", "date"],
+  ["hopeStartDate", "이용 희망일", "date"],
+] as const;
+export type FamilyValues = Partial<Record<(typeof FAMILY_FIELDS)[number][0], string>>;
+export function sendFamily(taskId: string, values: FamilyValues | null) {
+  post({ type: "task-family", taskId, values });
+}
+/** 확장 프로그램의 답: 받았는지(ok)·승인이 무효가 됐는지 */
+export function onFamilyAck(cb: (r: { taskId: string; ok: boolean; invalidated: boolean }) => void): () => void {
+  const h = (e: MessageEvent) => {
+    if (e.source !== window || e.origin !== window.location.origin) return;
+    const d = e.data as { source?: string; type?: string; taskId?: unknown; ok?: unknown; invalidated?: unknown };
+    if (d?.source !== "careos-ext" || d.type !== "task-family-ack") return;
+    cb({ taskId: String(d.taskId ?? ""), ok: d.ok === true, invalidated: d.invalidated === true });
+  };
+  window.addEventListener("message", h);
+  return () => window.removeEventListener("message", h);
+}
+
 export function pushTaskState(t: ExtTask) {
   post({ type: "task-state", taskId: t.id, state: t.machine.state, stateVersion: t.stateVersion });
 }

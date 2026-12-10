@@ -1,0 +1,19 @@
+<!-- 합성 화면: 여러 단계 신청서 1단계 (값은 가짜). data-careos-synthetic: 채우기 엔진은 이 표시가 있는 합성 화면에서만 켜진다 -->
+<div data-careos-synthetic="1" hidden></div>
+<header><span>가상보호자님</span> <a href="#">로그아웃</a></header>
+<h2>신청서 작성 (1/2)</h2>
+<form id="f">
+<table>
+<tr><th>보호자 성명</th><td><input name="nm" type="text"></td></tr>
+<tr><th>보호자 연락처</th><td><input name="hp" type="text"></td></tr>
+<tr><th>주소</th><td><input name="addr" type="text"></td></tr>
+<tr><th>아동</th><td><select name="childSeq" required><option value="">선택</option><option value="K1">가상아동</option><option value="K2">가상둘째</option></select></td></tr>
+<tr><th>아동 생년월일</th><td><input name="cbd" type="text"></td></tr>
+<tr><th>입소 희망일</th><td><input name="hope" type="text"></td></tr>
+<tr><th>주민등록번호 뒷자리</th><td><input name="juminBack" type="text"></td></tr>
+<tr><th>보육 유형</th><td><label><input type="radio" name="careType" value="day">종일</label><label><input type="radio" name="careType" value="half">반일</label></td></tr>
+</table>
+<input type="hidden" name="_csrf" value="SYNTHETIC-TOKEN">
+<input type="password" name="certPassword" style="display:none">
+<button type="button">이전</button> <a role="button" href="/?menuno=175&fx=form2.html">다음</a>
+</form>

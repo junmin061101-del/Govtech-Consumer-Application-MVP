@@ -25,6 +25,12 @@
       chrome.runtime
         .sendMessage({ type: "task-link", taskId: d.taskId, targetName: d.targetName, officialUrl: d.officialUrl, site: d.site, state: d.state, stateVersion: d.stateVersion })
         .catch(() => {});
+    } else if (d.type === "task-family") {
+      // 부모가 한 번 입력한 가족 정보: 확장 프로그램의 브라우저 세션 메모리로만 (CareOS 서버로 보내지 않는다)
+      chrome.runtime
+        .sendMessage({ type: "task-family", taskId: d.taskId, values: d.values && typeof d.values === "object" ? d.values : null })
+        .then((r) => post({ type: "task-family-ack", taskId: d.taskId, ok: Boolean(r && r.ok), invalidated: Boolean(r && r.invalidated) }))
+        .catch(() => post({ type: "task-family-ack", taskId: d.taskId, ok: false }));
     } else if (d.type === "task-state") {
       chrome.runtime.sendMessage({ type: "task-state", taskId: d.taskId, state: d.state, stateVersion: d.stateVersion }).catch(() => {});
     }

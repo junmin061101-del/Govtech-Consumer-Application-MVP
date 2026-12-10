@@ -52,7 +52,8 @@
   foot.style.cssText = "display:flex;flex-wrap:wrap;gap:6px;margin-top:8px";
   const msgEl = document.createElement("div");
   msgEl.style.cssText = "margin-top:6px;color:#b45309;font-size:12px";
-  box.append(head, body, foot, msgEl);
+  const fillEl = document.createElement("div");
+  box.append(head, body, fillEl, foot, msgEl);
   document.documentElement.appendChild(box);
 
   function note(t) {
@@ -89,7 +90,108 @@
     }
   }
 
+  // --- 신청서 채우기 (테스트판·합성 화면에서만. 공개판에는 fill.js 가 없다) ---
+  const FL = window.CareOSFill;
+  const fill = { info: null, preview: null, picked: new Set(), result: "" };
+  async function loadFill() {
+    if (!FL || !task || task.state !== "EXECUTE" || !FL.ready(document, A)) {
+      fill.info = null;
+      return;
+    }
+    fill.info = await chrome.runtime.sendMessage({ type: "fill-get", taskId: task.taskId }).catch(() => null);
+    if (!fill.info || !fill.info.values) fill.preview = null;
+  }
+  function fillButton(text, onClick, primary = false) {
+    const b = button(text, onClick, primary);
+    fillEl.appendChild(b);
+    return b;
+  }
+  async function startPreview() {
+    // 미리보기는 항상 지금 값으로 (가족 정보가 방금 바뀌었을 수 있다)
+    await loadFill();
+    if (!fill.info || !fill.info.values) return render();
+    fill.preview = FL.preview(document, A, fill.info.values);
+    fill.picked = new Set(fill.preview.filter((i) => i.status === "WILL_FILL").map((i) => i.key));
+    fill.result = "";
+    render();
+  }
+  async function approveAndFill() {
+    const keys = [...fill.picked];
+    if (!keys.length) return note("입력할 칸을 하나 이상 골라 주세요.");
+    const a = await chrome.runtime.sendMessage({ type: "fill-approve", taskId: task.taskId, keys }).catch(() => null);
+    if (!a || !a.ok) return note("승인을 만들지 못했어요. 다시 해 주세요.");
+    const v = await chrome.runtime.sendMessage({ type: "fill-values", taskId: task.taskId, approvalId: a.approvalId }).catch(() => null);
+    if (!v || v.invalid) {
+      fill.preview = null;
+      render();
+      return note("가족 정보가 바뀌어 승인이 무효가 됐어요. 미리보기부터 다시 해 주세요.");
+    }
+    const r = FL.apply(document, A, v.values);
+    fill.preview = null;
+    fill.result = `${r.filled.length}칸 입력했어요${r.failed.length ? ` · ${r.failed.length}칸은 직접 입력해 주세요` : ""}. 화면에서 한 번 더 확인해 주세요.`;
+    render();
+  }
+  async function goNext(el) {
+    const r = await chrome.runtime.sendMessage({ type: "fill-nav", taskId: task.taskId }).catch(() => null);
+    if (!r || !r.ok) return note("자동 이동 한도에 닿았어요. 이어서 직접 진행해 주세요.");
+    el.click();
+  }
+  function renderFill() {
+    fillEl.textContent = "";
+    if (!FL || !task || task.state !== "EXECUTE" || !fill.info || !fill.info.enabled || !FL.ready(document, A)) return;
+    fillEl.style.cssText = "margin-top:8px;padding-top:8px;border-top:1px solid #e7e5e4;display:flex;flex-wrap:wrap;gap:6px";
+    const line = (t, color = "#44403c") => {
+      const d = document.createElement("div");
+      d.textContent = t;
+      d.style.cssText = `width:100%;font-size:12px;color:${color}`;
+      fillEl.appendChild(d);
+      return d;
+    };
+    const errs = FL.errors(document, A);
+    if (errs.length) {
+      line(`화면 오류: ${errs.join(" / ")}`, "#b91c1c");
+      if (fill.info.values) fillButton("미리보기 다시", startPreview);
+    }
+    if (fill.result) line(fill.result, "#047857");
+    if (!fill.info.values) line("CareOS 화면에서 가족 정보를 한 번 입력하면 이 화면에 채울 수 있어요. (저장하지 않아요)", "#78716c");
+    else if (!fill.preview) {
+      if (FL.preview(document, A, {}).some((i) => i.status !== "NO_FIELD")) fillButton("가족 정보로 채우기 미리보기", startPreview, true);
+    } else {
+      line("넣을 내용을 확인하고, 넣을 칸만 골라 주세요. 고른 칸만 입력해요.");
+      const ul = document.createElement("ul");
+      ul.style.cssText = "width:100%;margin:0;padding:0;list-style:none;max-height:180px;overflow:auto";
+      const WHY = { NO_FIELD: "화면에 칸 없음", NO_VALUE: "입력한 정보 없음", NO_OPTION: "선택지에 없음", SAME: "이미 같음" };
+      for (const it of fill.preview) {
+        const li = document.createElement("li");
+        li.style.cssText = "display:flex;gap:6px;align-items:flex-start;font-size:12px;padding:2px 0";
+        const cb = document.createElement("input");
+        cb.type = "checkbox";
+        cb.disabled = it.status !== "WILL_FILL";
+        cb.checked = fill.picked.has(it.key);
+        cb.addEventListener("change", () => (cb.checked ? fill.picked.add(it.key) : fill.picked.delete(it.key)));
+        const t = document.createElement("span");
+        t.textContent = `${it.label}${it.fieldLabel ? ` → '${it.fieldLabel}'` : ""}: ${it.status === "WILL_FILL" ? it.value : WHY[it.status]}`;
+        li.append(cb, t);
+        ul.appendChild(li);
+      }
+      fillEl.appendChild(ul);
+      fillButton("고른 칸 입력하기", approveAndFill, true);
+      fillButton("취소", () => {
+        fill.preview = null;
+        render();
+      });
+    }
+    const next = FL.findNext(document, A);
+    if (next) fillButton("다음 화면으로 (제출 아님)", () => goNext(next));
+    const files = FL.fileInputs(document);
+    if (files.length) {
+      for (const f of files) f.style.outline = "3px dashed #059669";
+      line(`서류 칸 ${files.length}개: 파일은 직접 골라 주세요 (CareOS 로 보내지 않아요) · 고른 파일 ${FL.attachedCount(document)}개`, "#047857");
+    }
+  }
+
   function render() {
+    renderFill();
     if (!task) {
       box.style.display = "none";
       unmark();
@@ -160,6 +262,7 @@
     timer = null;
     if (!task) return;
     screen = O.classify(document, location, A);
+    await loadFill();
     // 승인 뒤 값이 바뀌었는지: background 가 비교해 예/아니오만 돌려준다
     let changed = false;
     if (task.state === "SUBMIT" && screen === "form" && task.approved) {
@@ -213,6 +316,12 @@
   chrome.runtime.onMessage.addListener((msg, _sender, reply) => {
     if (msg && msg.type === "task-state") {
       setTask(msg.task);
+      reply({ ok: true });
+    } else if (msg && msg.type === "fill-changed") {
+      // 가족 정보가 바뀌면 미리보기를 버리고 다시 받는다 (승인 무효 여부는 background 가 판단)
+      fill.preview = null;
+      fill.result = "";
+      schedule();
       reply({ ok: true });
     } else if (msg && msg.type === "collect-structure") {
       // 구조 수집(테스터용): 값·숨김·인증 칸 없이 화면 구조만. 서버로 보내지 않고 요청한 쪽(팝업)에 돌려준다

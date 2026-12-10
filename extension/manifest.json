@@ -37,6 +37,7 @@
         "observe.js",
         "flow.js",
         "isarang.js",
+        "fill.js",
         "task.js"
       ],
       "run_at": "document_idle"
@@ -52,6 +53,7 @@
         "adapters/gov24.js",
         "observe.js",
         "flow.js",
+        "fill.js",
         "task.js"
       ],
       "run_at": "document_idle"

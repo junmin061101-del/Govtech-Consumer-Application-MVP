@@ -4,7 +4,7 @@
 // 모델을 쓰지 않는다 (AI 한도·킬스위치와 무관하게 상태 확인·복구·인계가 된다). 제출 버튼은 공식 사이트에서 부모가 누른다.
 import { useCallback, useEffect, useState } from "react";
 import { LinkIcon } from "@/components/icons";
-import { EXT_SITES, EXT_STATES, extSupportsSite, extVersion, linkTask, pushTaskState, useExtensionBridge } from "@/lib/extBridge";
+import { EXT_SITES, EXT_STATES, extSupportsSite, extVersion, FAMILY_FIELDS, linkTask, onFamilyAck, pushTaskState, sendFamily, useExtensionBridge, type FamilyValues } from "@/lib/extBridge";
 import { api, badge, card } from "@/lib/ui";
 
 type Machine = { state: string; level: string | null; review: { invalidated: boolean } | null; evidence: { receiptNo?: string; note?: string } | null };
@@ -63,11 +63,64 @@ function PlanList({ taskId }: { taskId: string }) {
   );
 }
 
+/**
+ * 신청서 채우기용 가족 정보 1회 입력 (테스트판 확장 프로그램 + 합성 화면에서만 실제로 채워진다).
+ * 값은 이 화면 메모리와 확장 프로그램의 브라우저 세션 메모리(30분)에만 있다. CareOS 서버로 보내거나 저장하지 않는다.
+ */
+function FamilyOnce({ taskId }: { taskId: string }) {
+  const [v, setV] = useState<FamilyValues>({});
+  const [msg, setMsg] = useState<string | null>(null);
+  useEffect(
+    () =>
+      onFamilyAck((r) => {
+        if (r.taskId !== taskId) return;
+        setMsg(!r.ok ? "이 확장 프로그램에서는 신청서 채우기를 쓸 수 없어요 (테스트판 전용)." : r.invalidated ? "바뀐 정보를 보냈어요. 이미 승인한 칸은 다시 확인해 주세요." : "확장 프로그램에 전달했어요. 공식 사이트 화면에서 미리보기로 확인해 주세요.");
+      }),
+    [taskId],
+  );
+  const input = "h-9 w-full rounded-[10px] bg-white px-3 text-[13px] text-stone-900 outline-none ring-1 ring-stone-200 focus:ring-emerald-500";
+  return (
+    <form
+      className="mt-2 space-y-2 rounded-[12px] bg-white p-3"
+      onSubmit={(e) => {
+        e.preventDefault();
+        sendFamily(taskId, v);
+      }}
+    >
+      <p className="text-[12px] text-stone-500">한 번 입력하면 공식 사이트 신청서에 넣을 내용을 미리 보여 드려요. 고른 칸만 들어가요. 서버에 저장하지 않아요.</p>
+      {FAMILY_FIELDS.map(([k, label, type]) => (
+        <label key={k} className="block text-[12px] font-semibold text-stone-600">
+          {label}
+          <input className={input} type={type} autoComplete="off" maxLength={100} value={v[k] ?? ""} onChange={(e) => setV((o) => ({ ...o, [k]: e.target.value }))} />
+        </label>
+      ))}
+      <div className="flex gap-1.5">
+        <button type="submit" className="inline-flex h-8 items-center rounded-[10px] bg-emerald-600 px-3 text-[12px] font-semibold text-white">
+          확장 프로그램에 전달
+        </button>
+        <button
+          type="button"
+          className="inline-flex h-8 items-center rounded-[10px] bg-stone-100 px-3 text-[12px] font-semibold text-stone-700"
+          onClick={() => {
+            setV({});
+            sendFamily(taskId, null);
+            setMsg("입력한 정보를 지웠어요.");
+          }}
+        >
+          지우기
+        </button>
+      </div>
+      {msg && <p className="text-[12px] text-stone-600">{msg}</p>}
+    </form>
+  );
+}
+
 export default function TaskPanel() {
   const [tasks, setTasks] = useState<Task[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [openPlan, setOpenPlan] = useState<string | null>(null);
+  const [openFamily, setOpenFamily] = useState<string | null>(null);
 
   const load = useCallback(() => {
     api<{ tasks: Task[] }>("/api/agent/tasks")
@@ -130,6 +183,11 @@ export default function TaskPanel() {
                     {t.siteLabel}에서 함께 진행
                   </button>
                 )}
+                {s === "EXECUTE" && extSupportsSite(ext, t.target.site) && (
+                  <button type="button" className={btn} aria-expanded={openFamily === t.id} onClick={() => setOpenFamily((o) => (o === t.id ? null : t.id))}>
+                    신청서 채울 정보 입력
+                  </button>
+                )}
                 {s === "SUBMIT" && (
                   <>
                     <button type="button" disabled={busy === t.id} className={btn} onClick={() => act(t, { type: "CANNOT_CONFIRM", reason: "REVIEW_TIMEOUT" })}>
@@ -170,6 +228,7 @@ export default function TaskPanel() {
                 )}
               </div>
               {openPlan === t.id && <PlanList taskId={t.id} />}
+              {openFamily === t.id && s === "EXECUTE" && <FamilyOnce taskId={t.id} />}
             </li>
           );
         })}

@@ -53,6 +53,9 @@ const publicDir = stage("public", (m, dir) => {
     .map((c) => ({ ...c, matches: c.matches.filter((h) => !dropHosts.has(h)), js: c.js.filter((f) => !dropped.some((a) => a.file === f)) }))
     .filter((c) => c.matches.length);
   for (const a of dropped) fs.rmSync(path.join(dir, a.file), { force: true });
+  // 신청서 채우기 엔진(fill.js)은 공개판에 넣지 않는다 (검증 전 기능)
+  m.content_scripts = m.content_scripts.map((c) => ({ ...c, js: c.js.filter((f) => f !== "fill.js") }));
+  fs.rmSync(path.join(dir, "fill.js"), { force: true });
   fs.writeFileSync(path.join(dir, "channel.js"), '// 공개판: 검증 전 기능을 켤 수 없다\nself.CAREOS_CHANNEL = "public";\n');
 });
 zip(publicDir, "public/extension/careos-helper.zip");

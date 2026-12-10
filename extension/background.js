@@ -6,6 +6,16 @@ const ISARANG = "https://www.childcare.go.kr/*";
 // (공개판·테스트판 빌드마다 실린 어댑터가 다르다). channel.js 는 빌드가 만든다 (public | tester | dev)
 importScripts("channel.js", ...[...new Set(chrome.runtime.getManifest().content_scripts.flatMap((c) => c.js).filter((f) => f.startsWith("adapters/")))]);
 const ADAPTERS = self.CareOSAdapters || {};
+// 신청서 채우기 엔진: 테스트판·개발판에만 있다 (공개판 빌드는 fill.js 를 뺀다)
+try {
+  importScripts("fill.js");
+} catch {
+  /* 공개판 */
+}
+const FILL = self.CAREOS_CHANNEL !== "public" ? self.CareOSFill : null;
+/** 한 번 입력한 가족 정보는 30분 뒤 지운다 (브라우저 세션 메모리 · 디스크·서버 저장 없음) */
+const FAMILY_TTL_MS = 30 * 60_000;
+const liveFill = (t) => (t && t.fill && Date.now() - t.fill.at < FAMILY_TTL_MS ? t.fill : null);
 /** 신청 작업을 함께 진행할 수 있는 사이트 → 주소 */
 const SITE_ORIGINS = Object.fromEntries(Object.values(ADAPTERS).map((a) => [a.site, a.hosts.map((h) => `https://${h}/`)]));
 
@@ -54,6 +64,13 @@ const QUEUE_KEY = "careosQueue";
 const TERMINAL = ["COMPLETED", "REVIEW_EXPIRED", "HANDED_OFF", "CANCELLED"];
 const fromCareos = (sender) => CAREOS.some((p) => sender.tab?.url?.startsWith(p.replace("/*", "/")));
 const fromSite = (sender) => siteOfUrl(sender.tab?.url);
+async function hmacWith(salt, text) {
+  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(salt), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const sig = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(String(text || "")));
+  return [...new Uint8Array(sig)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+/** 승인 대상 = 고른 칸과 그 값 (정렬해 같은 내용이면 같은 확인값) */
+const fillSubset = (values, keys) => JSON.stringify([...keys].sort().map((k) => [k, values[k] ?? ""]));
 const randomHex = (n) => [...crypto.getRandomValues(new Uint8Array(n))].map((b) => b.toString(16).padStart(2, "0")).join("");
 const getTask = async () => (await chrome.storage.session.get(TASK_KEY))[TASK_KEY] ?? null;
 const setTask = (t) => chrome.storage.session.set({ [TASK_KEY]: t });
@@ -99,22 +116,43 @@ async function onTaskMessage(msg, sender) {
         stateVersion: Number(msg.stateVersion) || 0,
         salt: prev?.taskId === msg.taskId ? prev.salt : randomHex(32),
         approvedDigest: prev?.taskId === msg.taskId ? prev.approvedDigest : null,
+        fill: prev?.taskId === msg.taskId ? prev.fill : null,
         changeSent: false,
       };
       await setTask(task);
       const [open] = await chrome.tabs.query({ url: sitePatterns(site) });
       if (open) await chrome.tabs.update(open.id, { active: true });
       else await chrome.tabs.create({ url });
-      await toSites({ type: "task-state", task: { ...task, salt: undefined, approvedDigest: undefined } });
+      await toSites({ type: "task-state", task: { ...task, salt: undefined, approvedDigest: undefined, fill: undefined } });
       return { ok: true };
+    }
+    if (msg.type === "task-family") {
+      // CareOS 화면에서 부모가 한 번 입력한 가족 정보 → 이 브라우저 세션 메모리에만 (서버로 가지 않는다)
+      const t = await getTask();
+      if (!FILL || !t || t.taskId !== msg.taskId) return { ok: false };
+      if (msg.values === null) {
+        await setTask({ ...t, fill: null });
+        await toSites({ type: "fill-changed" });
+        return { ok: true };
+      }
+      const values = FILL.cleanValues(msg.values);
+      const prev = liveFill(t);
+      // 승인한 칸의 값이 하나라도 바뀌면 승인 무효 → 다시 미리보기·승인
+      let approved = prev?.approved ?? null;
+      if (approved && (await hmacWith(t.salt, fillSubset(values, approved.keys))) !== approved.digest) approved = null;
+      await setTask({ ...t, fill: { values, approved, nav: prev?.nav ?? 0, at: Date.now() } });
+      await toSites({ type: "fill-changed" });
+      return { ok: true, invalidated: Boolean(prev?.approved && !approved) };
     }
     if (msg.type === "task-state") {
       const t = await getTask();
       if (!t || t.taskId !== msg.taskId) return { ok: false };
       const changed = t.state !== msg.state;
       const next = { ...t, state: String(msg.state), stateVersion: Number(msg.stateVersion) || t.stateVersion, changeSent: changed ? false : t.changeSent };
+      // 작업이 끝나면 가족 정보도 지운다
+      if (TERMINAL.includes(next.state)) next.fill = null;
       await setTask(next);
-      await toSites({ type: "task-state", task: { ...next, salt: undefined, approvedDigest: undefined, approved: Boolean(next.approvedDigest) } });
+      await toSites({ type: "task-state", task: { ...next, salt: undefined, approvedDigest: undefined, fill: undefined, approved: Boolean(next.approvedDigest) } });
       return { ok: true };
     }
     return null;
@@ -122,9 +160,14 @@ async function onTaskMessage(msg, sender) {
   const site = fromSite(sender);
   if (site) {
     const t = await getTask();
+    // 보관 기간이 지난 가족 정보는 꺼내지 않고 바로 지운다
+    if (t && t.fill && !liveFill(t)) {
+      t.fill = null;
+      await setTask(t);
+    }
     if (msg.type === "task-get") {
       const on = t && (await siteEnabled(t.site));
-      return { task: on ? { ...t, salt: undefined, approvedDigest: undefined, approved: Boolean(t.approvedDigest) } : null, linked: Boolean(on) };
+      return { task: on ? { ...t, salt: undefined, approvedDigest: undefined, fill: undefined, approved: Boolean(t.approvedDigest) } : null, linked: Boolean(on) };
     }
     if (t && !(await siteEnabled(t.site))) return { ok: false, reason: "site-not-enabled" };
     // 연결한 작업의 사이트 탭에서 온 것만
@@ -143,6 +186,37 @@ async function onTaskMessage(msg, sender) {
     if (msg.type === "task-check") {
       if (!t.approvedDigest) return { changed: false };
       return { changed: (await hmacHex(msg.entries)) !== t.approvedDigest };
+    }
+    // --- 신청서 채우기 (테스트판·합성 화면) ---
+    if (msg.type === "fill-get") {
+      const f = liveFill(t);
+      return { enabled: Boolean(FILL), values: f ? f.values : null, approvedKeys: f?.approved?.keys ?? null, navLeft: FILL ? FILL.MAX_NAV - (f?.nav ?? 0) : 0 };
+    }
+    if (msg.type === "fill-approve") {
+      const f = liveFill(t);
+      if (!FILL || !f) return { ok: false, reason: "no-family" };
+      const keys = [...new Set((Array.isArray(msg.keys) ? msg.keys : []).filter((k) => FILL.KEYS.includes(k) && f.values[k]))];
+      if (!keys.length) return { ok: false, reason: "no-keys" };
+      const approved = { keys, digest: await hmacWith(t.salt, fillSubset(f.values, keys)), approvalId: randomHex(16) };
+      await setTask({ ...t, fill: { ...f, approved } });
+      return { ok: true, approvalId: approved.approvalId };
+    }
+    if (msg.type === "fill-values") {
+      // 승인한 칸·값이 지금도 같을 때만 값을 내준다 (바뀌었으면 승인 무효)
+      const f = liveFill(t);
+      if (!FILL || !f || !f.approved || msg.approvalId !== f.approved.approvalId) return { invalid: true };
+      if ((await hmacWith(t.salt, fillSubset(f.values, f.approved.keys))) !== f.approved.digest) {
+        await setTask({ ...t, fill: { ...f, approved: null } });
+        return { invalid: true };
+      }
+      return { values: Object.fromEntries(f.approved.keys.map((k) => [k, f.values[k]])) };
+    }
+    if (msg.type === "fill-nav") {
+      // 최종이 아닌 '다음' 이동만, 작업당 최대 MAX_NAV 번
+      const f = liveFill(t) ?? { values: {}, approved: null, nav: 0, at: Date.now() };
+      if (!FILL || f.nav >= FILL.MAX_NAV) return { ok: false, reason: "cap" };
+      await setTask({ ...t, fill: { ...f, nav: f.nav + 1 } });
+      return { ok: true, left: FILL.MAX_NAV - f.nav - 1 };
     }
     if (msg.type === "task-patch") {
       await setTask({ ...t, ...(msg.changeSent !== undefined ? { changeSent: Boolean(msg.changeSent) } : {}) });
@@ -163,7 +237,7 @@ async function onTaskMessage(msg, sender) {
 
 chrome.runtime.onMessage.addListener((msg, sender, reply) => {
   (async () => {
-    if (typeof msg?.type === "string" && (msg.type.startsWith("task-") || msg.type === "careos-ready")) {
+    if (typeof msg?.type === "string" && (msg.type.startsWith("task-") || msg.type.startsWith("fill-") || msg.type === "careos-ready")) {
       reply(await onTaskMessage(msg, sender).catch(() => ({ ok: false })));
     } else if (msg?.type === "send-screen" && sender.tab?.url?.startsWith("https://www.childcare.go.kr/")) {
       const image = await capture(sender.tab.windowId);

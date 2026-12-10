@@ -317,6 +317,77 @@ test("테스터 모드를 끄면 검증 전 사이트 연결을 거절한다 (�
   }
 });
 
+test("신청서 채우기(합성): 가족 정보 1회 입력 → 미리보기 → 고른 칸만 입력 → 바뀌면 승인 무효 → 다음(제출 아님) → 서류는 부모가 → 오류 읽기", async () => {
+  const careos = await openCareos();
+  const isarang = await linkAndOpen(careos, "form1.html");
+  await expect.poll(state).toBe("EXECUTE");
+  await expect(panel(isarang)).toContainText("가족 정보를 한 번 입력하면");
+
+  const FAMILY = { applicantName: "가상보호자", applicantPhone: "010-1234-5678", address: "서울 동작구 가상로 1", childName: "가상아동", childBirthDate: "2024-06-01", hopeStartDate: "2027-03-02" };
+  const sendFamily = (values: Record<string, string>) =>
+    careos.evaluate(
+      ([taskId, v]) =>
+        new Promise<{ ok: boolean; invalidated: boolean }>((res) => {
+          const h = (e: MessageEvent) => {
+            if (e.data?.source === "careos-ext" && e.data.type === "task-family-ack") {
+              window.removeEventListener("message", h);
+              res({ ok: e.data.ok, invalidated: e.data.invalidated });
+            }
+          };
+          window.addEventListener("message", h);
+          window.postMessage({ source: "careos-app", type: "task-family", taskId, values: v }, location.origin);
+        }),
+      ["t_e2e", values] as const,
+    );
+  expect(await sendFamily(FAMILY)).toEqual({ ok: true, invalidated: false });
+
+  // 미리보기: 값을 보여 주기만 (아직 화면은 그대로)
+  await panelBtn(isarang, "가족 정보로 채우기 미리보기").click();
+  await expect(panel(isarang)).toContainText("보호자 연락처");
+  await expect(panel(isarang)).toContainText("010-1234-5678");
+  await expect(isarang.locator("[name=nm]")).toHaveValue("");
+  // 부모가 연락처는 빼고 승인
+  await panel(isarang).locator("li", { hasText: "보호자 연락처" }).locator("input[type=checkbox]").uncheck();
+  await panelBtn(isarang, "고른 칸 입력하기").click();
+  await expect(isarang.locator("[name=nm]")).toHaveValue("가상보호자");
+  await expect(isarang.locator("[name=childSeq]")).toHaveValue("K1");
+  await expect(isarang.locator("[name=hope]")).toHaveValue("2027-03-02");
+  await expect(isarang.locator("[name=hp]")).toHaveValue(""); // 고르지 않은 칸
+  await expect(isarang.locator("[name=juminBack]")).toHaveValue(""); // 비밀 칸
+  await expect(panel(isarang)).toContainText("5칸 입력했어요");
+
+  // 승인한 칸(아이 이름)의 값이 바뀌면 승인 무효 → 다시 미리보기부터
+  expect(await sendFamily({ ...FAMILY, childName: "가상둘째" })).toEqual({ ok: true, invalidated: true });
+  await expect(panelBtn(isarang, "가족 정보로 채우기 미리보기")).toBeVisible();
+  await panelBtn(isarang, "가족 정보로 채우기 미리보기").click();
+  await expect(panel(isarang)).toContainText("가상둘째");
+  await panelBtn(isarang, "고른 칸 입력하기").click();
+  await expect(isarang.locator("[name=childSeq]")).toHaveValue("K2");
+
+  // 최종이 아닌 '다음'만 누른다
+  await panelBtn(isarang, "다음 화면으로 (제출 아님)").click();
+  await isarang.waitForURL(/fx=form2\.html/);
+  await expect(panel(isarang)).toContainText("서류 칸 2개");
+  await expect(panelBtn(isarang, "다음 화면으로")).toHaveCount(0); // 최종 신청 화면에는 '다음' 없음
+  // 서류는 부모가 직접 고른다 (확장 프로그램은 개수만 본다)
+  await isarang.setInputFiles("[name=doc1]", { name: "가상증명서.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4 synthetic") });
+  await expect(panel(isarang)).toContainText("고른 파일 1개");
+  await isarang.waitForTimeout(1500);
+  expect(isarang.url()).toContain("fx=form2.html"); // 최종 신청 버튼은 누르지 않았다
+  expect(state()).toBe("EXECUTE");
+
+  // 오류 화면: 오류 문구를 읽고 다시 미리보기로
+  await isarang.goto(at("form1-error.html"));
+  await expect(panel(isarang)).toContainText("올바르지 않습니다");
+  await expect(panelBtn(isarang, "미리보기 다시")).toBeVisible();
+
+  // 서버로 간 사건에 가족 정보가 없다
+  const sent = JSON.stringify(log.map((l) => l.event));
+  for (const v of [...Object.values(FAMILY), "가상둘째", "가상증명서"]) expect(sent).not.toContain(v);
+  await isarang.close();
+  await careos.close();
+});
+
 test("공개판(0.2.1): 테스터 설정을 넣어도 검증 전 신청 기능이 켜지지 않고, 복지로·정부24 권한이 없다", async () => {
   const zipPath = path.resolve(__dirname, "../../public/extension/careos-helper.zip");
   test.skip(!fs.existsSync(zipPath), "공개판 zip 이 없으면 npm run build:extension 먼저");

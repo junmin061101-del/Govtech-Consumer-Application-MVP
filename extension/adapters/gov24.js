@@ -24,6 +24,19 @@
       error: ["오류가 발생", "세션이 만료", "로그인 시간이 만료", "다시 로그인", "시스템 점검", "잘못된 접근"],
       sessionExpired: ["세션이 만료", "로그인 시간이 만료", "다시 로그인"],
     },
+    // 신청서 채우기(테스트판·합성 화면 전용). 실제 화면 라벨로 검증하기 전까지 fill.verified=false → 실제 사이트에서는 꺼짐
+    fill: {
+      verified: false,
+      fields: [
+        { key: "applicantName", labels: ["신청인 성명", "성명"] },
+        { key: "applicantPhone", labels: ["휴대전화", "연락처"] },
+        { key: "address", labels: ["주소"] },
+        { key: "childName", labels: ["대상 아동"] },
+        { key: "childBirthDate", labels: ["아동 생년월일"] },
+        { key: "hopeStartDate", labels: ["희망일"] },
+      ],
+      nextLabels: ["다음", "다음 단계"],
+    },
     submitLabels: ["민원신청하기", "신청하기", "제출하기", "신청", "제출"],
     nextLabels: ["다음", "다음 단계", "확인", "임시저장"],
     receipt: /(?:접수|신청)\s*번호\s*[:：]?\s*([A-Za-z0-9][A-Za-z0-9-]{3,29})/,

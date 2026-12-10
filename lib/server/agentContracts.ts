@@ -1,7 +1,8 @@
 // CareOS 2.0 실행 도구 계약 9개 (시스템 전체 계약). 호출마다 ① 스키마 검증 ② 소유자 ③ 작업 상태 ④ 감사 기록.
 // - 상담 모델에 노출하는 것은 일부(match_benefits·get_official_requirements·start_application·track_application)뿐.
 // - submit_application 은 서버 내부 전용: "부모 제출 준비 완료"를 확인할 뿐 제출을 실행하지 않는다. 승인 토큰·제출 실행을 모델에 노출하지 않는다.
-// - 가족 상세 정보(이름·생년월일 등) 입력·저장은 개인정보 처리방침·법률 검토 전까지 꺼져 있다 → prepare_application 은 필드 이름만 다룬다.
+// - 가족 상세 정보(이름·생년월일 등)의 **서버 저장**은 개인정보 처리방침·법률 검토 전까지 꺼져 있다.
+//   prepare_application 은 값을 받지 않는다: 부모 브라우저 안의 채우기 흐름('내 신청' 1회 입력 → 확장 프로그램 미리보기·승인)을 안내하고 칸 이름만 다룬다.
 import { z } from "zod";
 import { isAllowedAction, reviewMatches, type TaskState } from "@/agent/stateMachine";
 import { listBenefits } from "./benefits";
@@ -10,8 +11,34 @@ import { SERVICES } from "./services";
 import { siteLevels, SITE_LABEL } from "./sites";
 import { store } from "./store";
 import { AGENT_TASKS, applyClientEvent, createTask, getTask, runCheck, view, type AgentTask } from "./tasks";
+import { FAMILY_FIELDS, FILL_SITES } from "@/lib/familyFields";
 
+/** 가족 상세 정보를 서버에 저장하는 기능 (꺼짐: 법률 검토·처리방침 전). 브라우저 안 1회 입력 채우기와는 별개 */
 export const PERSONAL_DETAIL_INPUT_ENABLED = false;
+
+/**
+ * 신청서 채우기 안내 (값 없음). 작업이 사전 작성 단계(EXECUTE)이고 어댑터가 있는 사이트일 때만 available.
+ * 운영에서는 모든 사이트가 L2(인계)라 EXECUTE 에 오지 않는다 → 실제로는 테스터·합성 환경에서만 열린다.
+ */
+export function fillGuide(task: Pick<AgentTask, "machine" | "target">) {
+  const site = task.target.site;
+  const available = task.machine.state === "EXECUTE" && (FILL_SITES as readonly string[]).includes(site ?? "");
+  return {
+    available,
+    mode: "BROWSER_ONLY" as const,
+    where: "AI 상담 '내 신청' → '신청서 채울 정보 입력'",
+    fields: FAMILY_FIELDS.map(([, label]) => label),
+    steps: [
+      "'내 신청'에서 신청서에 넣을 가족 정보를 한 번 입력해요 (저장하지 않아요)",
+      "공식 사이트 화면에서 CareOS 확장 프로그램이 넣을 내용을 미리 보여 줘요",
+      "부모님이 고른 칸만 입력해요. 입력한 정보가 바뀌면 다시 확인해요",
+      "서류 파일은 부모님이 직접 골라요",
+      "본인인증과 최종 제출 버튼은 부모님이 직접 눌러요",
+    ],
+    server_stores_values: false,
+    never_ask_in_chat: "이름·연락처·주소·주민등록번호 같은 정보는 상담 대화로 받지 않아요",
+  };
+}
 
 const taskId = z.string().regex(/^[\w-]{1,40}$/);
 const targetType = z.enum(["facility", "benefit"]);
@@ -161,10 +188,11 @@ const handlers: { [N in ContractName]: Handler<N> } = {
   },
 
   async prepare_application(_uid, input, task) {
-    // 개인정보 입력·저장이 꺼져 있고, 사이트가 사전 작성을 허용하지 않으면 거절 (필드 이름만 기록)
-    if (!PERSONAL_DETAIL_INPUT_ENABLED) throw new HttpError(503, "신청서 사전 작성은 아직 준비 중이에요. 공식 사이트에서 직접 작성해 주세요");
+    // 값을 받지 않는다 (스키마가 칸 이름만 허용). 브라우저 안 채우기 흐름을 안내하고, 칸 이름 개수만 돌려준다
     if (!isAllowedAction(task!.machine.state, "fill_allowed_field")) throw new HttpError(409, "지금은 입력할 수 없어요");
-    return { taskId: task!.id, fields: input.filledFields.length };
+    const guide = fillGuide(task!);
+    if (!guide.available) throw new HttpError(409, "이 기관은 아직 신청서 채우기를 지원하지 않아요. 공식 사이트에서 직접 작성해 주세요");
+    return { taskId: task!.id, fields: input.filledFields.length, guide };
   },
 
   async request_user_action(_uid, input, task) {
@@ -220,6 +248,8 @@ export async function startApplication(uid: string, type: "facility" | "benefit"
         : v.machine.state === "CHECK"
           ? "자격 조건을 먼저 확인해야 해요."
           : "사전 작성을 시작할 수 있어요. 본인인증과 최종 제출은 부모님이 직접 해요.",
+    // 사전 작성 단계면 브라우저 안 채우기 안내 (값은 상담으로 받지 않는다)
+    ...(v.machine.state === "EXECUTE" ? { prefill: fillGuide(checked) } : {}),
   };
 }
 

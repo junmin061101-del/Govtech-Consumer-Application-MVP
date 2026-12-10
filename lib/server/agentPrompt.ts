@@ -97,8 +97,9 @@ const TOOL_LINES: Record<string, string> = {
   draft_email: "- draft_email: 아이가 다니는(또는 다닐) 시설에 보낼 메일 초안. 앱이 편집 가능한 메일 카드로 보여 주고, 부모가 고친 뒤 직접 보낸다.",
   match_benefits: "- match_benefits: 이 가족이 받을 수 있는 공공 혜택 1차 후보(신청 가능·확인 필요). 수당·지원금·바우처 질문이면 먼저 부른다.",
   get_official_requirements: "- get_official_requirements: 혜택·시설의 공식 원문(지원 대상·선정 기준·신청 방법·공식 링크·기준일).",
-  start_application: "- start_application: 부모가 신청을 원하면 신청 작업을 만든다. 사이트가 사전 작성을 지원하지 않으면 공식 사이트 인계 안내를 돌려준다.",
-  track_application: "- track_application: 진행 중인 신청 작업 상태.",
+  start_application:
+    "- start_application: 부모가 신청을 원하면 신청 작업을 만든다. 사이트가 사전 작성을 지원하지 않으면 공식 사이트 인계 안내를 돌려준다. 결과에 prefill 이 있으면 그 steps 대로 '내 신청'의 '신청서 채울 정보 입력'으로 안내한다. 이름·연락처·주소·생년월일·주민등록번호를 대화로 묻거나 받지 않는다(부모가 적어 보내도 옮겨 적지 말고 '내 신청'에 입력하도록 안내).",
+  track_application: "- track_application: 진행 중인 신청 작업 상태. prefill 이 있는 작업은 '내 신청'에서 신청서 채울 정보를 입력하도록 안내한다.",
 };
 
 const PRINCIPLE = "신청 원칙: 본인인증과 최종 제출 버튼은 항상 부모가 직접 한다. 너는 제출했다고 말하거나 제출을 대신하지 않는다. 접수 확인 전에는 \"접수 완료\"라고 하지 않는다.";

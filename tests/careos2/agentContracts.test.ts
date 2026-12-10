@@ -65,11 +65,41 @@ describe("실행 계약 9개", () => {
     await expect(runContract("parent-a", "request_user_action", { taskId: t.id, actionType: "SUBMIT", guide: "제출 버튼을 직접 눌러 주세요" })).resolves.toMatchObject({ card: { by: "parent" } });
   });
 
-  it("상세 개인정보 사전 작성은 꺼져 있다 (개인정보 처리방침·법률 검토 전)", async () => {
+  it("prepare_application: 값을 받지 않고 브라우저 안 채우기('내 신청' 1회 입력 → 미리보기·승인)를 안내한다", async () => {
     setAdapterReadyForTests("isarang", true);
     process.env.SITE_LEVELS = JSON.stringify({ isarang: "L4" });
     const t = await runCheck("parent-a", (await createTask("parent-a", "facility", DAYCARE.id)).id);
-    await expect(runContract("parent-a", "prepare_application", { taskId: t.id, filledFields: ["childName"] })).rejects.toMatchObject({ status: 503 });
+    expect(t.machine.state).toBe("EXECUTE");
+    const r = (await runContract("parent-a", "prepare_application", { taskId: t.id, filledFields: ["childName", "applicantPhone"] })) as { fields: number; guide: Record<string, unknown> };
+    expect(r.fields).toBe(2);
+    expect(r.guide).toMatchObject({ available: true, mode: "BROWSER_ONLY", server_stores_values: false });
+    expect(r.guide.fields).toContain("보호자 연락처");
+    // 값은 스키마에서 거절 (칸 이름만)
+    await expect(runContract("parent-a", "prepare_application", { taskId: t.id, filledFields: ["childName"], values: { childName: "가상아동" } })).rejects.toMatchObject({ status: 400 });
+    await expect(runContract("parent-a", "prepare_application", { taskId: t.id, filledFields: ["가상 아동 이름"] })).rejects.toMatchObject({ status: 400 });
+    // 감사 기록에 칸 이름·값 없음
+    expect(JSON.stringify(await contractAuditFor("parent-a"))).not.toMatch(/childName|applicantPhone|가상아동/);
+    // 서버 저장 기능은 꺼져 있다 (법률 검토 전)
+    const { PERSONAL_DETAIL_INPUT_ENABLED } = await import("@/lib/server/agentContracts");
+    expect(PERSONAL_DETAIL_INPUT_ENABLED).toBe(false);
+  });
+
+  it("사전 작성 단계가 아니거나 인계(L2)면 채우기 안내를 하지 않는다", async () => {
+    const handed = await startApplication("parent-a", "benefit", "GOV24_V1");
+    expect(handed).not.toHaveProperty("prefill");
+    await expect(runContract("parent-a", "prepare_application", { taskId: handed.task_id, filledFields: [] })).rejects.toMatchObject({ status: 409 });
+    const review = await taskAt("REVIEW");
+    await expect(runContract("parent-a", "prepare_application", { taskId: review.id, filledFields: [] })).rejects.toMatchObject({ status: 409 });
+  });
+
+  it("상담 도구: 사전 작성 단계 작업이면 start·track 결과에 채우기 안내(prefill, 값 없음)", async () => {
+    setAdapterReadyForTests("isarang", true);
+    process.env.SITE_LEVELS = JSON.stringify({ isarang: "L4" });
+    const r = await startApplication("parent-a", "facility", DAYCARE.id);
+    expect(r).toMatchObject({ state: "EXECUTE", prefill: { available: true, where: expect.stringContaining("내 신청") } });
+    const { runTool } = await import("@/lib/server/agent");
+    const tr = (await runTool("parent-a", "track_application", {})) as { tasks: { state: string; prefill?: { available: boolean } }[] };
+    expect(tr.tasks.find((x) => x.state === "EXECUTE")?.prefill?.available).toBe(true);
   });
 
   it("verify_receipt: 접수 증거가 있으면 완료, 접수번호는 가려진다", async () => {

@@ -77,16 +77,9 @@ export function linkTask(t: ExtTask) {
   post({ type: "task-link", taskId: t.id, targetName: t.target.name, officialUrl: t.target.officialUrl, site: t.target.site, state: t.machine.state, stateVersion: t.stateVersion });
 }
 
+export { FAMILY_FIELDS, type FamilyValues } from "./familyFields";
+import type { FamilyValues } from "./familyFields";
 /** 신청서 채우기용 가족 정보 (1회 입력). 확장 프로그램의 브라우저 세션 메모리로만 가고 CareOS 서버로는 보내지 않는다 */
-export const FAMILY_FIELDS = [
-  ["applicantName", "보호자 이름", "text"],
-  ["applicantPhone", "보호자 연락처", "tel"],
-  ["address", "주소", "text"],
-  ["childName", "아이 이름", "text"],
-  ["childBirthDate", "아이 생년월일", "date"],
-  ["hopeStartDate", "이용 희망일", "date"],
-] as const;
-export type FamilyValues = Partial<Record<(typeof FAMILY_FIELDS)[number][0], string>>;
 export function sendFamily(taskId: string, values: FamilyValues | null) {
   post({ type: "task-family", taskId, values });
 }

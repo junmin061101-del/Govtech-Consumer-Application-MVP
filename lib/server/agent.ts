@@ -550,7 +550,18 @@ export async function runTool(uid: string, name: string, input: ToolInput): Prom
       }
       case "track_application": {
         const { listTasks, view } = await import("./tasks");
-        return { tasks: (await listTasks(uid)).slice(0, 5).map((x) => ({ task_id: x.id, target: x.target.name, state: x.machine.state, site: view(x).siteLabel, official_url: x.target.officialUrl })) };
+        const { fillGuide } = await import("./agentContracts");
+        return {
+          tasks: (await listTasks(uid)).slice(0, 5).map((x) => ({
+            task_id: x.id,
+            target: x.target.name,
+            state: x.machine.state,
+            site: view(x).siteLabel,
+            official_url: x.target.officialUrl,
+            // 사전 작성 단계: 신청서 채우기는 '내 신청'에서 (값은 상담으로 받지 않는다)
+            ...(x.machine.state === "EXECUTE" ? { prefill: fillGuide(x) } : {}),
+          })),
+        };
       }
     }
   } catch (e) {

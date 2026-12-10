@@ -158,11 +158,18 @@ describe("한 번 묻는 가족 사실(어린이집 이용·고용보험·아이
   });
 });
 
-describe("1회성 답은 쿼리로만 (저장 안 함)", () => {
-  it("onceAnswers 쿼리 왕복, 이상한 값은 무시", async () => {
-    const { onceAnswersFromUrl, onceAnswersToQuery } = await import("@/lib/benefits");
-    expect(onceAnswersToQuery({ childcare: true, insured: false })).toBe("?childcare=1&insured=0");
-    expect(onceAnswersFromUrl("/api/benefits?childcare=1&insured=0&citizen=yes")).toEqual({ childcare: true, insured: false });
-    expect(onceAnswersToQuery({})).toBe("");
+describe("1회성 답은 요청 헤더로만 (주소·저장 없음)", () => {
+  it("헤더 왕복, 이상한 값은 무시", async () => {
+    const { onceAnswersDecode, onceAnswersHeaders, ONCE_HEADER } = await import("@/lib/benefits");
+    expect(onceAnswersHeaders({ childcare: true, insured: false })).toEqual({ [ONCE_HEADER]: "childcare=1&insured=0" });
+    expect(onceAnswersDecode("childcare=1&insured=0&citizen=yes")).toEqual({ childcare: true, insured: false });
+    expect(onceAnswersDecode(null)).toEqual({});
+    expect(onceAnswersHeaders({})).toEqual({});
+  });
+  it("답을 주면 판정에 쓰고, 어디에도 저장하지 않는다", async () => {
+    const now = new Date("2026-12-10T03:00:00Z");
+    const before = JSON.stringify(await store().list("benefit_profiles"));
+    await listBenefits("parent-a", now, { childcare: true, insured: true, citizen: true });
+    expect(JSON.stringify(await store().list("benefit_profiles"))).toBe(before);
   });
 });

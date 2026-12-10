@@ -1,16 +1,16 @@
 "use client";
 
 // 지도 홈 목록 위 한 줄: 가족 정보 → 자격 판정 → 맞춤 혜택 요약. 누르면 혜택 탭, 혜택 이름은 AI 상담(계획·신청 준비)으로.
-// 같은 /api/benefits (같은 판정)를 쓰고, 1회성 답(어린이집·고용보험·국적)도 이 탭에 있는 그대로 보낸다.
+// 같은 /api/benefits (같은 판정)를 쓰고, 1회성 답(어린이집·고용보험·국적)도 이 탭에 있는 그대로 헤더로 보낸다.
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { agentHref, onceAnswersToQuery, readOnceAnswers, type BenefitsResponse } from "@/lib/benefits";
+import { agentHref, onceAnswersHeaders, readOnceAnswers, type BenefitsResponse } from "@/lib/benefits";
 import { api } from "@/lib/ui";
 
 export default function HomeBenefits() {
   const [data, setData] = useState<BenefitsResponse | null>(null);
   useEffect(() => {
-    api<BenefitsResponse>(`/api/benefits${onceAnswersToQuery(readOnceAnswers())}`)
+    api<BenefitsResponse>("/api/benefits", { headers: onceAnswersHeaders(readOnceAnswers()) })
       .then(setData)
       .catch(() => setData(null)); // 홈에서는 조용히 숨긴다 (혜택 탭에서 오류 안내)
   }, []);

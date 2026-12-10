@@ -66,11 +66,17 @@ export interface OnceAnswers {
   citizen?: boolean;
 }
 export const ONCE_FIELDS = ["childcare", "insured", "citizen"] as const;
-/** 쿼리 문자열 ↔ 1회성 답 (1 = 예, 0 = 아니오, 없으면 모름) */
-export function onceAnswersToQuery(a: OnceAnswers): string {
-  const q = ONCE_FIELDS.filter((k) => typeof a[k] === "boolean").map((k) => `${k}=${a[k] ? 1 : 0}`);
-  return q.length ? `?${q.join("&")}` : "";
+/** 1회성 답은 주소(쿼리)가 아니라 요청 헤더로 보낸다 — 주소는 접속 기록에 남을 수 있다. 1 = 예, 0 = 아니오, 없으면 모름 */
+export const ONCE_HEADER = "X-CareOS-Once";
+export function onceAnswersEncode(a: OnceAnswers): string {
+  return ONCE_FIELDS.filter((k) => typeof a[k] === "boolean")
+    .map((k) => `${k}=${a[k] ? 1 : 0}`)
+    .join("&");
 }
+export const onceAnswersHeaders = (a: OnceAnswers): Record<string, string> => {
+  const v = onceAnswersEncode(a);
+  return v ? { [ONCE_HEADER]: v } : {};
+};
 // 브라우저: 이 탭(sessionStorage)에만 둔다. 창을 닫으면 지워지고 서버에는 조회 쿼리로만 간다.
 const ONCE_KEY = "careos.benefitAnswers";
 export function readOnceAnswers(): OnceAnswers {
@@ -88,8 +94,8 @@ export function writeOnceAnswers(a: OnceAnswers): void {
     /* 저장 못 해도 이번 화면에서는 쓴다 */
   }
 }
-export function onceAnswersFromUrl(url: string): OnceAnswers {
-  const sp = new URL(url, "http://x").searchParams;
+export function onceAnswersDecode(raw: string | null): OnceAnswers {
+  const sp = new URLSearchParams(String(raw ?? "").slice(0, 100));
   const out: OnceAnswers = {};
   for (const k of ONCE_FIELDS) {
     const v = sp.get(k);

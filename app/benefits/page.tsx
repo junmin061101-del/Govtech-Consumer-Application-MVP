@@ -17,7 +17,7 @@ import {
   INCOME_OPTIONS,
   SCOPE_LABEL,
   ONCE_FIELDS,
-  onceAnswersToQuery,
+  onceAnswersHeaders,
   readOnceAnswers,
   SOURCE_LABEL,
   type BenefitDetail,
@@ -71,14 +71,14 @@ export default function BenefitsPage() {
   const [openId, setOpenId] = useState<string | null>(null);
   const [answers, setAnswers] = useState<OnceAnswers>({});
   useEffect(() => setAnswers(readOnceAnswers()), []);
-  const answerQuery = onceAnswersToQuery(answers);
+  const answerKey = JSON.stringify(answers);
 
   const load = useCallback(() => {
     setError(null);
-    api<BenefitsResponse>(`/api/benefits${answerQuery}`)
+    api<BenefitsResponse>("/api/benefits", { headers: onceAnswersHeaders(JSON.parse(answerKey)) })
       .then(setData)
       .catch((e: Error) => setError(e.message));
-  }, [answerQuery]);
+  }, [answerKey]);
   const answer = (k: keyof OnceAnswers, v: boolean | undefined) => {
     const next = { ...answers, [k]: v };
     if (v === undefined) delete next[k];
@@ -198,7 +198,7 @@ export default function BenefitsPage() {
           }}
         />
       )}
-      {openId && <DetailSheet id={openId} query={answerQuery} onClose={() => setOpenId(null)} />}
+      {openId && <DetailSheet id={openId} answers={answers} onClose={() => setOpenId(null)} />}
     </PageShell>
   );
 }
@@ -288,14 +288,15 @@ function BenefitRow({ b, first, onOpen }: { b: BenefitItem; first: boolean; onOp
   );
 }
 
-function DetailSheet({ id, query, onClose }: { id: string; query: string; onClose: () => void }) {
+function DetailSheet({ id, answers, onClose }: { id: string; answers: OnceAnswers; onClose: () => void }) {
+  const answerKey = JSON.stringify(answers);
   const [d, setD] = useState<BenefitDetail | null>(null);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
-    api<{ benefit: BenefitDetail }>(`/api/benefits/${encodeURIComponent(id)}${query}`)
+    api<{ benefit: BenefitDetail }>(`/api/benefits/${encodeURIComponent(id)}`, { headers: onceAnswersHeaders(JSON.parse(answerKey)) })
       .then((r) => setD(r.benefit))
       .catch((e: Error) => setError(e.message));
-  }, [id, query]);
+  }, [id, answerKey]);
   const ymd = d?.asOf && /^\d{8}$/.test(d.asOf) ? `${d.asOf.slice(0, 4)}.${d.asOf.slice(4, 6)}.${d.asOf.slice(6)}` : "";
 
   return (

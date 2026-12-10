@@ -31,6 +31,21 @@ afterEach(() => {
 
 const send = (uid: string, t: AgentTask, event: Record<string, unknown>) => applyClientEvent(uid, t.id, event, t.stateVersion);
 
+describe("구버전 확장 프로그램(0.2.0) 호환", () => {
+  it("예전 형식 승인(digest)은 승인 번호가 아니어서 거절(409)되고 상태가 바뀌지 않는다, 예전 PAGE_CHANGED(digest 포함)는 값만 버리고 처리", async () => {
+    setAdapterReadyForTests("isarang", true);
+    process.env.SITE_LEVELS = JSON.stringify({ isarang: "L4" });
+    let t = await runCheck("parent-a", (await createTask("parent-a", "facility", DAYCARE.id)).id);
+    for (const e of [{ type: "AUTH_DETECTED" }, { type: "AUTH_DONE" }, { type: "PREFILL_DONE" }]) t = await send("parent-a", t, e);
+    await expect(applyClientEvent("parent-a", t.id, { type: "REVIEW_APPROVED", digest: "a".repeat(64) }, t.stateVersion, new Date(), "extension")).rejects.toMatchObject({ status: 409 });
+    expect((await getTask("parent-a", t.id)).machine.state).toBe("REVIEW");
+    t = await send("parent-a", t, { type: "REVIEW_APPROVED", reviewId: DIGEST });
+    const changed = await applyClientEvent("parent-a", t.id, { type: "PAGE_CHANGED", digest: "b".repeat(64) }, t.stateVersion, new Date(), "extension");
+    expect(changed.machine.state).toBe("REVIEW");
+    expect(JSON.stringify(changed)).not.toContain("b".repeat(64));
+  });
+});
+
 describe("실제 사이트 검증용 테스터 계정 (SITE_TESTER_UIDS)", () => {
   it("허용된 테스터만 검증 전 사이트를 L4 로, 다른 사용자는 공식 사이트 인계(L2) 그대로", async () => {
     process.env.SITE_TESTER_UIDS = "parent-a";

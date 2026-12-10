@@ -1,0 +1,183 @@
+// 앱 화면 E2E (실제 Chromium): 빌드된 정적 앱(out/)을 로컬 서버로 띄우고 /api/** 는 가상 응답으로 대신한다.
+// 확인: 혜택 탭의 '한 번에 답하기'(답은 요청 헤더로만·주소/저장 없음)·확인 필요 원인·'맞지 않음' 필터, 지도 홈의 맞춤 혜택 요약 → 상담 연결.
+// 외부 도메인(파이어베이스·카카오·분석 등)은 전부 막는다. 먼저 `npm run build` 로 out/ 을 만든다.
+import fs from "node:fs";
+import http from "node:http";
+import path from "node:path";
+import type { AddressInfo } from "node:net";
+import { expect, test, type Page, type Route } from "@playwright/test";
+import { regionsPayload } from "@/lib/server/regions";
+
+const OUT = path.resolve(__dirname, "../../out");
+let server: http.Server;
+let BASE = "";
+
+const TYPES: Record<string, string> = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".json": "application/json", ".txt": "text/plain", ".svg": "image/svg+xml", ".png": "image/png", ".webmanifest": "application/manifest+json", ".zip": "application/zip" };
+
+test.beforeAll(async () => {
+  test.skip(!fs.existsSync(path.join(OUT, "benefits.html")), "out/ 없음 — npm run build 먼저");
+  server = http.createServer((req, res) => {
+    const p = decodeURIComponent(new URL(req.url ?? "/", "http://x").pathname);
+    const cands = p === "/" ? ["index.html"] : [p.slice(1), `${p.slice(1)}.html`, `${p.slice(1)}/index.html`];
+    const file = cands.map((c) => path.join(OUT, c)).find((f) => f.startsWith(OUT) && fs.existsSync(f) && fs.statSync(f).isFile());
+    if (!file) {
+      res.writeHead(404).end();
+      return;
+    }
+    res.writeHead(200, { "Content-Type": TYPES[path.extname(file)] ?? "application/octet-stream" });
+    fs.createReadStream(file).pipe(res);
+  });
+  await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
+  BASE = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+});
+test.afterAll(async () => server && new Promise<void>((r) => server.close(() => r())));
+
+// --- 가상 API ---
+const PROFILE = {
+  nickname: "가상부모",
+  avatar: null,
+  children: [{ months: 30, asOf: "2026-12-01" }],
+  interestDongs: ["1159051000"],
+  consents: {},
+  createdAt: "2026-12-01T00:00:00Z",
+  updatedAt: "2026-12-01T00:00:00Z",
+  phone: null,
+};
+const item = (id: string, name: string, status: string, extra: Record<string, unknown> = {}) => ({
+  id,
+  source: "GOV24",
+  name,
+  agency: "가상 기관",
+  summary: `${name} 요약`,
+  local: false,
+  scope: "NATIONAL",
+  status,
+  checks: [],
+  isNew: false,
+  asOf: "20261201",
+  ...extra,
+});
+/** 헤더로 받은 1회성 답에 따라 다른 목록 (서버 판정 흉내) */
+function benefits(once: string | null) {
+  const answered = once?.includes("childcare=1");
+  const items = answered
+    ? [item("GOV24_A", "가상 아동수당", "ELIGIBLE"), item("GOV24_C", "가상 돌봄 지원", "CHECK", { checkCause: "NOT_COLLECTED" })]
+    : [
+        item("GOV24_A", "가상 아동수당", "CHECK", { checkCause: "INFO_MISSING", missingInfo: ["citizen"] }),
+        item("GOV24_B", "가상 가정양육수당", "CHECK", { checkCause: "INFO_MISSING", missingInfo: ["childcare"] }),
+        item("GOV24_C", "가상 돌봄 지원", "CHECK", { checkCause: "NOT_COLLECTED" }),
+      ];
+  const notMatched = [item("GOV24_D", "가상 영아 수당", "INELIGIBLE", { notMet: ["0~23개월"] }), ...(answered ? [item("GOV24_B", "가상 가정양육수당", "INELIGIBLE", { notMet: ["어린이집·유치원 이용 안 함"] })] : [])];
+  return {
+    profile: { regionCode: null, pregnant: false, household: [], income: "MEDIAN_76_100" },
+    used: { regionCodes: ["11590"], childMonths: [30] },
+    counts: { eligible: items.filter((i) => i.status === "ELIGIBLE").length, check: items.filter((i) => i.status === "CHECK").length, new: 0, notMatched: notMatched.length },
+    items,
+    notMatched,
+    familyQuestions: answered ? [] : [{ field: "childcare", count: 1 }, { field: "citizen", count: 1 }],
+    asOf: "2026-12-10T00:00:00Z",
+  };
+}
+
+let calls: { url: string; once: string | null }[] = [];
+let external: string[] = [];
+
+async function setup(page: Page) {
+  calls = [];
+  external = [];
+  // 나중에 등록한 route 가 먼저: 맨 먼저 '나머지 전부 차단'
+  await page.route("**/*", (r) => {
+    const u = r.request().url();
+    if (u.startsWith(BASE)) return r.fallback();
+    external.push(u);
+    return r.abort();
+  });
+  await page.route(`${BASE}/**`, (r) => r.continue());
+  await page.route(`${BASE}/api/**`, (r: Route) => {
+    const url = new URL(r.request().url());
+    const once = r.request().headers()["x-careos-once"] ?? null;
+    calls.push({ url: url.pathname + url.search, once });
+    const json = (b: unknown) => r.fulfill({ contentType: "application/json", body: JSON.stringify(b) });
+    if (url.pathname === "/api/me") return json({ user: { uid: "u1", nickname: "가상부모", isAdmin: false, onboarded: true }, profile: PROFILE, flags: { matching: true, vacancy: true, community: true, agent: true, ai: true } });
+    if (url.pathname === "/api/regions") return json(regionsPayload());
+    if (url.pathname === "/api/facilities") return json({ facilities: [], source: "empty", truncated: false, syncedAt: null });
+    if (url.pathname === "/api/benefits") return json(benefits(once));
+    if (url.pathname.startsWith("/api/benefits/")) {
+      const id = decodeURIComponent(url.pathname.split("/").pop()!);
+      const b = benefits(once);
+      const base = [...b.items, ...b.notMatched].find((i) => i.id === id)!;
+      return json({ benefit: { ...base, target: "가상 대상", criteria: "가상 기준", content: "가상 내용", howToApply: "가상 방법", officialUrl: "https://www.gov.kr/x", citation: null, eligibility: null } });
+    }
+    return json({});
+  });
+}
+
+test("혜택 탭: 한 번에 답하기(헤더로만·주소/저장 없음) → 판정이 바뀌고, 원인 표시·'맞지 않음' 필터", async ({ page }) => {
+  await setup(page);
+  await page.goto(`${BASE}/benefits`);
+  const once = page.getByLabel("한 번에 답하기");
+  await expect(once).toContainText("한 번 답하면 여러 혜택이 함께 판정돼요");
+  await expect(once).toContainText("아이가 어린이집·유치원에 다니나요?");
+  await expect(once).toContainText("아이가 대한민국 국적인가요?");
+  // 확인 필요 원인
+  await expect(page.getByText("가족 정보를 알려 주시면 판정돼요").first()).toBeVisible();
+  await expect(page.getByText("기관 확인이 필요한 조건이 있어요").first()).toBeVisible();
+
+  // 답하기 → 다시 조회 (요청 헤더로만, 주소에는 없음)
+  await once.locator("div", { hasText: "어린이집·유치원에 다니나요" }).getByRole("button", { name: "예", exact: true }).click();
+  // 답한 질문은 바꿀 수 있게 남고(선택 표시), 더 기다리는 혜택이 없는 질문은 사라진다
+  await expect(once).not.toContainText("아이가 대한민국 국적인가요?");
+  await expect(once.getByRole("button", { name: "예", exact: true })).toHaveAttribute("aria-pressed", "true");
+  const last = calls.filter((c) => c.url.startsWith("/api/benefits")).at(-1)!;
+  expect(last.once).toBe("childcare=1");
+  expect(calls.every((c) => !/childcare|insured|citizen/.test(c.url))).toBe(true);
+  // 탭 세션에만 (localStorage·쿠키 아님)
+  expect(await page.evaluate(() => sessionStorage.getItem("careos.benefitAnswers"))).toBe('{"childcare":true}');
+  expect(await page.evaluate(() => JSON.stringify(localStorage))).not.toContain("childcare");
+
+  // 맞지 않음 필터: 원문 조건과 맞지 않는 이유와 함께
+  await page.getByRole("tab", { name: "맞지 않음" }).click();
+  await expect(page.getByText("원문 조건과 맞지 않아요: 어린이집·유치원 이용 안 함")).toBeVisible();
+  await expect(page.getByText("원문 조건과 맞지 않아요: 0~23개월")).toBeVisible();
+
+  // 상세도 같은 답(헤더)으로
+  await page.getByRole("tab", { name: "전체" }).click();
+  await page.getByRole("button", { name: "자세히" }).first().click();
+  await expect.poll(() => calls.filter((c) => c.url.startsWith("/api/benefits/")).at(-1)?.once).toBe("childcare=1");
+
+  // 새로 고쳐도 같은 탭이면 답 유지, 새 탭(새 세션)에서는 없음
+  await page.reload();
+  await expect(page.getByText("가상 아동수당", { exact: true })).toBeVisible();
+  expect(calls.filter((c) => c.url === "/api/benefits").at(-1)!.once).toBe("childcare=1");
+  const other = await page.context().newPage();
+  await setup(other);
+  await other.goto(`${BASE}/benefits`);
+  await expect(other.getByLabel("한 번에 답하기")).toBeVisible();
+  expect(await other.evaluate(() => sessionStorage.getItem("careos.benefitAnswers"))).toBeNull();
+  await other.close();
+});
+
+test("지도 홈: 우리 가족 맞춤 혜택 요약 → 혜택 탭·AI 상담(신청 준비)으로", async ({ page }) => {
+  await setup(page);
+  await page.goto(`${BASE}/benefits`);
+  await page.evaluate(() => sessionStorage.setItem("careos.benefitAnswers", '{"childcare":true}'));
+  await page.goto(`${BASE}/`);
+  const card = page.getByLabel("우리 가족 맞춤 혜택");
+  await expect(card).toBeVisible();
+  await expect(card).toContainText("신청 가능 1 · 확인 필요 1");
+  // 홈도 같은 1회성 답(헤더)으로 조회
+  expect(calls.filter((c) => c.url === "/api/benefits").at(-1)!.once).toBe("childcare=1");
+  // 신청 가능 혜택 → AI 상담(신청 준비)
+  const link = card.getByRole("link", { name: "가상 아동수당" });
+  expect(await link.getAttribute("href")).toMatch(/^\/agent\?.*targetType=benefit.*targetId=GOV24_A/);
+  await card.getByRole("link", { name: /우리 가족 맞춤 혜택/ }).click();
+  await page.waitForURL(/\/benefits$/);
+});
+
+test("외부로 나간 요청은 모두 막혔다 (로컬 앱·가상 API 만)", async ({ page }) => {
+  await setup(page);
+  await page.goto(`${BASE}/benefits`);
+  await expect(page.getByText("가상 아동수당", { exact: true })).toBeVisible();
+  // 막힌 요청이 있어도 앱은 동작한다 (분석·지도 등). 개인정보가 담긴 외부 요청이 없는지만 본다
+  for (const u of external) expect(u).not.toMatch(/childcare=|insured=|citizen=|가상부모/);
+});

@@ -1,5 +1,6 @@
 // 회원 프로필(users/{uid}, 본인만), 연락처(user_contacts/{uid}, 서버만)와 탈퇴 처리.
 import { createHmac } from "node:crypto";
+import { forgetAiUser } from "./aiGateway";
 import {
   maskPhone,
   nicknameFromSeed,
@@ -209,5 +210,7 @@ export async function withdraw(uid: string): Promise<void> {
       await s.set(col, id, { ...rest, [field]: ((rest[field] as string[]) ?? []).filter((r) => r !== uid) });
     }
   }
+  // AI 호출 기록: 비용 기록은 남기고 회원 키를 끊는다, 회원별 사용량·중복 요청 기록은 지운다
+  await forgetAiUser(uid);
   await authBackend().deleteUser(uid);
 }

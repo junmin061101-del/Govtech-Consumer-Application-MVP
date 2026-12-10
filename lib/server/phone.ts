@@ -41,6 +41,8 @@ export async function startVerification(uid: string, raw: string): Promise<{ dev
     phone,
     code_hash: hash(code, phone),
     expires_at: Date.now() + CODE_TTL_MS,
+    // 저장소 TTL 정책용(Timestamp): 인증하지 않고 남은 요청도 하루 뒤 지운다 (운영 TTL 정책 'purge_at' 필요)
+    purge_at: new Date(Date.now() + 86_400_000),
     attempts: 0,
     verified_at: null,
   });

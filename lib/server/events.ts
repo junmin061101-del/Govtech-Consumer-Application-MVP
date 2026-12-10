@@ -153,6 +153,7 @@ export async function logDemandEvent(uid: string, input: DemandEventInput, now =
     meta,
   };
   await store().set(EVENTS, id, doc);
-  await store().set(DEDUP, dedupKey, { event_id: id, at: nowIso });
+  // 24시간 묶음에만 쓰므로 이틀 뒤 저장소 TTL 로 지운다 (운영 TTL 정책 'purge_at' 필요)
+  await store().set(DEDUP, dedupKey, { event_id: id, at: nowIso, purge_at: new Date(now.getTime() + 2 * 86_400_000) });
   return { id, deduped: false };
 }

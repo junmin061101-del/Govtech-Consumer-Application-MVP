@@ -291,6 +291,21 @@ export const aiEmbed: Embed = async (texts, task) => {
 };
 
 /** 같은 HTTP 요청(requestId)을 두 번 실행하지 않는다. 내용이 다르면 거절 */
+/**
+ * 탈퇴: AI 호출 기록을 이 회원과 끊는다. 비용 기록(ai_calls)은 예산 정산을 위해 남기되 회원 키를 지우고,
+ * 회원별 하루 사용량(ai_budget u_*)·중복 요청 기록(ai_requests)은 지운다. (각각 TTL 90일·3일·1일로도 사라진다)
+ */
+export async function forgetAiUser(uid: string, now = new Date()): Promise<void> {
+  const key = uidKey(uid);
+  const s = store();
+  for (const c of await s.list<Record<string, unknown>>(AI_CALLS, [["user", "==", key]])) {
+    const { id, ...rest } = c;
+    await s.set(AI_CALLS, id as string, { ...rest, user: null });
+  }
+  for (let i = 0; i <= 3; i++) await s.delete(AI_BUDGET, `u_${dayKey(new Date(now.getTime() - i * 86_400_000))}_${key}`);
+  for (const r of await s.list(AI_REQUESTS, [["user", "==", key]])) await s.delete(AI_REQUESTS, r.id);
+}
+
 export async function claimRequest(uid: string, requestId: string, payload: unknown, now = new Date()): Promise<void> {
   if (!/^[\w-]{8,64}$/.test(requestId)) throw new HttpError(400, "요청 ID 가 올바르지 않아요");
   const digest = createHash("sha256").update(JSON.stringify(payload)).digest("hex").slice(0, 32);
@@ -298,7 +313,7 @@ export async function claimRequest(uid: string, requestId: string, payload: unkn
   await store().transact(async (tx) => {
     const cur = await tx.get<{ digest: string }>(AI_REQUESTS, id);
     if (cur) throw new HttpError(409, cur.digest === digest ? "이미 처리 중이거나 처리한 요청이에요" : "같은 요청 ID 로 다른 내용을 보냈어요");
-    tx.set(AI_REQUESTS, id, { digest, at: now.toISOString(), expires_at: new Date(now.getTime() + 86_400_000) });
+    tx.set(AI_REQUESTS, id, { digest, user: uidKey(uid), at: now.toISOString(), expires_at: new Date(now.getTime() + 86_400_000) });
   });
 }
 

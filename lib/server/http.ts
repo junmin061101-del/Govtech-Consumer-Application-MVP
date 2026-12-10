@@ -1,5 +1,6 @@
 // API 공통: 오류 응답, 권한 확인, 기능 플래그, 요청 제한.
 // Next 런타임 없이 Cloud Functions 에서도 돌도록 표준 Request/Response 만 쓴다.
+import { createHash } from "node:crypto";
 import type { FlagName } from "@/lib/flags";
 import { sessionFrom, type Session } from "./auth";
 import { isLocal } from "./env";
@@ -75,7 +76,9 @@ export const RATE_LIMITS = "rate_limits";
 
 export async function rateLimit(key: string, limit: number, windowMs: number, now = Date.now()) {
   const windowStart = Math.floor(now / windowMs) * windowMs;
-  const id = `${key}:${windowStart}`.replace(/\//g, "_");
+  // 문서 ID 에 uid·IP 원문을 넣지 않는다 (종류 접두어만 남기고 나머지는 해시)
+  const [kind] = key.split(":");
+  const id = `${kind}_${createHash("sha256").update(key).digest("hex").slice(0, 24)}_${windowStart}`;
   const n = await store().increment(RATE_LIMITS, id, "n", 1, { expires_at: new Date(windowStart + windowMs * 2) });
   if (n > limit) throw new HttpError(429, "요청이 너무 많아요. 잠시 후 다시 시도해 주세요");
 }

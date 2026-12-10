@@ -7,6 +7,8 @@
       "@careos/security/*": ["./../security/*"],
       "@careos/bridge/*": ["./../adapters/playbook/bridge/*"],
       "@careos/agent-host": ["./../agent/browserHost/index.ts"],
+      "@careos/agent-host/*": ["./../agent/browserHost/*"],
+      "@/b2g/*": ["./../b2g/*"],
       "zod": ["./node_modules/zod"]
     }
   },

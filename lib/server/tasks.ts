@@ -35,7 +35,7 @@ export interface AgentTask {
   machine: TaskMachine;
   stateVersion: number;
   /** 감사 기록: 누가(사람/시스템)·무엇을·언제 (값 없음) */
-  audit: { at: string; actor: "parent" | "server" | "extension"; event: string; ok: boolean }[];
+  audit: { at: string; actor: "parent" | "server" | "extension" | "app"; event: string; ok: boolean }[];
   b2gLogged: boolean;
   createdAt: string;
   updatedAt: string;
@@ -183,7 +183,7 @@ async function apply(uid: string, id: string, events: TaskEvent[], expectedVersi
   return out;
 }
 
-/** 확장 프로그램이 관찰해 보낼 수 있는 사건 (부모 화면 버튼 전용 사건 — RESTART·CANCEL 등 — 은 빠진다) */
+/** 확장 프로그램·앱 내장 Agent Browser 가 관찰해 보낼 수 있는 사건 (부모 화면 버튼 전용 사건 — RESTART·CANCEL 등 — 은 빠진다) */
 export const EXTENSION_EVENTS: TaskEvent["type"][] = [
   "AUTH_DETECTED",
   "AUTH_DONE",
@@ -207,11 +207,12 @@ export async function applyClientEvent(
   raw: unknown,
   stateVersion: unknown,
   now = new Date(),
-  via: "parent" | "extension" = "parent",
+  via: "parent" | "extension" | "app" = "parent",
 ): Promise<AgentTask> {
   if (typeof stateVersion !== "number") throw new HttpError(400, "stateVersion 이 필요해요");
   const e = parseClientEvent(raw);
-  if (via === "extension" && !EXTENSION_EVENTS.includes(e.type)) throw new HttpError(400, "확장 프로그램이 보낼 수 없는 사건이에요");
+  // 기기 실행기(PC 확장 프로그램·앱 내장 Agent Browser)는 같은 허용 목록
+  if ((via === "extension" || via === "app") && !EXTENSION_EVENTS.includes(e.type)) throw new HttpError(400, "기기 실행기가 보낼 수 없는 사건이에요");
   return apply(uid, id, [e], stateVersion, via, now);
 }
 

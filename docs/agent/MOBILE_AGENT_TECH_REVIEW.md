@@ -269,8 +269,8 @@
 | 단계 | 내용 | 검증 (합성 우선) | 외부 조건 |
 |---|---|---|---|
 | **M0 (완료, 12-10)** | 공통 엔진 WebView 주입 PoC · `agent/browserHost` · 주입 묶음 생성 · PagePort · 모바일 번들 | Chromium·WebKit × 3사이트 8/8, expo export | — |
-| **M1 Agent Browser 화면 (합성)** | ① 상담의 '신청 시작하기' → ② Agent Browser 화면 (WebView + 네이티브 패널: 미리보기·승인·입력·다음·서류·오류) · 서버 `via:"app"` 사건 · 합성 화면 서버(개발 PC 또는 에뮬레이터용, 합성 표시) · 테스터 빌드의 합성 주소 → 어댑터 지정 | 에뮬레이터 자동 시험 (Detox/Maestro 중 선택) · 서버 상태 전이 시험 | 없음 |
-| **M2 규칙 한 벌로 통합** | 확장 프로그램 background.js의 채우기 규칙을 `agent/browserHost`로 교체(esbuild) · task.js를 페이지 실행기 + 안내 창으로 분리 | 기존 확장 프로그램 E2E 그대로 통과 | 없음 |
+| **M1 Agent Browser 화면 (합성)** ✅ 코드 (12-10) | Agent Browser 화면 (WebView + 네이티브 패널: 1회 입력·미리보기·칸 승인·입력·다음·서류·검토 승인·복구) · `AgentSession`(공통 진행) · 서버 `via:"app"` · 합성 사이트 서버 · ①상담의 '신청 시작하기' 연결은 앱 로그인과 함께 다음 단계 | 엔진 E2E 8/8 (Chromium·WebKit × 3사이트 전 과정 + 세션 만료 복구) · 서버 via:app 3/3 · Android·iOS 번들 · **에뮬레이터 실행은 아직** | 없음 |
+| **M2 규칙 한 벌로 통합** ✅ (12-10) | 확장 프로그램 background.js의 승인·가족 정보·이동 한도·검토 승인 규칙을 `agent/browserHost`(esbuild → `extension/agent-host.js`)로 교체. task.js의 안내 창은 PC 전용 UI로 남김 (판단 규칙은 공통) | 확장 프로그램 단위 54·E2E 11 그대로 통과 · 생성 파일 동기화·규칙 중복 금지 시험 | 없음 |
 | **M3 네이티브 기능** | Android: androidx.webkit 문서 시작 주입·iframe·`addWebMessageListener`(허용 출처) 네이티브 모듈, 팝업, 파일 선택, `intent://` · iOS: WKUserScript(전체 프레임), WKUIDelegate 팝업, 앱 스킴, 파일 선택 · 작업 끝 쿠키·캐시 삭제 | 합성 화면에 iframe·팝업·파일 fixture 추가, 합성 인증 앱(자체 스킴)으로 전환·복귀 | iOS: macOS/EAS (승인) |
 | **M4 S1 실기기 측정** | 실제 사이트를 **엔진 주입 없이** 부모 본인 계정으로: 간편인증 앱 전환 → 복귀 → 세션 유지 · 팝업 · 파일 선택 | Go/No-Go 기준 (§4) | 성인 테스터 · 실기기 · 법률 검토 권장 |
 | **M5 기관 허락·법률 검토** | 허락 범위 확정 (화면 판별만 / 사전 작성까지 / API 연계) · 처리방침 개정 | — | **기관 허락 · 법률 검토** |
@@ -301,3 +301,48 @@
 - Safari 웹 확장 iOS 메시지 전달 관련 개발자 포럼 보고: https://developer.apple.com/forums/thread/684828 , https://developer.apple.com/forums/thread/835330
 - 정부 사이트 약관 조사: `docs/agent/SITE_VALIDATION.md` (2026-12-09)
 - 내부 코드: `extension/` · `agent/browserHost` · `mobile/` · `tests/browser/agentBrowser.spec.ts`
+
+---
+
+## 부록 A. M1·M2 결과 (2026-12-10)
+
+### 무엇이 생겼나
+| 파일 | 역할 |
+|---|---|
+| `agent/browserHost/index.ts` | 앱 쪽 실행기. 가족 정보 메모리 30분, 칸 승인 HMAC, 값 변경 시 무효, 이동 30번, **검토 승인**(화면 칸·값 묶음 HMAC → 무작위 번호), 상태 저장·복원. **PC 확장 프로그램과 모바일이 같은 파일**을 쓴다 |
+| `extension/agent-host.js` | 위 파일을 esbuild로 묶은 것. 확장 프로그램 background.js가 읽는다 (`npm run build:extension`) |
+| `agent/browserHost/session.ts` | `AgentSession`. 페이지 관찰 → 사건 결정(확장과 같은 flow.decide) → 상태 동기화 → 패널 모델을 만든다. 부모 동작: 미리보기·칸 선택·입력·다음·입력 마침·검토 승인·고칠게요·그만두기·복구·직접 할게요 |
+| `agent/browserHost/sync.ts` | `serverSync`(운영: `/api/agent/tasks/:id/events`, `via:"app"`) · `localSync`(합성 검증: 같은 상태 머신을 기기에서) |
+| `extension/webview-runtime.js` | 페이지 실행기 명령: STATUS·OBSERVE(칸 이름·채움 + 검토용 묶음)·DECIDE·MARK_SUBMIT(테두리·클릭 감지)·PREVIEW·APPLY·NEXT. 칸 변경·서류 선택·제출 클릭을 앱에 알린다 (값 없음) |
+| `mobile/src/app/agent-browser.tsx` | Agent Browser 화면. 위는 WebView(합성 사이트), 아래는 네이티브 CareOS Agent 패널. 바깥 인증 앱 주소 처리, 앱 복귀 시 다시 관찰 |
+| `scripts/synthetic-sites.mjs` | 합성 사이트 서버 `http://<PC>:4310/{isarang,bokjiro,gov24}/` |
+| 서버 `via:"app"` | 확장 프로그램과 같은 사건 허용 목록. 감사 기록의 행위자는 `app` |
+
+### 검증
+- `tests/browser/agentSession.spec.ts`: Chromium·WebKit × 아이사랑·복지로·정부24, **8/8 통과**. 시나리오:
+  1. 본인인증 화면 감지 → 부모 인증 → 신청서
+  2. 1회 입력 → 미리보기 → 연락처를 뺀 칸만 입력
+  3. 최종 아닌 '다음'
+  4. 서류는 부모가 선택, 동의는 부모가 체크
+  5. 입력 마침 → 검토(칸 이름만) → 검토 승인(32자리 무작위 번호)
+  6. 승인 뒤 부모가 값을 바꾸면 재검토 → 다시 승인
+  7. 제출 버튼은 테두리만 → 부모 제출(클릭 감지) → 결과 화면 → 접수번호 → **접수 확인 완료** → 가족 정보 삭제
+  8. 세션 만료면 결과 확인 필요 → 신청현황으로 접수 확인
+  - 상태 기록에 가족 정보 없음, 외부 요청 0건
+- `tests/careos2/agentApp.test.ts`:
+  - `serverSync` → 실제 라우트, 감사 행위자 `app`
+  - 부모 전용 사건 거절, 오래된 버전 409, 남의 작업 거절
+- 확장 프로그램: 단위 54, E2E 11 그대로 통과 (규칙 교체 후 동작 동일).
+- 모바일: `tsc` 통과, `expo export` Android(1,458 모듈)·iOS(1,464 모듈) 통과.
+
+### 에뮬레이터에서 돌려 보기 (아직 실행 안 함, 이 개발 환경에는 Android SDK·macOS 없음)
+1. PC: `node scripts/synthetic-sites.mjs` (4310 포트)
+2. Android: `cd mobile && npx expo run:android` (개발 빌드, 에뮬레이터는 `10.0.2.2:4310`)
+   - iOS 시뮬레이터: macOS에서 `npx expo run:ios` (`localhost:4310`, `NSAllowsLocalNetworking`으로 로컬 http만 허용)
+3. 앱 첫 화면 → 'M1 앱 내장 Agent Browser · 합성 환경' → 사이트 선택
+
+### 남은 것 (M1 범위 밖)
+- ① AI 상담의 '신청 시작하기' → ② Agent Browser 연결: 모바일 앱 로그인(Firebase Auth)과 신청 작업 불러오기가 필요하다. 그 뒤 `serverSync`로 바꾸면 된다 (코드·시험은 준비됨).
+- 네이티브 고유 동작 (M3): iframe 주입(androidx.webkit), 팝업 새 창, 파일 선택 권한, 작업 끝 쿠키·캐시 삭제.
+- 에뮬레이터·실기기 자동 시험 (Detox/Maestro).
+

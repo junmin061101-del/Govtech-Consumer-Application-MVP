@@ -13,7 +13,8 @@ const SHARED = {
 };
 
 const config = getDefaultConfig(__dirname);
-config.watchFolders = [...(config.watchFolders ?? []), ...Object.values(SHARED), path.join(root, "lib")];
+// agent/stateMachine(합성 검증용 로컬 상태 동기화)·lib/familyFields 를 상대 경로로 부른다
+config.watchFolders = [...(config.watchFolders ?? []), ...Object.values(SHARED), path.join(root, "lib"), path.join(root, "agent")];
 
 const upstream = config.resolver.resolveRequest;
 config.resolver.resolveRequest = (context, moduleName, platform) => {

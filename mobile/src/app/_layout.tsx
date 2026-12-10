@@ -19,6 +19,7 @@ export default function RootLayout() {
       >
         <Stack.Screen name="index" options={{ title: "CareOS" }} />
         <Stack.Screen name="spike/[site]" options={{ title: "S1 스파이크" }} />
+        <Stack.Screen name="agent-browser" options={{ title: "신청 진행 중" }} />
       </Stack>
     </>
   );

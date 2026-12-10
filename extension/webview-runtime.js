@@ -8,10 +8,11 @@
   if (root.__careosAgent) return; // 다시 주입돼도 한 번만 (페이지 이동·복귀 뒤 재주입)
   const O = root.CareOSObserve;
   const F = root.CareOSFill;
+  const FL = root.CareOSFlow;
   const siteHint = root.__careosSite; // 앱이 주입 전에 정한 사이트 (주소로 고르지 못하는 합성·테스트 환경용)
   const A = Object.values(root.CareOSAdapters || {}).find((a) => a.site === siteHint || a.hosts.includes(location.hostname));
   const post = (m) => root.ReactNativeWebView && root.ReactNativeWebView.postMessage(JSON.stringify(m));
-  if (!A || !O || !F) {
+  if (!A || !O || !F || !FL) {
     post({ type: "RUNTIME_ERROR", reason: !A ? "no-adapter" : "no-engine" });
     return;
   }
@@ -35,8 +36,47 @@
     };
   }
 
+  // 제출 버튼: 테두리만 표시하고 부모의 클릭을 '감지'만 한다 (누르지 않는다, 페이지 동작을 막지 않는다)
+  let marked = null;
+  function markSubmit(on) {
+    const el = on ? O.findSubmit(document, A) : null;
+    if (marked && marked !== el) marked.style.outline = marked.dataset.careosOutline || "";
+    marked = el;
+    if (!el) return false;
+    el.dataset.careosOutline = el.dataset.careosOutline || el.style.outline;
+    el.style.outline = "4px solid #059669";
+    if (!el.dataset.careosWatch) {
+      el.dataset.careosWatch = "1";
+      el.addEventListener("click", () => post({ type: "SUBMIT_CLICK" }), { capture: true, passive: true });
+    }
+    return true;
+  }
+
   const handlers = {
     STATUS: () => status(),
+    // 관찰: 화면 판별 + (검토·제출 단계의 신청서면) 칸·값 묶음 — 앱 쪽 실행기가 승인 확인값(HMAC)을 계산한다
+    OBSERVE: (m) => {
+      const screen = O.classify(document, location, A);
+      const withEntries = (m.state === "REVIEW" || m.state === "SUBMIT") && screen === "form";
+      return { screen, fields: screen === "form" ? O.fieldSummary(document) : [], entries: withEntries ? O.digestInput(document) : null };
+    },
+    // 사건 결정: 확장 프로그램과 같은 규칙(flow.decide). 값이 바뀌었는지(changed)는 앱이 알려 준다
+    DECIDE: (m) => {
+      const screen = O.classify(document, location, A);
+      return {
+        events: FL.decide({
+          state: m.state,
+          screen,
+          loggedIn: O.loggedIn(document, A),
+          sessionExpired: O.sessionExpired(document, A),
+          receipt: screen === "result" ? O.readReceipt(document, A) : null,
+          statusRow: screen === "status" ? O.findStatusRow(document, String(m.targetName || ""), A) : null,
+          changed: Boolean(m.changed),
+          changeSent: Boolean(m.changeSent),
+        }),
+      };
+    },
+    MARK_SUBMIT: (m) => ({ marked: markSubmit(Boolean(m.on)) }),
     // 미리보기: 값은 이 페이지 메모리에서 비교만 하고 보관하지 않는다
     PREVIEW: (m) => (F.ready(document, A) ? { items: F.preview(document, A, F.cleanValues(m.values)) } : { error: "not-ready" }),
     // 승인된 칸만 (앱이 승인 확인값을 검사한 뒤 보낸다)
@@ -65,5 +105,16 @@
 
   // 서류 칸: 부모가 파일을 고르면 개수만 알린다
   document.addEventListener("change", (e) => e.target && e.target.type === "file" && post({ type: "FILES", attached: F.attachedCount(document) }), true);
+  // 부모가 칸을 고치면 앱이 다시 관찰하도록 알린다 (값은 싣지 않는다, 0.5초 묶음)
+  let inputTimer = null;
+  const changed = () => {
+    if (inputTimer) return;
+    inputTimer = setTimeout(() => {
+      inputTimer = null;
+      post({ type: "PAGE_INPUT" });
+    }, 500);
+  };
+  document.addEventListener("input", changed, true);
+  document.addEventListener("change", changed, true);
   post({ type: "READY", ...status() });
 })(typeof window !== "undefined" ? window : globalThis);

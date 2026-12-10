@@ -21,7 +21,10 @@
           "payco",
           "ispmobile",
           "kftc-bankpay"
-        ]
+        ],
+        "NSAppTransportSecurity": {
+          "NSAllowsLocalNetworking": true
+        }
       }
     },
     "android": {

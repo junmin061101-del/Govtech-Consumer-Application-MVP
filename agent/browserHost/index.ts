@@ -37,7 +37,7 @@ export interface PageStatus {
 }
 /** 페이지 실행기(extension/webview-runtime.js)에 명령을 보내고 결과를 받는다 */
 export interface PagePort {
-  send<T = Record<string, unknown>>(cmd: "STATUS" | "PREVIEW" | "APPLY" | "NEXT", payload?: Record<string, unknown>): Promise<T>;
+  send<T = Record<string, unknown>>(cmd: "STATUS" | "PREVIEW" | "APPLY" | "NEXT" | "OBSERVE" | "DECIDE" | "MARK_SUBMIT", payload?: Record<string, unknown>): Promise<T>;
 }
 
 const norm = (s: unknown) => String(s ?? "").replace(/\s+/g, " ").trim().slice(0, 100);

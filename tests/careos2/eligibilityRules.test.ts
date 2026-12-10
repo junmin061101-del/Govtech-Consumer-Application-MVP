@@ -33,7 +33,10 @@ describe("정부24 실응답 표본에서 조건 읽기", () => {
     const v = evaluatePolicy(byName("아이돌봄지원사업(논산형)"), fam());
     expect(v.conditions.map((c) => c.kind)).toEqual(expect.arrayContaining(["AGE", "RESIDENCE_LOCAL"]));
     expect(v.verdict).toBe("NEEDS_CONFIRMATION"); // 거주 확인 전
-    expect(evaluatePolicy(byName("아이돌봄지원사업(논산형)"), fam({ inServiceRegion: true })).verdict).toBe("ELIGIBLE");
+    // 원문의 '아이돌봄서비스를 이용하는 가정'은 앱이 모르는 요건 → 거주가 맞아도 '충족' 확정 안 함
+    const local = evaluatePolicy(byName("아이돌봄지원사업(논산형)"), fam({ inServiceRegion: true }));
+    expect(local.verdict).toBe("NEEDS_CONFIRMATION");
+    expect(local.uncovered.join()).toContain("이용하는");
     expect(evaluatePolicy(byName("아이돌봄지원사업(논산형)"), fam({ childMonths: [13 * 12 + 2] })).verdict).toBe("INELIGIBLE");
   });
 
@@ -103,6 +106,34 @@ describe("가구·임신·거주·신청 기한", () => {
     const late = evaluatePolicy(p, fam({ childMonths: [30] }));
     expect(late.verdict).toBe("INELIGIBLE");
     expect(ineligibleReason(late)).toBe("AGE");
+  });
+});
+
+describe("실데이터 점검에서 찾은 오판 (2026-12-10)", () => {
+  it("부모 나이(20~49세)는 아이 나이로 판정하지 않는다", () => {
+    const v = evaluatePolicy(pol({ target: "20~49세 가임기 여성 및 남성" }), fam());
+    expect(v.conditions[0]).toMatchObject({ kind: "PARENT_AGE", status: "UNKNOWN" });
+    expect(v.verdict).toBe("NEEDS_CONFIRMATION");
+  });
+  it("한 문장 안의 특수 요건(양육비 채권·난임·어린이집 이용·양육수당 수령)이 있으면 '충족' 확정 금지", () => {
+    for (const target of [
+      "양육비 채권을 보유하고 있으나 양육비를 지급받지 못하는 만 18세 이하 자녀를 양육하는 부 또는 모",
+      "기준 중위소득 180% 이하 난임 부부",
+      "어린이집 이용 2-5세 영유아",
+      "양육수당을 받고 있는 86개월 미만 어린이",
+    ])
+      expect(evaluatePolicy(pol({ target }), fam({ income: "MEDIAN_76_100" })).verdict, target).toBe("NEEDS_CONFIRMATION");
+  });
+  it("'6개월 이상 … 주민등록'의 6개월은 나이가 아니다, 앞뒤 안 맞는 범위는 읽지 않는다", () => {
+    expect(extractConditions(pol({ target: "출생일 기준, 6개월 이상 시에 주민등록이 되어 있는 부 또는 모" })).some((c) => c.kind === "AGE")).toBe(false);
+    expect(extractConditions(pol({ target: "신생아 출생일 기준 3개월 이상 장애인 등록, 출생일로부터 3개월 미만 아동" })).some((c) => c.kind === "AGE")).toBe(false);
+  });
+  it("예시(예))·금액 구분(셋째아 ○만원)은 요건이 아니다", () => {
+    expect(evaluatePolicy(pol({ target: "기준 중위소득 140% 이하 원칙. 예) 아동 심리지원, 장애인 활동" }), fam({ household: [], income: "MEDIAN_76_100" })).verdict).not.toBe("INELIGIBLE");
+    expect(extractConditions(pol({ target: "관내 모든 출생아", criteria: "첫째 50만원, 셋째아 이상 200만원 지원" })).some((c) => c.kind === "HOUSEHOLD")).toBe(false);
+  });
+  it("지역 사업인데 사는 곳이 밖이면 거주 불충족", () => {
+    expect(evaluatePolicy(pol({ target: "만 5세 이하 영유아" }), fam({ inServiceRegion: false })).verdict).toBe("INELIGIBLE");
   });
 });
 

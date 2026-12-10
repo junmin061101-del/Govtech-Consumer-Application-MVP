@@ -76,6 +76,8 @@ export interface BenefitEligibility {
   requiredDocs: string[];
   channel: { online: boolean; visit: boolean; note: string };
   noRules: boolean;
+  /** 조건으로 읽지 못한 요건 문장 */
+  uncovered?: string[];
 }
 
 export interface BenefitDetail extends BenefitItem {

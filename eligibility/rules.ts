@@ -9,7 +9,7 @@
 // - 판정은 1차 판단일 뿐, 최종 자격은 담당 기관 (FINAL_NOTICE)
 import type { Verdict } from "./index";
 
-export type CondKind = "AGE" | "INCOME" | "HOUSEHOLD" | "PREGNANCY" | "RESIDENCE_LOCAL" | "RESIDENCE_DURATION" | "APPLY_PERIOD";
+export type CondKind = "AGE" | "PARENT_AGE" | "INCOME" | "HOUSEHOLD" | "PREGNANCY" | "RESIDENCE_LOCAL" | "RESIDENCE_DURATION" | "APPLY_PERIOD";
 export type CondStatus = "MET" | "NOT_MET" | "UNKNOWN";
 
 export interface Condition {
@@ -54,6 +54,8 @@ export interface RuleVerdict {
   channel: { online: boolean; visit: boolean; note: string };
   /** 원문에서 조건을 하나도 못 읽었으면 true (1차 판정만으로 안내) */
   noRules: boolean;
+  /** 조건으로 읽지 못한 요건 문장 (있으면 '충족' 확정 안 함) */
+  uncovered: string[];
 }
 
 export interface PolicyText {
@@ -65,8 +67,9 @@ export interface PolicyText {
   onlineUrl?: string | null;
 }
 
-const EXCEPTION = /다만|단,|단\s|예외|제외|불구|경우에\s*한해|에\s*한함/;
-const NOT_REQUIREMENT = /우선|가산|우대|추가\s*지원|추가지원|가점|차등/;
+const EXCEPTION = /다만|단,|단\s|예외|제외|불구|경우에\s*한해|에\s*한함|상이할|다를\s*수|원칙|예\)|예시/;
+// 혜택 차이(우선·가산·금액 구분)는 자격 요건이 아니다
+const NOT_REQUIREMENT = /우선|가산|우대|추가\s*지원|추가지원|가점|차등|만\s*원|지원\s*금액|지급액|관계\s*없이|무관/;
 const sentences = (t: string) =>
   (t || "")
     .replace(/\r/g, "")
@@ -91,17 +94,23 @@ const AGE_CONTEXT = /아동|영유아|영아|유아|자녀|아이|어린이|출�
 function ageFrom(s: string): Pick<Condition, "minMonths" | "maxMonths" | "label"> | null {
   if (!AGE_CONTEXT.test(s)) return null;
   const r = s.match(RANGE);
-  if (r) {
+  if (r && !/^.{0,15}(?:주민등록|거주|전입|주소)/.test(s.slice((r.index ?? 0) + r[0].length))) {
     const min = toMonths(+r[1], r[2] ?? r[4], "min");
     const max = toMonths(+r[3], r[4], r[5] === "미만" ? "maxExcl" : "maxIncl");
     if (max >= min) return { minMonths: min, maxMonths: max, label: `${r[0].replace(/\s+/g, " ").trim()}` };
   }
-  const mx = s.match(MAX);
-  const mn = s.match(MIN);
+  // '6개월 이상 … 주민등록·거주' 같은 거주 기간 숫자는 나이가 아니다
+  const residenceAfter = (m: RegExpMatchArray | null) => Boolean(m && /^.{0,15}(?:주민등록|거주|전입|주소)/.test(s.slice((m.index ?? 0) + m[0].length)));
+  const mx0 = s.match(MAX);
+  const mn0 = s.match(MIN);
+  const mx = residenceAfter(mx0) ? null : mx0;
+  const mn = residenceAfter(mn0) ? null : mn0;
   if (!mx && !mn) return null;
   const out: Pick<Condition, "minMonths" | "maxMonths" | "label"> = { label: [mn?.[0], mx?.[0]].filter(Boolean).join(" ~ ").replace(/\s+/g, " ").trim() };
   if (mn) out.minMonths = toMonths(+mn[1], mn[2], mn[3] === "초과" ? "maxIncl" : "min") + (mn[3] === "초과" && mn[2] === "개월" ? 1 : 0);
   if (mx) out.maxMonths = toMonths(+mx[1], mx[2], mx[3] === "미만" ? "maxExcl" : "maxIncl");
+  // 앞뒤가 안 맞는 범위(예: '3개월 이상 ~ 3개월 미만')는 서로 다른 대상의 숫자 → 읽지 않는다
+  if (out.minMonths != null && out.maxMonths != null && out.maxMonths < out.minMonths) return null;
   return out;
 }
 
@@ -120,7 +129,7 @@ const BRACKET: Record<string, [number, number]> = {
 const HOUSEHOLD_WORDS: [RegExp, string, string][] = [
   [/맞벌이/, "DUAL_INCOME", "맞벌이"],
   [/한부모|조손|미혼모/, "SINGLE_PARENT", "한부모·조손"],
-  [/다자녀|셋째|세\s*자녀|3자녀/, "MULTI_CHILD", "다자녀"],
+  [/다자녀|셋째|넷째|세\s*자녀|[23]\s*자녀|[23]\s*명\s*이상의?\s*자녀|자녀가?\s*[23]\s*명\s*이상/, "MULTI_CHILD", "다자녀"],
   [/장애/, "DISABLED", "장애"],
   [/다문화|결혼이민/, "MULTICULTURAL", "다문화"],
   [/북한이탈|탈북/, "NORTH_DEFECTOR", "북한이탈주민"],
@@ -142,8 +151,26 @@ export function extractConditions(p: PolicyText): Condition[] {
     if (NOT_REQUIREMENT.test(s) && !/대상/.test(s)) continue;
     const a = ageFrom(s);
     if (a) {
-      out.push({ kind: "AGE", ...a, evidence: s.slice(0, 160), strict: !anyException && !/등\s/.test(s) });
+      // 만 15세 넘는 나이 범위는 아이가 아니라 부모(임산부·청년 등) 나이 → 앱이 모르는 정보라 확인 질문으로만
+      if ((a.minMonths ?? 0) >= 15 * 12) {
+        out.push({ kind: "PARENT_AGE", label: a.label, evidence: s.slice(0, 160), strict: false });
+        break;
+      }
+      // 임산부와 아이가 함께 대상이면 '또는' 관계가 흔하다 → 아이 나이로 불충족 단정 안 함
+      const orPregnancy = /임산부|임신|산모/.test(`${p.target} ${p.criteria}`);
+      out.push({ kind: "AGE", ...a, evidence: s.slice(0, 160), strict: !anyException && !/등\s/.test(s) && !orPregnancy });
       break;
+    }
+  }
+  // 아이 말이 없는 문장의 어른 나이(가임기 여성·청년 부부 등) → 부모 나이 조건(확인 질문만)
+  if (!out.some((c) => c.kind === "AGE" || c.kind === "PARENT_AGE")) {
+    for (const s of pools) {
+      if (!/여성|남성|부부|임산부|임신부|산모|청년|신청인|본인|부\s*또는\s*모/.test(s)) continue;
+      const r = s.match(RANGE) ?? s.match(MAX) ?? s.match(MIN);
+      if (r && /세/.test(r[0]) && +r[1] >= 15) {
+        out.push({ kind: "PARENT_AGE", label: r[0].replace(/\s+/g, " ").trim(), evidence: s.slice(0, 160), strict: false });
+        break;
+      }
     }
   }
   // 소득
@@ -163,7 +190,7 @@ export function extractConditions(p: PolicyText): Condition[] {
     if (NOT_REQUIREMENT.test(s) || !HOUSEHOLD_UNIT.test(s)) continue;
     const hit = HOUSEHOLD_WORDS.filter(([re]) => re.test(s));
     if (!hit.length) continue;
-    const open = /등\s*(?:양육|돌봄|가정|가구|$)|등\s/.test(s) || hit.length > 1;
+    const open = /등\s*(?:양육|돌봄|가정|가구|$)|등\s|예\)|예시/.test(s) || hit.length > 1;
     out.push({
       kind: "HOUSEHOLD",
       label: hit.map((h) => h[2]).join("·") + (open ? " 등" : ""),
@@ -194,6 +221,51 @@ export function extractConditions(p: PolicyText): Condition[] {
     out.push({ kind: "APPLY_PERIOD", label: `출생 후 ${m[1]}${m[2]} 이내 신청`, months, evidence: period[0].slice(0, 160), strict: !EXCEPTION.test(period[0]) });
   }
   return out;
+}
+
+/**
+ * 규칙으로 읽지 못하는 특수 요건 낱말 → 그 요건을 덮는 조건 종류(없으면 '못 읽음').
+ * 원문에 이런 낱말이 있는데 해당 조건을 못 뽑았으면 '충족' 확정 금지.
+ */
+const QUALIFIERS: [RegExp, (c: Condition[]) => boolean][] = [
+  [/채권|채무|양육비를\s*(?:받지|지급받지)/, () => false],
+  [/난임|체외수정|인공수정|시술/, () => false],
+  [/보호대상|위탁|학대|피해|미등록|입양|시설\s*입소|쉼터|보호\s*종료|자립/, () => false],
+  [/결혼\s*이주|이주민|외국인|국적|난민/, () => false],
+  [/어린이집\s*(?:을\s*)?(?:이용|재원|다니)|유치원\s*(?:이용|재원|다니)|이용\s*(?:중인|하는|아동|하지\s*않|안\s*하)|이용자|미이용|미취원|재원|신청\s*가정|이용\s*가정/, () => false],
+  [/(?:양육수당|부모급여|아동수당)[^.,]{0,8}(?:받|수급|지원받)|수당\s*수급/, () => false],
+  [/직장인|근로|피보험|고용보험|사업주|재직|취업|자영업|농업인|어업인|농어업|질병|부재|양육\s*공백/, () => false],
+  [/출산\s*가정|출산한|출산\s*가구|출생아|신생아|산모|분만|해산/, (c) => c.some((x) => x.kind === "APPLY_PERIOD")],
+  [/위기|긴급/, () => false],
+  [/조부모|손주|손자녀/, () => false],
+  [/초등학생|중학생|고등학생|재학|입학|학교|학생|신입생|초\s*[·.]?\s*중|중\s*[·.]?\s*고|청소년|장학/, () => false],
+  [/혼인|결혼|대출|주택|전세|임대/, () => false],
+  // 임신 주수·거주 시작 시점처럼 앱이 모르는 정보
+  [/\d+\s*주\s*(?:이상|이내|이후|미만|~|부터)|임신\s*주수|\d+\s*~\s*\d+\s*주/, () => false],
+  [/전부터[^.]{0,20}(?:주민등록|주소|거주)|계속\s*(?:하여\s*)?(?:거주|주민등록)|이상\s*주소/, (c) => c.some((x) => x.kind === "RESIDENCE_DURATION")],
+  [/교육급여|체험학습|급식/, () => false],
+  [/결식|소년\s*[·.]?\s*소녀\s*가정|독거|노인|어르신/, () => false],
+  [/출생\s*순위|첫째|둘째|셋째|넷째|다자녀|[23]\s*명\s*이상의?\s*(?:\(손\))?자녀|자녀가?\s*[23]\s*명|\d\s*\(손\)\s*자녀/, (c) => c.some((x) => x.kind === "HOUSEHOLD" && x.households?.includes("MULTI_CHILD"))],
+  [/한부모|미혼|조손/, (c) => c.some((x) => x.kind === "HOUSEHOLD" && x.households?.includes("SINGLE_PARENT"))],
+  [/장애/, (c) => c.some((x) => x.kind === "HOUSEHOLD" && x.households?.includes("DISABLED"))],
+  [/다문화/, (c) => c.some((x) => x.kind === "HOUSEHOLD" && x.households?.includes("MULTICULTURAL"))],
+  [/수급자|수급권|차상위|기초생활|저소득|생계\s*곤란/, (c) => c.some((x) => (x.kind === "HOUSEHOLD" && x.households?.includes("LOW_INCOME")) || x.kind === "INCOME")],
+  [/소득\s*인정액|건강보험료|재산|자산/, (c) => c.some((x) => x.kind === "INCOME")],
+  [/임산부|임신부|임신\s*중/, (c) => c.some((x) => x.kind === "PREGNANCY")],
+  [/농어촌|읍[·.]?\s*면\s*지역|도서\s*지역/, () => false],
+  [/보훈|국가유공|탈북|북한이탈|군인|군\s*복무/, () => false],
+];
+
+/** 원문 지원대상·선정기준에서 규칙으로 덮지 못한 특수 요건 (있으면 '충족' 확정 금지) */
+export function uncoveredRequirements(p: PolicyText, conds: Condition[]): string[] {
+  const req = [...sentences(p.target), ...sentences(p.criteria)].filter((x) => !/해당\s*없음|지원\s*대상과\s*동일/.test(x) && !NOT_REQUIREMENT.test(x));
+  const out: string[] = [];
+  for (const x of req) for (const [re, covered] of QUALIFIERS) if (re.test(x) && !covered(conds)) out.push(x);
+  // 서비스 이름에 드러나는 대상(시설·출산·조부모 등)도 같은 기준으로
+  const NAME_ONLY = /어린이집|유치원|급간식|보육교직원|교사|시설\s*운영|산모|출산|신생아|출생|조부모|손주|난임|위탁|입양|한부모|장애|다문화|장학|학생|소년|소녀|교복|급식|결혼|대출/;
+  if (NAME_ONLY.test(p.name)) for (const [re, covered] of QUALIFIERS) if (re.test(p.name) && !covered(conds)) out.push(`(서비스 이름) ${p.name}`);
+  if (/어린이집|유치원|급간식|보육교직원|교사/.test(p.name)) out.push(`(서비스 이름) ${p.name}`);
+  return [...new Set(out)];
 }
 
 /** 구비서류 (신청방법의 '구비서류:' 부분 또는 '제출서류' 문장) */
@@ -232,6 +304,8 @@ const q = (c: Condition): string => {
       return "해당 지역에 주민등록하고 사시는 분이 대상이에요. 해당되시나요?";
     case "AGE":
       return `'${c.label}' 아이가 대상이에요. 아이 나이를 알려 주시겠어요?`;
+    case "PARENT_AGE":
+      return `신청하는 분의 나이 조건('${c.label}')이 있어요. 해당되시나요?`;
     case "APPLY_PERIOD":
       return `'${c.label}'이라고 적혀 있어요. 신청 기한 안이신가요?`;
   }
@@ -255,14 +329,18 @@ function judge(c: Condition, f: FamilyContext): CondResult {
     }
     case "HOUSEHOLD": {
       if (f.household == null) return r("UNKNOWN");
-      if (c.households!.some((h) => f.household!.includes(h))) return r("MET");
+      const have = c.households!.filter((h) => f.household!.includes(h));
+      // 여러 가구가 함께 나오면 '또는'인지 '그리고'(예: 저소득 한부모)인지 문장만으로 알 수 없다 → 전부 해당할 때만 충족
+      if (have.length === c.households!.length) return r("MET");
+      if (have.length) return r("UNKNOWN");
       return r("NOT_MET");
     }
     case "PREGNANCY":
       return r(f.pregnant == null ? "UNKNOWN" : f.pregnant ? "MET" : "NOT_MET");
     case "RESIDENCE_LOCAL":
-      return r(f.inServiceRegion === true ? "MET" : "UNKNOWN");
+      return r(f.inServiceRegion === true ? "MET" : f.inServiceRegion === false && c.strict ? "NOT_MET" : "UNKNOWN");
     case "RESIDENCE_DURATION":
+    case "PARENT_AGE":
       return r("UNKNOWN");
     case "APPLY_PERIOD": {
       if (!f.childMonths.length || c.months == null) return r("UNKNOWN");
@@ -277,14 +355,22 @@ function judge(c: Condition, f: FamilyContext): CondResult {
 
 /** 정책 1건 × 가족 정보 → 2단계 판정 (LLM 0회) */
 export function evaluatePolicy(p: PolicyText, f: FamilyContext): RuleVerdict {
-  const conditions = extractConditions(p).map((c) => judge(c, f));
+  const raw = extractConditions(p);
+  // 지역 사업(공공데이터 지역 정보)인데 사는 곳이 그 지역 밖이면 거주 조건 불충족
+  if (f.inServiceRegion === false && !raw.some((c) => c.kind === "RESIDENCE_LOCAL"))
+    raw.push({ kind: "RESIDENCE_LOCAL", label: "사업 지역 거주", evidence: "사업 대상 지역(공공데이터 지역 정보)", strict: true });
+  const conditions = raw.map((c) => judge(c, f));
   const notMet = conditions.some((c) => c.status === "NOT_MET");
   const unknown = conditions.filter((c) => c.status === "UNKNOWN");
-  const verdict: Verdict = notMet ? "INELIGIBLE" : conditions.length && !unknown.length ? "ELIGIBLE" : "NEEDS_CONFIRMATION";
+  // 읽지 못한 요건 문장이 있으면(고용보험 가입·한부모·어린이집 미이용 등) '충족' 확정 금지
+  const uncovered = uncoveredRequirements(p, raw);
+  const verdict: Verdict = notMet ? "INELIGIBLE" : conditions.length && !unknown.length && !uncovered.length ? "ELIGIBLE" : "NEEDS_CONFIRMATION";
+  const extra = !notMet && uncovered.length ? [`원문의 다른 조건('${uncovered[0].slice(0, 40)}${uncovered[0].length > 40 ? "…" : ""}')에도 해당되시나요?`] : [];
   return {
     verdict,
     conditions,
-    questions: [...new Set(unknown.map((c) => c.question!).filter(Boolean))].slice(0, 2),
+    uncovered: uncovered.map((x) => x.slice(0, 120)).slice(0, 3),
+    questions: [...new Set([...unknown.map((c) => c.question!).filter(Boolean), ...extra])].slice(0, 2),
     requiredDocs: extractDocs(p),
     channel: applyChannel(p),
     noRules: conditions.length === 0,

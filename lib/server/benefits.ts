@@ -368,9 +368,12 @@ export async function eligibilityFor(uid: string, id: string, now = new Date(), 
   const profile = await getBenefitProfile(uid);
   const myRegions = profile.regionCode ? [profile.regionCode] : sigunguOf(member.interestDongs);
   const regions = s.regionCodes ?? [];
+  // 목록(classify)과 같은 지역 판정: 사업 지역 또는 지역 변형(variants)에 내 시군구가 있으면 사업 지역 안
+  const variantRegions = (s.variants ?? []).flatMap((x) => x.regionCodes ?? []);
   // 목록과 같은 규칙(원문 → 규칙 묶음)과 같은 가족 정보로 판정 → 목록·상세가 같은 결과
   const rules = compilePolicy({ name: s.name, target: s.target, criteria: s.criteria, content: s.content, howToApply: s.howToApply, onlineUrl: s.onlineUrl ?? null }, regionDict());
-  const inServiceRegion = regions.length ? regions.some((r) => myRegions.includes(r) || myRegions.some((m) => m.startsWith(r))) : null;
+  const inRegion = (codes: string[]) => codes.some((c) => myRegions.includes(c));
+  const inServiceRegion = regions.length ? inRegion(regions) || inRegion(variantRegions) : null;
   const v = evaluateRules(rules, familyContext({ regionCodes: myRegions, childMonths: member.children.map((c) => currentMonths(c, now)), profile, now, answers }, inServiceRegion));
   return { ...v, name: s.name, asOf: s.citation?.lastModYmd ?? "" };
 }

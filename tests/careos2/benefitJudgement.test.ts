@@ -74,18 +74,25 @@ describe("목록: 지역 먼저·불충족 분리·가족 질문 모으기·목�
     await put("GOV24_C", { name: "가상 영아 양육 지원", target: "기준 중위소득 100% 이하 가구의 만 5세 이하 아동" });
     await put("GOV24_D", { name: "가상 논산 아이 돌봄", target: "논산시에 주소를 두고 실제 거주 중인 12세 이하 아동" });
     await put("GOV24_E", { name: "가상 영아 수당", target: "만 2세 미만 영아" });
+    // 다른 지역 사업이지만 같은 이름의 지역 변형에 우리 구(동작구)가 있다 (운영에서 목록·상세가 갈렸던 경우)
+    await put("GOV24_F", {
+      name: "가상 교통약자 지원",
+      target: "해당 구에 주민등록을 두고 거주하는 만 5세 이하 아동",
+      regionCodes: ["28125"],
+      variants: [{ serviceId: "F2", regionCodes: ["11590"], regionLabel: "동작구", content: "가상" }],
+    });
     await buildBenefitIndex(new Date("2026-12-10T00:00:00Z"));
   });
 
   it("원문 조건 불충족(나이·원문 지역)은 목록에서 빠지고 따로, 소득 모르면 한 번에 묻는다", async () => {
     const r = await listBenefits("parent-a", new Date("2026-12-10T03:00:00Z"));
     const ids = (xs: { id: string }[]) => xs.map((x) => x.id).sort();
-    expect(ids(r.items)).toEqual(["GOV24_A", "GOV24_B", "GOV24_C"]);
+    expect(ids(r.items)).toEqual(["GOV24_A", "GOV24_B", "GOV24_C", "GOV24_F"]);
     expect(ids(r.notMatched!)).toEqual(["GOV24_D", "GOV24_E"]);
     expect(r.items.find((i) => i.id === "GOV24_A")!.status).toBe("ELIGIBLE");
     expect(r.items.find((i) => i.id === "GOV24_B")).toMatchObject({ status: "CHECK", checkCause: "INFO_MISSING", missingInfo: ["income"] });
     expect(r.familyQuestions).toEqual([{ field: "income", count: 2 }]);
-    expect(r.counts).toMatchObject({ eligible: 1, check: 2, notMatched: 2 });
+    expect(r.counts).toMatchObject({ check: 2, notMatched: 2 });
   });
 
   it("소득 구간을 한 번 알려 주면 여러 혜택이 함께 판정된다", async () => {

@@ -12,7 +12,7 @@
 | 탈퇴 뒤 남은 흔적 | 0건 (uid·해시 키·번호·글 원문) |
 | 탈퇴 즉시 삭제 | 회원·연락처·닉네임·인증번호·가명 솔트·혜택 선택 정보·데이터 키·알림·알림함·글·댓글·리뷰·신청 작업·계약 감사·대화 로그·AI 하루 사용량·중복 요청 기록 |
 | 남기되 연결 해제 | 통계 이벤트(솔트 폐기로 가명 키 재계산 불가)·AI 호출 비용 기록(회원 키 삭제)·남의 글의 공감·신고자 목록에서 제거 |
-| 운영 TTL 정책 (ACTIVE) | agentLogs.expiresAt · agent_contract_audit · ai_budget · ai_calls · ai_requests · auth_codes · rate_limits (`expires_at`) |
+| 운영 TTL 정책 (ACTIVE) | agentLogs.expiresAt · agent_contract_audit · ai_budget · ai_calls · ai_requests · auth_codes · rate_limits (`expires_at`) · phone_verifications · demand_event_dedup (`purge_at`, 2026-12-10 추가) |
 
 ## 이번에 고친 것 (코드)
 1. **AI 호출 기록이 탈퇴 뒤에도 회원과 이어져 있던 문제**:
@@ -25,8 +25,14 @@
    - `demand_event_dedup`: 2일 뒤 삭제.
    - **운영 TTL 정책을 추가해야 실제로 지워진다 (승인 필요).**
 
-## 운영 반영이 필요한 것 (승인 필요)
-- TTL 정책 추가: `phone_verifications.purge_at`, `demand_event_dedup.purge_at`. 배포 전에 쌓인 문서에는 이 필드가 없어 TTL로 지워지지 않는다. 필요하면 한 번 정리한다.
+## 운영 반영 (2026-12-10, 승인 후)
+- 배포했고, TTL 정책 `phone_verifications.purge_at`·`demand_event_dedup.purge_at`을 추가했다. 둘 다 ACTIVE 상태다.
+  - 배포 전에 쌓인 문서에는 `purge_at`이 없어 TTL로 지워지지 않는다. 필요하면 한 번 정리한다 (승인 필요).
+- 운영 확인 (임시 계정, 탈퇴 뒤 읽기 전용 조회):
+  - 이 회원 키가 남은 AI 호출 기록이 탈퇴 전 2건에서 0건이 됐다. 중복 요청 기록도 2건에서 0건이 됐다.
+  - 회원별 하루 사용량 문서는 없다(404).
+  - 신청 작업·계약 감사·알림·알림함: 0건. 회원·혜택 선택 정보·데이터 키: 404.
+- 요청 제한 기록: 배포 뒤 새 문서는 모두 `종류_해시_창` 형식이다. 예전 형식(uid·IP 원문) 72건은 TTL로 2일 안에 사라진다.
 
 ## 정책 결정·처리방침 정비가 필요한 것 (법률 검토 때 함께)
 | 항목 | 지금 동작 | 처리방침 초안 | 차이 |

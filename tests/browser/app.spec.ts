@@ -216,6 +216,101 @@ test("상담 시간 초과가 두 번이면 질문을 남긴 채 '다시 시도'
   await expect(page.getByText("질문은 그대로 남아 있으니")).toHaveCount(0);
 });
 
+/**
+ * 가짜 음성 인식기: window.__speechPlan 의 '인식 회차'마다 결과 묶음을 차례로 내고 저절로 끝난다 (모바일에서 잠깐 쉬면 끝나는 것처럼).
+ * 각 묶음은 그 시점의 e.results 전체 (Android 연속 모드는 누적 문장을 새 결과로 계속 덧붙인다).
+ */
+const FAKE_SPEECH = `
+  window.__speechStarts = 0;
+  window.__speechPlan = window.__speechPlan || [];
+  class FakeRec {
+    start() {
+      const plan = window.__speechPlan.shift();
+      window.__speechStarts++;
+      if (!plan) { setTimeout(() => { this.onerror && this.onerror({ error: "no-speech" }); this.onend && this.onend(); }, 30); return; }
+      let i = 0;
+      const tick = () => {
+        if (this._stopped) return;
+        if (i < plan.length) {
+          const results = plan[i].map((t, k) => Object.assign([{ transcript: t }], { isFinal: i === plan.length - 1 || k < plan[i].length - 1 }));
+          this.onresult && this.onresult({ results });
+          i++;
+          setTimeout(tick, 60);
+        } else this.onend && this.onend();
+      };
+      setTimeout(tick, 60);
+    }
+    stop() { this._stopped = true; setTimeout(() => this.onend && this.onend(), 30); }
+    abort() { this._stopped = true; }
+  }
+  window.SpeechRecognition = FakeRec;
+  window.webkitSpeechRecognition = FakeRec;
+`;
+
+test.describe("음성 받아쓰기 (Android Chrome 흉내)", () => {
+  test.use({ userAgent: "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Mobile Safari/537.36" });
+
+  test("누적 결과가 반복되지 않고, 잠깐 쉬어 끝나도 자동으로 이어 듣고, 미리 쓴 글은 남는다", async ({ page }) => {
+    await setup(page);
+    await chatMock(page, ["ok"]);
+    await page.addInitScript(FAKE_SPEECH);
+    await page.addInitScript(() => {
+      // 1회차: Android 누적 결과 → 저절로 끝남 / 2회차(자동 다시 듣기): 이어서 말함 → 끝남 / 3회차: 말 없음
+      (window as unknown as { __speechPlan: string[][][] }).__speechPlan = [
+        [["상도동"], ["상도동", "상도동 국공립"], ["상도동", "상도동 국공립", "상도동 국공립 어린이집"]],
+        [["평일 7시"], ["평일 7시", "평일 7시부터 9시까지"]],
+      ];
+    });
+    await page.goto(`${BASE}/agent`);
+    const box = page.getByPlaceholder("예: 상도동에서 평일 7시~21시 만 3세");
+    await box.fill("만 3세");
+    await page.getByRole("button", { name: "음성으로 입력" }).click();
+    await expect(page.getByRole("button", { name: "음성으로 입력" })).toBeVisible({ timeout: 5000 }); // 다 듣고 끝남
+    await expect(box).toHaveValue("만 3세 상도동 국공립 어린이집 평일 7시부터 9시까지");
+    expect(await page.evaluate(() => (window as unknown as { __speechStarts: number }).__speechStarts)).toBe(3); // 저절로 끝날 때마다 다시 들음
+    await expect(page.getByText("말씀이 들리지 않았어요")).toHaveCount(0); // 이미 받아쓴 말이 있으면 오류 안내 없음
+  });
+
+  test("듣는 중에 보내면 질문이 가고, 늦게 온 결과가 입력칸을 다시 채우지 않는다", async ({ page }) => {
+    await setup(page);
+    const seen = await chatMock(page, ["ok"]);
+    await page.addInitScript(FAKE_SPEECH);
+    await page.addInitScript(() => {
+      (window as unknown as { __speechPlan: string[][][] }).__speechPlan = [[["상도동"], ["상도동", "상도동 어린이집"], ["상도동", "상도동 어린이집", "상도동 어린이집 알려줘"], ["상도동", "상도동 어린이집", "상도동 어린이집 알려줘", "상도동 어린이집 알려줘 지금"]]];
+    });
+    await page.goto(`${BASE}/agent`);
+    await page.getByRole("button", { name: "음성으로 입력" }).click();
+    await expect(page.getByText("상도동 어린이집")).toBeVisible();
+    await page.getByRole("button", { name: "보내기" }).click();
+    await expect(page.getByText("가상 답변이에요.")).toBeVisible();
+    expect(seen.length).toBe(1);
+    await page.waitForTimeout(500);
+    await expect(page.getByPlaceholder("예: 상도동에서 평일 7시~21시 만 3세")).toHaveValue("");
+  });
+
+  test("마이크 권한이 꺼져 있으면 안내", async ({ page }) => {
+    await setup(page);
+    await page.addInitScript(() => {
+      class Denied {
+        onerror?: (e: { error: string }) => void;
+        onend?: () => void;
+        start() {
+          setTimeout(() => {
+            this.onerror?.({ error: "not-allowed" });
+            this.onend?.();
+          }, 20);
+        }
+        stop() {}
+        abort() {}
+      }
+      (window as unknown as Record<string, unknown>).SpeechRecognition = Denied;
+    });
+    await page.goto(`${BASE}/agent`);
+    await page.getByRole("button", { name: "음성으로 입력" }).click();
+    await expect(page.getByText("마이크 권한이 꺼져 있어요")).toBeVisible();
+  });
+});
+
 test("외부로 나간 요청은 모두 막혔다 (로컬 앱·가상 API 만)", async ({ page }) => {
   await setup(page);
   await page.goto(`${BASE}/benefits`);

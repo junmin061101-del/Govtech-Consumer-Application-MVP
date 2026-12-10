@@ -643,7 +643,7 @@ export default function AgentChat({ variant = "page", actions }: { variant?: Age
           className="mx-auto flex max-w-2xl items-center gap-2 px-3 py-2.5"
           onSubmit={(e) => {
             e.preventDefault();
-            if (speech.listening) speech.stop();
+            if (speech.listening) speech.stop({ discard: true });
             void send(input);
           }}
         >
@@ -718,7 +718,7 @@ export default function AgentChat({ variant = "page", actions }: { variant?: Age
             {speech.supported && (
               <button
                 type="button"
-                onClick={() => (speech.listening ? speech.stop() : speech.start())}
+                onClick={() => (speech.listening ? speech.stop() : speech.start(input))}
                 disabled={Boolean(busy)}
                 aria-pressed={speech.listening}
                 aria-label={speech.listening ? "음성 입력 멈추기" : "음성으로 입력"}

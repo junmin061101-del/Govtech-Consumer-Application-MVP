@@ -254,4 +254,5 @@
 | `PRIVACY_LIFECYCLE.md` | 1회성 정보 수집 → 이용 → 보관 → 파기, 서버 검증 한계 |
 | `RETENTION_AUDIT.md` | 컬렉션 전수 보존·삭제 검증, 운영 TTL, 처리방침 차이 |
 | `STATUS_REPORT_2026-12-10.md` | 12-10 진행 보고 |
+| `MOBILE_AGENT_TECH_REVIEW.md` | 모바일 Agent(앱 내장 Agent Browser) 기술 검토·권장 아키텍처·로드맵, WebView 주입 PoC 결과 |
 | `../CAREOS_2_0_ARCHITECTURE.md` | 2.0 전체 구조 구현 기록 |

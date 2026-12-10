@@ -29,6 +29,8 @@ test.beforeAll(async () => {
   });
   await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
   BASE = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  // 배포 확인용: APP_E2E_BASE 를 주면 그 주소의 정적 화면을 쓴다 (/api 는 그대로 가상 응답, 그 밖의 외부 요청 차단)
+  if (process.env.APP_E2E_BASE) BASE = process.env.APP_E2E_BASE.replace(/\/$/, "");
 });
 test.afterAll(async () => server && new Promise<void>((r) => server.close(() => r())));
 

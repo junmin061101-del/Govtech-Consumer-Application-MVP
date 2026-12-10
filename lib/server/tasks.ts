@@ -221,14 +221,19 @@ export async function runCheck(uid: string, id: string, now = new Date()): Promi
   if (t.machine.state !== "PLAN" && t.machine.state !== "CHECK") throw new HttpError(409, "이미 확인을 마쳤어요");
   const level = await siteLevelFor(uid, t.target.site);
   let eligibility: "ELIGIBLE" | "NEEDS_CHECK" | "INELIGIBLE" = "NEEDS_CHECK";
+  let ineligibleReason: "AGE" | "INCOME" | "HOUSEHOLD" | "RESIDENCY" | undefined;
   if (t.target.type === "benefit") {
-    const { listBenefits } = await import("./benefits");
-    const r = await listBenefits(uid, now);
-    const hit = r.items.find((i) => i.id === t.target.id);
-    // 1차 판정에서 빠지면 '자격 불충족 가능성'이지만 단정하지 않는다 → 확인 필요로 두고 부모에게 안내
-    eligibility = hit?.status === "ELIGIBLE" ? "ELIGIBLE" : "NEEDS_CHECK";
+    // 2단계 판정(규칙 엔진): 원문 조건이 확실히 안 맞을 때만 '자격 불충족 가능'으로 멈추고 부모가 고른다(그만두기/직접 진행).
+    // 불명확하면 확인 필요로 계속 진행 — 최종 자격은 기관
+    const { eligibilityFor } = await import("./benefits");
+    const { ineligibleReason: reasonOf } = await import("@/eligibility/rules");
+    const v = await eligibilityFor(uid, t.target.id, now).catch(() => null);
+    if (v?.verdict === "INELIGIBLE") {
+      eligibility = "INELIGIBLE";
+      ineligibleReason = reasonOf(v);
+    } else eligibility = v?.verdict === "ELIGIBLE" ? "ELIGIBLE" : "NEEDS_CHECK";
   } else eligibility = "ELIGIBLE";
-  const events: TaskEvent[] = [...(t.machine.state === "PLAN" ? [{ type: "PLAN_READY" } as TaskEvent] : []), { type: "CHECK_DONE", level, eligibility }];
+  const events: TaskEvent[] = [...(t.machine.state === "PLAN" ? [{ type: "PLAN_READY" } as TaskEvent] : []), { type: "CHECK_DONE", level, eligibility, ...(ineligibleReason ? { ineligibleReason } : {}) }];
   return apply(uid, id, events, t.stateVersion, "server", now);
 }
 

@@ -245,8 +245,10 @@ function DetailSheet({ id, onClose }: { id: string; onClose: () => void }) {
                 {d.agency} · {SCOPE_LABEL[d.scope]}
               </span>
             </div>
-            {d.checks.length > 0 && (
-              <p className="rounded-[14px] bg-amber-50 px-4 py-3 text-[13px] font-semibold text-amber-800">확인할 것: {d.checks.join(" · ")}</p>
+            {d.eligibility && !d.eligibility.noRules ? (
+              <EligibilityCard e={d.eligibility} />
+            ) : (
+              d.checks.length > 0 && <p className="rounded-[14px] bg-amber-50 px-4 py-3 text-[13px] font-semibold text-amber-800">확인할 것: {d.checks.join(" · ")}</p>
             )}
             {(
               [
@@ -290,6 +292,48 @@ function DetailSheet({ id, onClose }: { id: string; onClose: () => void }) {
         </div>
       )}
     </Sheet>
+  );
+}
+
+const COND_MARK = { MET: ["✓", "text-emerald-700"], NOT_MET: ["✕", "text-red-600"], UNKNOWN: ["?", "text-amber-700"] } as const;
+const VERDICT_TEXT = {
+  ELIGIBLE: ["원문 조건에 맞아 보여요", "bg-emerald-50 text-emerald-800"],
+  INELIGIBLE: ["원문 조건에 맞지 않는 항목이 있어요", "bg-red-50 text-red-700"],
+  NEEDS_CONFIRMATION: ["확인이 더 필요해요", "bg-amber-50 text-amber-800"],
+} as const;
+
+/** 자격 판별 2단계(원문 조건별) — 1차 판단일 뿐, 최종 자격은 기관 */
+function EligibilityCard({ e }: { e: NonNullable<BenefitDetail["eligibility"]> }) {
+  const [text, tone] = VERDICT_TEXT[e.verdict];
+  return (
+    <section className={`${inset} space-y-2 px-4 py-3`} aria-label="자격 조건 확인">
+      <p className={`-mx-1 rounded-[10px] px-2.5 py-1.5 text-[13px] font-bold ${tone}`}>{text}</p>
+      <ul className="space-y-1.5">
+        {e.conditions.map((c, i) => {
+          const [mark, color] = COND_MARK[c.status];
+          return (
+            <li key={i} className="text-[13px] leading-snug">
+              <span className={`mr-1.5 inline-block w-3 text-center font-bold ${color}`}>{mark}</span>
+              <span className="font-semibold text-stone-800">{c.label}</span>
+              <span className="block pl-[18px] text-[12px] text-stone-500">원문: {c.evidence}</span>
+            </li>
+          );
+        })}
+      </ul>
+      {e.questions.length > 0 && (
+        <p className="text-[12px] leading-relaxed text-stone-600">
+          확인할 것: {e.questions.join(" / ")}
+        </p>
+      )}
+      {e.requiredDocs.length > 0 && (
+        <p className="text-[12px] leading-relaxed text-stone-600">
+          <b className="font-semibold text-stone-700">준비 서류</b> {e.requiredDocs.join(" · ")}
+        </p>
+      )}
+      <p className="text-[12px] text-stone-600">
+        <b className="font-semibold text-stone-700">신청</b> {e.channel.note}
+      </p>
+    </section>
   );
 }
 

@@ -111,7 +111,7 @@ const handlers: { [N in ContractName]: Handler<N> } = {
     };
   },
 
-  async get_official_requirements(_uid, input) {
+  async get_official_requirements(uid, input) {
     const levels = await siteLevels();
     if (input.targetType === "benefit") {
       const s = await store().get<{ name: string; source: string; target: string; criteria: string; content: string; howToApply: string; citation?: { sourceUrl?: string; lastModYmd?: string }; onlineUrl?: string | null }>(SERVICES, input.targetId);
@@ -127,7 +127,21 @@ const handlers: { [N in ContractName]: Handler<N> } = {
         as_of: s.citation?.lastModYmd ?? "",
         site: SITE_LABEL[site],
         support_level: levels[site],
-        notice: "공식 원문 기준이에요. 최종 자격은 담당 기관이 정해요.",
+        // 2단계 판정(규칙 엔진, 모델 호출 없음): 조건별 충족·불충족·확인 필요 + 근거·질문·구비서류·신청 경로
+        eligibility: await (async () => {
+          const { eligibilityFor } = await import("./benefits");
+          const v = await eligibilityFor(uid, input.targetId).catch(() => null);
+          if (!v) return null;
+          return {
+            verdict: v.verdict,
+            conditions: v.conditions.map((c) => ({ condition: c.label, status: c.status, evidence: c.evidence })),
+            ask_parent: v.questions,
+            required_docs: v.requiredDocs,
+            apply_channel: v.channel.note,
+            rules_found: !v.noRules,
+          };
+        })(),
+        notice: "공식 원문 기준이에요. 판정은 1차 판단이고 최종 자격은 담당 기관이 정해요.",
       };
     }
     const { facilityById } = await import("./facilities");

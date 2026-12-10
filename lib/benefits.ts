@@ -68,6 +68,16 @@ export interface BenefitItem {
   asOf: string;
 }
 
+/** 자격 판별 2단계 결과 (eligibility/rules.ts RuleVerdict 와 같은 모양, 화면용) */
+export interface BenefitEligibility {
+  verdict: "ELIGIBLE" | "INELIGIBLE" | "NEEDS_CONFIRMATION";
+  conditions: { kind: string; label: string; evidence: string; status: "MET" | "NOT_MET" | "UNKNOWN"; question?: string }[];
+  questions: string[];
+  requiredDocs: string[];
+  channel: { online: boolean; visit: boolean; note: string };
+  noRules: boolean;
+}
+
 export interface BenefitDetail extends BenefitItem {
   target: string;
   criteria: string;
@@ -76,6 +86,8 @@ export interface BenefitDetail extends BenefitItem {
   sourceUrl: string;
   onlineUrl: string | null;
   notice: string;
+  /** 2단계 판정 (원문 조건별). 계산 못 하면 null */
+  eligibility?: BenefitEligibility | null;
 }
 
 export interface BenefitsResponse {

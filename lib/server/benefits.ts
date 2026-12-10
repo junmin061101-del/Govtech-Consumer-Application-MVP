@@ -2,6 +2,7 @@
 // 회원이 알려 준 가구·소득·임신 정보는 benefit_profiles/{uid} 에 볼트(KMS 봉투 암호화)로만 저장한다.
 import { aadFor, decryptField, encryptField, type EncryptedField } from "@/crypto/vault";
 import { FINAL_NOTICE } from "@/eligibility";
+import { evaluatePolicy, type RuleVerdict } from "@/eligibility/rules";
 import {
   EMPTY_BENEFIT_PROFILE,
   HOUSEHOLD_OPTIONS,
@@ -304,6 +305,33 @@ export async function listBenefits(uid: string, now = new Date()): Promise<Benef
   };
 }
 
+/**
+ * 자격 판별 2단계 (규칙 엔진, LLM 0회): 정책 원문 조건 × 이 가족 → 조건별 충족·불충족·확인 필요 + 근거·질문·구비서류·신청 경로.
+ * 가족 정보는 기본 프로필(아이 개월 수·관심 동네) + 혜택 탭 선택 정보(암호화 저장). 결과는 저장하지 않는다.
+ */
+export async function eligibilityFor(uid: string, id: string, now = new Date()): Promise<RuleVerdict & { name: string; asOf: string }> {
+  if (!/^(GOV24|BOKJIRO_CENTRAL|BOKJIRO_LOCAL)_[\w-]{1,40}$/.test(id)) throw new HttpError(400, "잘못된 혜택이에요");
+  const s = await store().get<StoredService>(SERVICES, id);
+  if (!s) throw new HttpError(404, "혜택을 찾을 수 없어요");
+  const member = await getProfile(uid);
+  if (!member) throw new HttpError(404, "회원 정보가 없어요");
+  const profile = await getBenefitProfile(uid);
+  const myRegions = profile.regionCode ? [profile.regionCode] : sigunguOf(member.interestDongs);
+  const regions = s.regionCodes ?? [];
+  const v = evaluatePolicy(
+    { name: s.name, target: s.target, criteria: s.criteria, content: s.content, howToApply: s.howToApply, onlineUrl: s.onlineUrl ?? null },
+    {
+      childMonths: member.children.map((c) => currentMonths(c, now)),
+      pregnant: profile.pregnant,
+      household: profile.household,
+      income: profile.income,
+      // 지역 사업이면 사는 시군구가 사업 지역 안인지, 전국 사업이면 모름(원문에 거주 조건이 있으면 확인 질문)
+      inServiceRegion: regions.length ? regions.some((r) => myRegions.includes(r) || myRegions.some((m) => m.startsWith(r))) : null,
+    },
+  );
+  return { ...v, name: s.name, asOf: s.citation?.lastModYmd ?? "" };
+}
+
 export async function benefitDetail(uid: string, id: string, now = new Date()): Promise<BenefitDetail> {
   if (!/^(GOV24|BOKJIRO_CENTRAL|BOKJIRO_LOCAL)_[\w-]{1,40}$/.test(id)) throw new HttpError(400, "잘못된 혜택이에요");
   const s = await store().get<StoredService & { firstSeenAt?: string; registeredYmd?: string }>(SERVICES, id);
@@ -321,6 +349,7 @@ export async function benefitDetail(uid: string, id: string, now = new Date()): 
     sourceUrl: s.citation?.sourceUrl ?? "",
     onlineUrl: s.onlineUrl ?? null,
     notice: FINAL_NOTICE,
+    eligibility: await eligibilityFor(uid, id, now).catch(() => null),
   };
 }
 

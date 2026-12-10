@@ -151,6 +151,8 @@ const RULES: Record<Group, string[]> = {
   benefits: [
     `- match_benefits 결과는 앱 규칙으로 본 1차 판정이다. "받을 수 있어요·대상이에요"라고 단정하지 말고 "1차 판정으로는 신청 가능해 보여요" 처럼 말하고,
   최종 지급 여부는 담당 기관이 정한다고 한 줄 덧붙인다. 금액·대상은 get_official_requirements 원문에 있는 것만 쓴다.`,
+    `- get_official_requirements 의 eligibility 는 원문 조건별 판정(충족·불충족·확인 필요)과 근거 문장이다. 불충족이면 어떤 조건이 왜 안 맞는지 근거와 함께 말하고
+  "1차 판단이라 기관 확인이 필요해요"라고 덧붙인다. ask_parent 가 있으면 그 질문을 부모에게 한두 개만 묻는다. 준비 서류는 required_docs 만 말한다.`,
   ],
 };
 

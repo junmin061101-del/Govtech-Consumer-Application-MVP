@@ -28,10 +28,46 @@ const LABEL: Record<string, { step: string; todo: string; tone: "ok" | "warn" | 
 };
 const ACTIVE = ["PLAN", "CHECK", "EXECUTE", "WAIT_USER", "REVIEW", "SUBMIT", "VERIFY", "UNKNOWN", "RECOVERING"];
 
+type PlanStep = { kind: string; title: string; items: string[]; by: "parent" | "careos" | "both"; fromSource: boolean };
+type Plan = { steps: PlanStep[]; notice: string };
+
+/** 신청 준비 체크리스트 (자격 확인·서류·입력 정보·경로·인증·제출·접수 확인). 모델 호출 없음 */
+function PlanList({ taskId }: { taskId: string }) {
+  const [plan, setPlan] = useState<Plan | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  useEffect(() => {
+    api<{ plan: Plan }>(`/api/agent/tasks/${taskId}/plan`)
+      .then((r) => setPlan(r.plan))
+      .catch((e: Error) => setErr(e.message));
+  }, [taskId]);
+  if (err) return <p className="mt-2 text-[12px] text-red-600">{err}</p>;
+  if (!plan) return <p className="mt-2 text-[12px] text-stone-500">준비 체크리스트를 불러오는 중…</p>;
+  return (
+    <ol className="mt-2 space-y-2 rounded-[12px] bg-white p-3">
+      {plan.steps.map((st, i) => (
+        <li key={i} className="text-[12px] leading-relaxed">
+          <p className="font-bold text-stone-800">
+            {i + 1}. {st.title}
+            {st.by === "parent" && <span className="ml-1 font-semibold text-amber-700">· 부모님이 직접</span>}
+            {!st.fromSource && st.kind !== "SUBMIT" && st.kind !== "AUTH" && <span className="ml-1 font-normal text-stone-400">(일반 안내)</span>}
+          </p>
+          <ul className="mt-0.5 space-y-0.5 pl-3 text-stone-600">
+            {st.items.map((it, j) => (
+              <li key={j}>{it}</li>
+            ))}
+          </ul>
+        </li>
+      ))}
+      <li className="text-[11px] text-stone-400">{plan.notice}</li>
+    </ol>
+  );
+}
+
 export default function TaskPanel() {
   const [tasks, setTasks] = useState<Task[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
+  const [openPlan, setOpenPlan] = useState<string | null>(null);
 
   const load = useCallback(() => {
     api<{ tasks: Task[] }>("/api/agent/tasks")
@@ -122,12 +158,18 @@ export default function TaskPanel() {
                     </button>
                   </>
                 )}
+                {!["COMPLETED", "CANCELLED"].includes(s) && (
+                  <button type="button" className={btn} aria-expanded={openPlan === t.id} onClick={() => setOpenPlan((o) => (o === t.id ? null : t.id))}>
+                    준비 체크리스트
+                  </button>
+                )}
                 {["PLAN", "CHECK", "EXECUTE", "WAIT_USER", "REVIEW"].includes(s) && (
                   <button type="button" disabled={busy === t.id} className={btn} onClick={() => act(t, { type: "CANCEL" })}>
                     그만두기
                   </button>
                 )}
               </div>
+              {openPlan === t.id && <PlanList taskId={t.id} />}
             </li>
           );
         })}

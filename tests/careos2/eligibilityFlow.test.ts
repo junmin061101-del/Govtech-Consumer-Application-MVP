@@ -74,3 +74,39 @@ describe("신청 작업 확인 단계 (runCheck)", () => {
     expect(t.machine.state).toBe("EXECUTE");
   });
 });
+
+describe("신청 계획 (준비 체크리스트)", () => {
+  const DAYCARE = { id: "11590000001", kind: "daycare", name: "가상 해님 어린이집", type: "국공립", address: "서울특별시 동작구 가상로 1", phone: "", homepage: "", lat: 37.51, lng: 126.94, capacity: 20, enrolled: 18, vacancy: 2, ageOpen: [true, true, true, true, true, true, false, false, false], extended: {}, asOf: "2026-12-08", sigunguCode: "11590", source: "seoul-childcare" };
+
+  it("혜택: 자격(원문 조건)·서류(원문)·입력 정보(일반)·경로·인증·확인·제출(부모)·접수 확인 순서", async () => {
+    const { buildPlan } = await import("@/lib/server/plan");
+    const p = await buildPlan("parent-a", "benefit", "GOV24_INFANT");
+    expect(p.steps.map((s) => s.kind)).toEqual(["CHECK", "DOCS", "INPUTS", "CHANNEL", "AUTH", "REVIEW", "SUBMIT", "VERIFY"]);
+    expect(p.steps[0].items[0]).toMatch(/^✕ /); // 나이 조건 불충족 표시
+    expect(p.steps[1]).toMatchObject({ fromSource: true, items: ["신청서", "통장 사본"] });
+    expect(p.steps[2].fromSource).toBe(false); // 일반 안내 표시
+    expect(p.steps.find((s) => s.kind === "SUBMIT")!.by).toBe("parent");
+    expect(p.steps.find((s) => s.kind === "AUTH")!.by).toBe("parent");
+    expect(p.steps.at(-1)!.items[0]).toContain("정부24");
+  });
+
+  it("어린이집: 아이사랑 신청 순서(원문 메뉴 기준)와 신청현황 확인", async () => {
+    await store().set("facilities", DAYCARE.id, DAYCARE);
+    const { buildPlan } = await import("@/lib/server/plan");
+    const p = await buildPlan("parent-a", "facility", DAYCARE.id);
+    expect(p.site).toBe("아이사랑");
+    expect(JSON.stringify(p.steps)).toContain("가상 해님 어린이집");
+    expect(p.steps.at(-1)!.items[0]).toContain("신청현황");
+  });
+
+  it("API: 본인 작업만 (남의 작업 404), AI 도구에도 계획 요약", async () => {
+    const { GET } = await import("@/server/api/agent/tasks/[id]/plan/route");
+    const { req, params } = await import("../helpers");
+    const t = await createTask("parent-a", "benefit", "GOV24_CHILD");
+    expect((await GET(req(`/api/agent/tasks/${t.id}/plan`, { uid: "parent-a" }), params(t.id))).status).toBe(200);
+    await signup("parent-b", { consents: { terms: true, privacy: true, age14: true, notify: false }, children: [{ months: 10 }], interestDongs: [DONG] });
+    expect((await GET(req(`/api/agent/tasks/${t.id}/plan`, { uid: "parent-b" }), params(t.id))).status).toBe(404);
+    const r = (await runContract("parent-a", "get_official_requirements", { targetType: "benefit", targetId: "GOV24_CHILD" })) as { plan: { step: string }[] };
+    expect(r.plan.map((x) => x.step)).toContain("제출");
+  });
+});

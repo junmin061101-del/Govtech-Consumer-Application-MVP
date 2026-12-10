@@ -141,6 +141,7 @@ const handlers: { [N in ContractName]: Handler<N> } = {
             rules_found: !v.noRules,
           };
         })(),
+        plan: await planSummary(uid, "benefit", input.targetId),
         notice: "공식 원문 기준이에요. 판정은 1차 판단이고 최종 자격은 담당 기관이 정해요.",
       };
     }
@@ -155,6 +156,7 @@ const handlers: { [N in ContractName]: Handler<N> } = {
       site: isDaycare ? SITE_LABEL.isarang : SITE_LABEL.other,
       support_level: isDaycare ? levels.isarang : "L2",
       documents_hint: "우선순위(맞벌이·다자녀 등)에 따라 재직·가족관계 증빙이 필요할 수 있어요 — search_knowledge 로 최신 안내를 확인",
+      plan: await planSummary(uid, "facility", input.targetId),
     };
   },
 
@@ -193,6 +195,13 @@ const handlers: { [N in ContractName]: Handler<N> } = {
     return { task: view(task!) };
   },
 };
+
+/** 신청 계획 요약 (상담 도구용: 단계 제목·항목, 원문 근거 여부) */
+async function planSummary(uid: string, type: "facility" | "benefit", id: string) {
+  const { buildPlan } = await import("./plan");
+  const p = await buildPlan(uid, type, id).catch(() => null);
+  return p ? p.steps.map((s) => ({ step: s.title, by: s.by, from_source: s.fromSource, items: s.items.slice(0, 6) })) : null;
+}
 
 /** 상담 도구: 신청 작업 시작 (작업 만들기 + 서버 확인). 지금은 모든 기관 L2 → 공식 사이트 인계 안내 */
 export async function startApplication(uid: string, type: "facility" | "benefit", id: string) {

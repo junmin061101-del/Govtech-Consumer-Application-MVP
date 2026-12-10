@@ -2,7 +2,8 @@
 // 회원이 알려 준 가구·소득·임신 정보는 benefit_profiles/{uid} 에 볼트(KMS 봉투 암호화)로만 저장한다.
 import { aadFor, decryptField, encryptField, type EncryptedField } from "@/crypto/vault";
 import { FINAL_NOTICE } from "@/eligibility";
-import { evaluatePolicy, type RuleVerdict } from "@/eligibility/rules";
+import { compactRules, compilePolicy, evaluateRules, type CompiledRules, type FamilyContext, type FamilyField, type RuleVerdict } from "@/eligibility/rules";
+import { regionDict } from "./regionDict";
 import {
   EMPTY_BENEFIT_PROFILE,
   HOUSEHOLD_OPTIONS,
@@ -11,6 +12,7 @@ import {
   type BenefitItem,
   type BenefitProfile,
   type BenefitsResponse,
+  type OnceAnswers,
 } from "@/lib/benefits";
 import { currentMonths } from "@/lib/profile";
 import { HttpError } from "./http";
@@ -41,6 +43,8 @@ export interface IndexItem {
   asOf: string;
   registeredYmd: string;
   firstSeenAt: string;
+  /** 2단계 규칙 묶음 (정책 원문에서 한 번 뽑아 둔 것). 예전 색인에는 없다 → 1차 판정만 */
+  rules?: CompiledRules;
 }
 
 // --- 영유아 부모에게 해당하는 사업만 (보육·교육 분야에는 대학 장학금 등도 섞여 있다) ---
@@ -89,6 +93,7 @@ export function toIndexItem(s: StoredService & { id?: string; firstSeenAt?: stri
     asOf: s.citation?.lastModYmd ?? "",
     registeredYmd: s.registeredYmd ?? "",
     firstSeenAt: s.firstSeenAt ?? s.collectedAt,
+    rules: compactRules(compilePolicy({ name: s.name, target: s.target, criteria: s.criteria, content: s.content, howToApply: s.howToApply, onlineUrl: s.onlineUrl ?? null }, regionDict())),
   };
 }
 
@@ -126,6 +131,8 @@ export interface MatchContext {
   profile: BenefitProfile;
   now: Date;
   firstSyncAt: string;
+  /** 이번 조회에만 쓰는 1회성 답 (저장 안 함) */
+  answers?: OnceAnswers;
 }
 
 const PREGNANCY = /임신|출산|산모|임산부|난임|태아|산후/;
@@ -149,6 +156,24 @@ const BENEFIT_NAME = /수당|급여|지원금|바우처|보육료|감면|할인|
 /** 견학·행사·공모처럼 혜택보다 프로그램에 가까운 것 */
 const PROGRAM_NAME = /견학|체험|축제|행사|공모|대회|캠프|강좌|강연|교육과정|전시|투어/;
 const ymdDays = (ymd: string, now: Date) => (/^\d{8}$/.test(ymd) ? (now.getTime() - Date.UTC(+ymd.slice(0, 4), +ymd.slice(4, 6) - 1, +ymd.slice(6, 8))) / 86_400_000 : Infinity);
+
+/** 판정용 가족 정보 (목록·상세·신청 작업이 같은 값을 쓴다) */
+export function familyContext(ctx: Pick<MatchContext, "regionCodes" | "childMonths" | "profile" | "now" | "answers">, inServiceRegion: boolean | null): FamilyContext {
+  const p = ctx.profile;
+  return {
+    childMonths: ctx.childMonths,
+    pregnant: p.pregnant,
+    household: p.household,
+    // 1차 판정과 같게: 기초생활·차상위를 골랐는데 소득을 모르면 50% 이하로 본다
+    income: p.income === "UNKNOWN" && p.household?.includes("LOW_INCOME") ? "MEDIAN_0_50" : p.income,
+    inServiceRegion,
+    regionCodes: ctx.regionCodes,
+    today: new Date(ctx.now.getTime() + 9 * 3_600_000).toISOString().slice(0, 10),
+    childcare: ctx.answers?.childcare ?? null,
+    insured: ctx.answers?.insured ?? null,
+    citizen: ctx.answers?.citizen ?? null,
+  };
+}
 
 /** 1차 후보 판정. null = 해당 없음 (목록에서 뺀다) */
 export function classify(it: IndexItem, ctx: MatchContext): BenefitItem | null {
@@ -211,7 +236,7 @@ export function classify(it: IndexItem, ctx: MatchContext): BenefitItem | null {
   const registeredNew = ymdDays(it.registeredYmd, ctx.now) <= 60;
   const seenNew = !!ctx.firstSyncAt && Date.parse(it.firstSeenAt) > Date.parse(ctx.firstSyncAt) + 86_400_000 && ctx.now.getTime() - Date.parse(it.firstSeenAt) <= 30 * 86_400_000;
 
-  return {
+  const base: BenefitItem = {
     id: it.id,
     source: it.source,
     name: it.name,
@@ -223,6 +248,21 @@ export function classify(it: IndexItem, ctx: MatchContext): BenefitItem | null {
     checks,
     isNew: registeredNew || seenNew,
     asOf: it.asOf,
+  };
+  if (!it.rules) return base; // 예전 색인: 1차 판정만
+  // 2단계(정책 원문 조건)와 합친다: 불충족이면 '조건 안 맞음', 1·2단계 모두 충족일 때만 '신청 가능'
+  const v = evaluateRules(it.rules, familyContext(ctx, it.regionCodes.length ? local || variantLocal : null));
+  const stage1Missing: FamilyField[] = checks.flatMap((c) => (c === "소득 구간" ? ["income" as const] : c === "가구 상황" || c === "대상 가구" ? ["household" as const] : c === "임신 여부" ? ["pregnant" as const] : c === "아이 나이" ? ["child" as const] : []));
+  const missingInfo = [...new Set([...stage1Missing, ...v.missingInfo])];
+  if (v.verdict === "INELIGIBLE")
+    return { ...base, status: "INELIGIBLE", notMet: v.conditions.filter((c) => c.status === "NOT_MET").map((c) => c.label), missingInfo: [], checkCause: null };
+  const eligible = base.status === "ELIGIBLE" && v.verdict === "ELIGIBLE";
+  return {
+    ...base,
+    status: eligible ? "ELIGIBLE" : "CHECK",
+    checks: eligible ? [] : [...new Set([...checks, ...v.conditions.filter((c) => c.status === "UNKNOWN").map((c) => c.label)])].slice(0, 4),
+    checkCause: eligible ? null : missingInfo.length ? "INFO_MISSING" : (v.checkCause ?? (base.status === "CHECK" ? "COMPLEX" : "UNPARSED")),
+    missingInfo,
   };
 }
 
@@ -282,15 +322,22 @@ export async function clearBenefitProfile(uid: string): Promise<void> {
 /** 관심 동네(행정동 10자리) → 시군구 5자리 */
 const sigunguOf = (dongs: string[]) => [...new Set(dongs.map((d) => d.slice(0, 5)).filter((c) => /^\d{5}$/.test(c)))];
 
-export async function listBenefits(uid: string, now = new Date()): Promise<BenefitsResponse> {
+export async function listBenefits(uid: string, now = new Date(), answers: OnceAnswers = {}): Promise<BenefitsResponse> {
   const member = await getProfile(uid);
   if (!member) throw new HttpError(404, "회원 정보가 없어요");
   const profile = await getBenefitProfile(uid);
   const regionCodes = profile.regionCode ? [profile.regionCode] : sigunguOf(member.interestDongs);
   const childMonths = member.children.map((c) => currentMonths(c, now));
   const idx = await loadBenefitIndex(now.getTime());
-  const ctx: MatchContext = { regionCodes, childMonths, profile, now, firstSyncAt: idx.firstSyncAt };
-  const items = dedupe(rank(idx.items.flatMap((it) => classify(it, ctx) ?? [])));
+  const ctx: MatchContext = { regionCodes, childMonths, profile, now, firstSyncAt: idx.firstSyncAt, answers };
+  const all = dedupe(rank(idx.items.flatMap((it) => classify(it, ctx) ?? [])));
+  // 원문 조건이 확실히 안 맞는 혜택은 목록에서 빼되 따로 볼 수 있게 (불충족도 근거와 함께)
+  const items = all.filter((i) => i.status !== "INELIGIBLE");
+  const notMatched = all.filter((i) => i.status === "INELIGIBLE");
+  // 같은 가족 정보를 정책마다 묻지 않도록: 어떤 정보를 알려 주면 몇 개 혜택이 판정되는지 한 번에
+  const askCount = new Map<FamilyField, number>();
+  for (const i of items) for (const f of i.missingInfo ?? []) askCount.set(f, (askCount.get(f) ?? 0) + 1);
+  const familyQuestions = [...askCount.entries()].sort((a, b) => b[1] - a[1]).map(([field, count]) => ({ field, count }));
   const run = await store().get<{ lastSuccessAt?: string | null }>("sync_runs", "services");
   return {
     profile,
@@ -299,8 +346,11 @@ export async function listBenefits(uid: string, now = new Date()): Promise<Benef
       eligible: items.filter((i) => i.status === "ELIGIBLE").length,
       check: items.filter((i) => i.status === "CHECK").length,
       new: items.filter((i) => i.isNew).length,
+      notMatched: notMatched.length,
     },
     items,
+    notMatched,
+    familyQuestions,
     asOf: run?.lastSuccessAt ?? null,
   };
 }
@@ -309,7 +359,7 @@ export async function listBenefits(uid: string, now = new Date()): Promise<Benef
  * 자격 판별 2단계 (규칙 엔진, LLM 0회): 정책 원문 조건 × 이 가족 → 조건별 충족·불충족·확인 필요 + 근거·질문·구비서류·신청 경로.
  * 가족 정보는 기본 프로필(아이 개월 수·관심 동네) + 혜택 탭 선택 정보(암호화 저장). 결과는 저장하지 않는다.
  */
-export async function eligibilityFor(uid: string, id: string, now = new Date()): Promise<RuleVerdict & { name: string; asOf: string }> {
+export async function eligibilityFor(uid: string, id: string, now = new Date(), answers: OnceAnswers = {}): Promise<RuleVerdict & { name: string; asOf: string }> {
   if (!/^(GOV24|BOKJIRO_CENTRAL|BOKJIRO_LOCAL)_[\w-]{1,40}$/.test(id)) throw new HttpError(400, "잘못된 혜택이에요");
   const s = await store().get<StoredService>(SERVICES, id);
   if (!s) throw new HttpError(404, "혜택을 찾을 수 없어요");
@@ -318,26 +368,19 @@ export async function eligibilityFor(uid: string, id: string, now = new Date()):
   const profile = await getBenefitProfile(uid);
   const myRegions = profile.regionCode ? [profile.regionCode] : sigunguOf(member.interestDongs);
   const regions = s.regionCodes ?? [];
-  const v = evaluatePolicy(
-    { name: s.name, target: s.target, criteria: s.criteria, content: s.content, howToApply: s.howToApply, onlineUrl: s.onlineUrl ?? null },
-    {
-      childMonths: member.children.map((c) => currentMonths(c, now)),
-      pregnant: profile.pregnant,
-      household: profile.household,
-      income: profile.income,
-      // 지역 사업이면 사는 시군구가 사업 지역 안인지, 전국 사업이면 모름(원문에 거주 조건이 있으면 확인 질문)
-      inServiceRegion: regions.length ? regions.some((r) => myRegions.includes(r) || myRegions.some((m) => m.startsWith(r))) : null,
-    },
-  );
+  // 목록과 같은 규칙(원문 → 규칙 묶음)과 같은 가족 정보로 판정 → 목록·상세가 같은 결과
+  const rules = compilePolicy({ name: s.name, target: s.target, criteria: s.criteria, content: s.content, howToApply: s.howToApply, onlineUrl: s.onlineUrl ?? null }, regionDict());
+  const inServiceRegion = regions.length ? regions.some((r) => myRegions.includes(r) || myRegions.some((m) => m.startsWith(r))) : null;
+  const v = evaluateRules(rules, familyContext({ regionCodes: myRegions, childMonths: member.children.map((c) => currentMonths(c, now)), profile, now, answers }, inServiceRegion));
   return { ...v, name: s.name, asOf: s.citation?.lastModYmd ?? "" };
 }
 
-export async function benefitDetail(uid: string, id: string, now = new Date()): Promise<BenefitDetail> {
+export async function benefitDetail(uid: string, id: string, now = new Date(), answers: OnceAnswers = {}): Promise<BenefitDetail> {
   if (!/^(GOV24|BOKJIRO_CENTRAL|BOKJIRO_LOCAL)_[\w-]{1,40}$/.test(id)) throw new HttpError(400, "잘못된 혜택이에요");
   const s = await store().get<StoredService & { firstSeenAt?: string; registeredYmd?: string }>(SERVICES, id);
   if (!s) throw new HttpError(404, "혜택을 찾을 수 없어요");
-  const { items } = await listBenefits(uid, now);
-  const base = items.find((i) => i.id === id) ?? {
+  const { items, notMatched } = await listBenefits(uid, now, answers);
+  const base = [...items, ...(notMatched ?? [])].find((i) => i.id === id) ?? {
     ...toBenefitFallback(s, id),
   };
   return {
@@ -349,7 +392,7 @@ export async function benefitDetail(uid: string, id: string, now = new Date()): 
     sourceUrl: s.citation?.sourceUrl ?? "",
     onlineUrl: s.onlineUrl ?? null,
     notice: FINAL_NOTICE,
-    eligibility: await eligibilityFor(uid, id, now).catch(() => null),
+    eligibility: await eligibilityFor(uid, id, now, answers).catch(() => null),
   };
 }
 

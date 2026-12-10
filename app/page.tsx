@@ -7,6 +7,7 @@ import FilterBar, { type QuickPlace } from "@/components/FilterBar";
 import KakaoMap from "@/components/KakaoMap";
 import { FacilityDetail, ResultList } from "@/components/ResultPanel";
 import CompareSheet from "@/components/CompareSheet";
+import HomeBenefits from "@/components/HomeBenefits";
 import { LocateIcon } from "@/components/icons";
 import { MAX_COMPARE } from "@/lib/facilityFacts";
 import { useRegions } from "@/components/RegionPicker";
@@ -454,6 +455,8 @@ function MapApp({ profile, regions, flags }: { profile: ProfileView | null; regi
             compare={compare}
           />
         ) : (
+          <>
+          {profile && <HomeBenefits />}
           <ResultList
             matches={matches}
             full={full}
@@ -466,6 +469,7 @@ function MapApp({ profile, regions, flags }: { profile: ProfileView | null; regi
             showBadge={flags.matching}
             compare={compare}
           />
+          </>
         )}
         {compareItems.length > 0 && (
           <div className="sticky bottom-2 z-10 mx-3 flex animate-pop-in items-center gap-2 rounded-[18px] bg-stone-900 px-4 py-2.5 text-white shadow-float">

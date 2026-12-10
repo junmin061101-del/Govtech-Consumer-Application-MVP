@@ -221,7 +221,7 @@ export async function runCheck(uid: string, id: string, now = new Date()): Promi
   if (t.machine.state !== "PLAN" && t.machine.state !== "CHECK") throw new HttpError(409, "이미 확인을 마쳤어요");
   const level = await siteLevelFor(uid, t.target.site);
   let eligibility: "ELIGIBLE" | "NEEDS_CHECK" | "INELIGIBLE" = "NEEDS_CHECK";
-  let ineligibleReason: "AGE" | "INCOME" | "HOUSEHOLD" | "RESIDENCY" | undefined;
+  let ineligibleReason: "AGE" | "INCOME" | "HOUSEHOLD" | "RESIDENCY" | "PERIOD_CLOSED" | undefined;
   if (t.target.type === "benefit") {
     // 2단계 판정(규칙 엔진): 원문 조건이 확실히 안 맞을 때만 '자격 불충족 가능'으로 멈추고 부모가 고른다(그만두기/직접 진행).
     // 불명확하면 확인 필요로 계속 진행 — 최종 자격은 기관

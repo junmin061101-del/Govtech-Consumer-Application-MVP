@@ -11,9 +11,14 @@ import { ChevronRightIcon, CloseIcon, LinkIcon } from "@/components/icons";
 import SIGUNGU from "@/data/regions/sigungu-kr.json";
 import {
   agentHref,
+  CHECK_CAUSE_LABEL,
+  FAMILY_FIELD_LABEL,
   HOUSEHOLD_OPTIONS,
   INCOME_OPTIONS,
   SCOPE_LABEL,
+  ONCE_FIELDS,
+  onceAnswersToQuery,
+  readOnceAnswers,
   SOURCE_LABEL,
   type BenefitDetail,
   type BenefitFilter,
@@ -21,6 +26,8 @@ import {
   type BenefitProfile,
   type BenefitsResponse,
   type HouseholdId,
+  type OnceAnswers,
+  writeOnceAnswers,
 } from "@/lib/benefits";
 import { ageText } from "@/lib/profile";
 import { api, badge, card, cardList, chip, inset, primaryBtn, sectLabel, select } from "@/lib/ui";
@@ -45,7 +52,14 @@ const FILTERS: { id: BenefitFilter; label: string }[] = [
   { id: "ELIGIBLE", label: "신청 가능" },
   { id: "CHECK", label: "확인 필요" },
   { id: "NEW", label: "신규" },
+  { id: "NOT_MATCHED", label: "맞지 않음" },
 ];
+
+const ONCE_QUESTION: Record<(typeof ONCE_FIELDS)[number], string> = {
+  childcare: "아이가 어린이집·유치원에 다니나요?",
+  insured: "부모님 중 고용보험에 가입된 분이 있나요?",
+  citizen: "아이가 대한민국 국적인가요?",
+};
 
 export default function BenefitsPage() {
   const { profile: member, loading } = useAuth();
@@ -55,13 +69,22 @@ export default function BenefitsPage() {
   const [shown, setShown] = useState(PAGE);
   const [editing, setEditing] = useState(false);
   const [openId, setOpenId] = useState<string | null>(null);
+  const [answers, setAnswers] = useState<OnceAnswers>({});
+  useEffect(() => setAnswers(readOnceAnswers()), []);
+  const answerQuery = onceAnswersToQuery(answers);
 
   const load = useCallback(() => {
     setError(null);
-    api<BenefitsResponse>("/api/benefits")
+    api<BenefitsResponse>(`/api/benefits${answerQuery}`)
       .then(setData)
       .catch((e: Error) => setError(e.message));
-  }, []);
+  }, [answerQuery]);
+  const answer = (k: keyof OnceAnswers, v: boolean | undefined) => {
+    const next = { ...answers, [k]: v };
+    if (v === undefined) delete next[k];
+    setAnswers(next);
+    writeOnceAnswers(next);
+  };
   useEffect(() => {
     if (member) load();
   }, [member, load]);
@@ -71,6 +94,7 @@ export default function BenefitsPage() {
     if (filter === "ELIGIBLE") return items.filter((i) => i.status === "ELIGIBLE");
     if (filter === "CHECK") return items.filter((i) => i.status === "CHECK");
     if (filter === "NEW") return items.filter((i) => i.isNew);
+    if (filter === "NOT_MATCHED") return data?.notMatched ?? [];
     return items;
   }, [data, filter]);
 
@@ -118,6 +142,8 @@ export default function BenefitsPage() {
         <span className="shrink-0 text-[13px] font-semibold text-emerald-700">{missing.length ? "정보 입력" : "수정"}</span>
         <ChevronRightIcon className="h-4 w-4 shrink-0 text-stone-300" />
       </button>
+
+      <OnceQuestions data={data} answers={answers} onAnswer={answer} />
 
       <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pt-1 [scrollbar-width:none]" role="tablist" aria-label="혜택 필터">
         {FILTERS.map((f) => (
@@ -172,8 +198,48 @@ export default function BenefitsPage() {
           }}
         />
       )}
-      {openId && <DetailSheet id={openId} onClose={() => setOpenId(null)} />}
+      {openId && <DetailSheet id={openId} query={answerQuery} onClose={() => setOpenId(null)} />}
     </PageShell>
+  );
+}
+
+/** 여러 혜택이 같이 기다리는 가족 사실은 한 번만 묻는다 (정책마다 같은 질문 반복 X) */
+function OnceQuestions({ data, answers, onAnswer }: { data: BenefitsResponse | null; answers: OnceAnswers; onAnswer: (k: keyof OnceAnswers, v: boolean | undefined) => void }) {
+  const waiting = new Map((data?.familyQuestions ?? []).map((q) => [q.field, q.count]));
+  const fields = ONCE_FIELDS.filter((k) => waiting.has(k) || typeof answers[k] === "boolean");
+  const profileAsks = (data?.familyQuestions ?? []).filter((q) => !(ONCE_FIELDS as readonly string[]).includes(q.field));
+  if (!fields.length && !profileAsks.length) return null;
+  return (
+    <section className={`${card} p-4`} aria-label="한 번에 답하기">
+      <p className="text-[14px] font-bold text-stone-900">한 번 답하면 여러 혜택이 함께 판정돼요</p>
+      <p className="mt-0.5 text-[12px] text-stone-500">답은 이 화면에서만 쓰고 저장하지 않아요. 창을 닫으면 지워져요.</p>
+      {fields.map((k) => (
+        <div key={k} className="mt-3">
+          <p className="text-[13px] font-semibold text-stone-800">
+            {ONCE_QUESTION[k]}
+            {waiting.get(k) ? <span className="font-medium text-stone-400"> · 혜택 {waiting.get(k)}개</span> : null}
+          </p>
+          <div className="mt-1.5 flex gap-2">
+            {(
+              [
+                [true, "예"],
+                [false, "아니오"],
+                [undefined, "모름"],
+              ] as const
+            ).map(([v, label]) => (
+              <button key={label} type="button" aria-pressed={answers[k] === v} onClick={() => onAnswer(k, v)} className={chip(answers[k] === v, "sm")}>
+                {label}
+              </button>
+            ))}
+          </div>
+        </div>
+      ))}
+      {profileAsks.length > 0 && (
+        <p className="mt-3 text-[12px] text-stone-500">
+          위 &apos;정보 입력&apos;에서 {profileAsks.map((q) => `${FAMILY_FIELD_LABEL[q.field]}(${q.count})`).join(" · ")}를 알려 주면 더 판정돼요.
+        </p>
+      )}
+    </section>
   );
 }
 
@@ -181,7 +247,7 @@ function StatusBadges({ b }: { b: BenefitItem }) {
   return (
     <span className="flex shrink-0 gap-1">
       {b.isNew && <span className={badge("plain")}>신규</span>}
-      <span className={badge(b.status === "ELIGIBLE" ? "ok" : "warn")}>{b.status === "ELIGIBLE" ? "신청 가능" : "확인 필요"}</span>
+      <span className={badge(b.status === "ELIGIBLE" ? "ok" : "warn")}>{b.status === "ELIGIBLE" ? "신청 가능" : b.status === "INELIGIBLE" ? "맞지 않음" : "확인 필요"}</span>
     </span>
   );
 }
@@ -198,7 +264,12 @@ function BenefitRow({ b, first, onOpen }: { b: BenefitItem; first: boolean; onOp
           {b.agency} · {SCOPE_LABEL[b.scope]} · {SOURCE_LABEL[b.source]}
         </p>
         <p className="mt-1.5 line-clamp-2 text-[13px] leading-relaxed text-stone-600">{b.summary}</p>
-        {b.checks.length > 0 && <p className="mt-1.5 text-[12px] font-semibold text-amber-700">확인할 것: {b.checks.join(" · ")}</p>}
+        {b.status === "INELIGIBLE" && b.notMet?.length ? (
+          <p className="mt-1.5 text-[12px] font-semibold text-stone-500">원문 조건과 맞지 않아요: {b.notMet.join(" · ")}</p>
+        ) : (
+          b.checks.length > 0 && <p className="mt-1.5 text-[12px] font-semibold text-amber-700">확인할 것: {b.checks.join(" · ")}</p>
+        )}
+        {b.status === "CHECK" && b.checkCause && <p className="mt-1 text-[12px] text-stone-500">{CHECK_CAUSE_LABEL[b.checkCause]}</p>}
       </button>
       <div className="mt-3 flex gap-2">
         <Link
@@ -217,14 +288,14 @@ function BenefitRow({ b, first, onOpen }: { b: BenefitItem; first: boolean; onOp
   );
 }
 
-function DetailSheet({ id, onClose }: { id: string; onClose: () => void }) {
+function DetailSheet({ id, query, onClose }: { id: string; query: string; onClose: () => void }) {
   const [d, setD] = useState<BenefitDetail | null>(null);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
-    api<{ benefit: BenefitDetail }>(`/api/benefits/${encodeURIComponent(id)}`)
+    api<{ benefit: BenefitDetail }>(`/api/benefits/${encodeURIComponent(id)}${query}`)
       .then((r) => setD(r.benefit))
       .catch((e: Error) => setError(e.message));
-  }, [id]);
+  }, [id, query]);
   const ymd = d?.asOf && /^\d{8}$/.test(d.asOf) ? `${d.asOf.slice(0, 4)}.${d.asOf.slice(4, 6)}.${d.asOf.slice(6)}` : "";
 
   return (

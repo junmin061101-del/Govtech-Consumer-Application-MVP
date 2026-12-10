@@ -46,8 +46,65 @@ export function validateBenefitProfile(v: unknown): BenefitProfile {
   return { regionCode, pregnant, household, income };
 }
 
-export type BenefitStatus = "ELIGIBLE" | "CHECK";
-export type BenefitFilter = "ALL" | "ELIGIBLE" | "CHECK" | "NEW";
+export type BenefitStatus = "ELIGIBLE" | "CHECK" | "INELIGIBLE";
+/** '확인 필요'의 원인: 정보 부족(가족 정보 입력하면 판정) · 앱이 모으지 않는 정보 · 복합 조건 · 신청 기간 전 · 원문 해석 불가 */
+export type CheckCause = "INFO_MISSING" | "NOT_COLLECTED" | "COMPLEX" | "TIMING" | "UNPARSED";
+export type FamilyField = "child" | "income" | "household" | "pregnant" | "childcare" | "insured" | "citizen";
+export const FAMILY_FIELD_LABEL: Record<FamilyField, string> = {
+  child: "아이 나이",
+  income: "소득 구간",
+  household: "가구 상황",
+  pregnant: "임신 여부",
+  childcare: "어린이집·유치원 이용",
+  insured: "고용보험 가입",
+  citizen: "아이 국적",
+};
+/** 저장하지 않고 이번 조회에만 쓰는 가족 사실 (기본: 1회성 입력. 서버 저장은 법률 검토 전까지 꺼 둔다) */
+export interface OnceAnswers {
+  childcare?: boolean;
+  insured?: boolean;
+  citizen?: boolean;
+}
+export const ONCE_FIELDS = ["childcare", "insured", "citizen"] as const;
+/** 쿼리 문자열 ↔ 1회성 답 (1 = 예, 0 = 아니오, 없으면 모름) */
+export function onceAnswersToQuery(a: OnceAnswers): string {
+  const q = ONCE_FIELDS.filter((k) => typeof a[k] === "boolean").map((k) => `${k}=${a[k] ? 1 : 0}`);
+  return q.length ? `?${q.join("&")}` : "";
+}
+// 브라우저: 이 탭(sessionStorage)에만 둔다. 창을 닫으면 지워지고 서버에는 조회 쿼리로만 간다.
+const ONCE_KEY = "careos.benefitAnswers";
+export function readOnceAnswers(): OnceAnswers {
+  try {
+    const v = JSON.parse(sessionStorage.getItem(ONCE_KEY) ?? "{}");
+    return Object.fromEntries(ONCE_FIELDS.filter((k) => typeof v[k] === "boolean").map((k) => [k, v[k]]));
+  } catch {
+    return {};
+  }
+}
+export function writeOnceAnswers(a: OnceAnswers): void {
+  try {
+    sessionStorage.setItem(ONCE_KEY, JSON.stringify(a));
+  } catch {
+    /* 저장 못 해도 이번 화면에서는 쓴다 */
+  }
+}
+export function onceAnswersFromUrl(url: string): OnceAnswers {
+  const sp = new URL(url, "http://x").searchParams;
+  const out: OnceAnswers = {};
+  for (const k of ONCE_FIELDS) {
+    const v = sp.get(k);
+    if (v === "1" || v === "0") out[k] = v === "1";
+  }
+  return out;
+}
+export const CHECK_CAUSE_LABEL: Record<CheckCause, string> = {
+  INFO_MISSING: "가족 정보를 알려 주시면 판정돼요",
+  NOT_COLLECTED: "기관 확인이 필요한 조건이 있어요",
+  COMPLEX: "조건이 복합적이라 원문 확인이 필요해요",
+  TIMING: "아직 신청 기간 전이에요",
+  UNPARSED: "원문 조건을 자동으로 읽지 못했어요",
+};
+export type BenefitFilter = "ALL" | "ELIGIBLE" | "CHECK" | "NEW" | "NOT_MATCHED";
 
 export interface BenefitItem {
   /** services 문서 ID (원천_서비스ID) */
@@ -66,6 +123,12 @@ export interface BenefitItem {
   isNew: boolean;
   /** 원문 기준일 YYYYMMDD */
   asOf: string;
+  /** CHECK 의 원인 */
+  checkCause?: CheckCause | null;
+  /** 알려 주면 판정이 바뀔 수 있는 가족 정보 */
+  missingInfo?: FamilyField[];
+  /** INELIGIBLE 이면 맞지 않는 조건 */
+  notMet?: string[];
 }
 
 /** 자격 판별 2단계 결과 (eligibility/rules.ts RuleVerdict 와 같은 모양, 화면용) */
@@ -96,8 +159,12 @@ export interface BenefitsResponse {
   profile: BenefitProfile;
   /** 판정에 쓴 값 (화면 안내용) */
   used: { regionCodes: string[]; childMonths: number[] };
-  counts: { eligible: number; check: number; new: number };
+  counts: { eligible: number; check: number; new: number; notMatched?: number };
   items: BenefitItem[];
+  /** 원문 조건이 확실히 안 맞는 혜택 (근거와 함께 따로 보기) */
+  notMatched?: BenefitItem[];
+  /** 알려 주면 판정이 바뀌는 가족 정보와 영향받는 혜택 수 (정책마다 반복해 묻지 않기) */
+  familyQuestions?: { field: FamilyField; count: number }[];
   /** 마지막 수집 시각 */
   asOf: string | null;
 }

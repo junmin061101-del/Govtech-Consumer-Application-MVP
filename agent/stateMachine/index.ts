@@ -71,7 +71,7 @@ export type HandoffReason = "SITE_UNSUPPORTED" | "PREFILL_NOT_ALLOWED" | "UNEXPE
 
 export type TaskEvent =
   | { type: "PLAN_READY" }
-  | { type: "CHECK_DONE"; level: SupportLevel; eligibility: "ELIGIBLE" | "NEEDS_CHECK" | "INELIGIBLE"; ineligibleReason?: Extract<DropReason, "INCOME" | "HOUSEHOLD" | "RESIDENCY" | "CHILD_ORDER" | "AGE"> }
+  | { type: "CHECK_DONE"; level: SupportLevel; eligibility: "ELIGIBLE" | "NEEDS_CHECK" | "INELIGIBLE"; ineligibleReason?: Extract<DropReason, "INCOME" | "HOUSEHOLD" | "RESIDENCY" | "CHILD_ORDER" | "AGE" | "PERIOD_CLOSED"> }
   | { type: "ACTION_TAKEN" }
   | { type: "AUTH_DETECTED" }
   | { type: "AUTH_DONE" }

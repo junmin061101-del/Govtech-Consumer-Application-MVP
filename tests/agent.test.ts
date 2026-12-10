@@ -188,6 +188,36 @@ describe("AI 상담 에이전트", () => {
     expect(s.append[0].parts![0].text).toBeTruthy();
   });
 
+  it("시간 초과: AgentTimeoutError 로 알리고, 다시 시도는 짧은 답 모드(출력 상한·제한 시간·짧게 답하라는 지시)", async () => {
+    const seen: Params[] = [];
+    setGenerateForTests(async (p) => {
+      seen.push(p);
+      throw Object.assign(new Error("aborted"), { name: "TimeoutError" });
+    });
+    const { AgentTimeoutError, STEP_TIMEOUT_MS } = await import("@/lib/server/agent");
+    const q = [{ role: "user", parts: [{ text: "동작구 어린이집 알려줘" }] }];
+    await expect(chat(() => agentStep(UID, q))).rejects.toBeInstanceOf(AgentTimeoutError);
+    expect(seen[0].config?.maxOutputTokens).toBe(2048);
+    setGenerateForTests(async (p) => {
+      seen.push(p);
+      return reply([{ text: "짧은 답" }]);
+    });
+    const s = await chat(() => agentStep(UID, q, { retry: true }));
+    expect(s).toMatchObject({ done: true });
+    const r = seen.at(-1)!;
+    expect(r.config?.maxOutputTokens).toBe(1024);
+    expect(String(r.config?.systemInstruction)).toContain("시간 초과");
+    expect(STEP_TIMEOUT_MS.first + 0).toBeLessThan(60_000); // Hosting 리라이트 60초 안
+  });
+
+  it("시간 초과가 아닌 오류는 그대로 (시간 초과로 둔갑하지 않음)", async () => {
+    setGenerateForTests(async () => {
+      throw Object.assign(new Error("boom"), { status: 500 });
+    });
+    const { AgentTimeoutError } = await import("@/lib/server/agent");
+    await expect(chat(() => agentStep(UID, [{ role: "user", parts: [{ text: "?" }] }]))).rejects.not.toBeInstanceOf(AgentTimeoutError);
+  });
+
   it("기록 형식 검사: 첫·마지막은 user, 너무 길면 새 대화", () => {
     const u = { role: "user", parts: [{ text: "x" }] };
     expect(() => validateHistory([])).toThrow();
@@ -227,6 +257,20 @@ describe("AI 상담 에이전트", () => {
       delete process.env.AI_EVAL_UIDS;
       delete process.env.AI_EVAL_ENABLED;
     }
+  });
+
+  it("API: 모델 시간 초과면 504 + code TIMEOUT (화면이 한 번 다시 시도·'다시 시도' 버튼), retry 는 짧은 답 모드", async () => {
+    const seen: Params[] = [];
+    setGenerateForTests(async (p) => {
+      seen.push(p);
+      throw Object.assign(new Error("aborted"), { name: "TimeoutError" });
+    });
+    const body = { contents: [{ role: "user", parts: [{ text: "동작구 어린이집" }] }] };
+    const r = await agentRoute.POST(req("/api/agent", { uid: UID, json: body }));
+    expect(r.status).toBe(504);
+    expect(await r.json()).toMatchObject({ code: "TIMEOUT" });
+    await agentRoute.POST(req("/api/agent", { uid: UID, json: { ...body, retry: true } }));
+    expect(seen.at(-1)!.config?.maxOutputTokens).toBe(1024);
   });
 
   it("P4 라우팅: AI_LITE_GROUPS 에 든 묶음만 저가 모델, 섞이면 기본 모델, 기본은 끔", () => {

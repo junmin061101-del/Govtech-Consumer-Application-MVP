@@ -611,6 +611,16 @@ export interface StepResult {
 
 const FALLBACK_TEXT = "지금은 답을 만들지 못했어요. 질문을 조금 바꿔 다시 물어봐 주세요.";
 
+/** 모델 응답이 시간 안에 오지 않음 (Hosting 리라이트 60초 안에 안내까지 돌려주려고 한 호출을 자른다) */
+export class AgentTimeoutError extends Error {
+  constructor() {
+    super("답이 늦어지고 있어요. 잠시 뒤 다시 시도해 주세요.");
+    this.name = "AgentTimeoutError";
+  }
+}
+/** 한 번의 모델 호출 제한 시간: 처음 45초, 다시 시도는 40초 (짧은 답 모드) */
+export const STEP_TIMEOUT_MS = { first: 45_000, retry: 40_000 } as const;
+
 /**
  * CareOS 2.0 §6.3: 외부 LLM 으로 보내기 직전, 부모가 쓴 글(user 의 text)에서 개인정보를 토큰으로 바꾼다.
  * 도구 결과(공개 시설 정보)·이미지는 건드리지 않는다. 같은 입력이면 같은 결과라 매 단계 다시 가려도 기록이 어긋나지 않는다.
@@ -643,23 +653,32 @@ export function prepareCall(history: Content[], profile: string | null = null) {
 }
 
 /** model: 평가 모드에서만 지정 (그 밖에는 묶음별 라우팅) */
-export async function agentStep(uid: string, history: Content[], opts: { model?: string } = {}): Promise<StepResult> {
+export async function agentStep(uid: string, history: Content[], opts: { model?: string; retry?: boolean } = {}): Promise<StepResult> {
   const call = prepareCall(history, await profileLine(uid).catch(() => null));
+  // 시간 초과 뒤 다시 시도: 답 길이 상한을 낮추고 짧게 답하라는 지시를 덧붙인다 (같은 도구·같은 기록)
+  const systemInstruction = opts.retry ? `${call.systemInstruction}\n\n(앞선 시도가 시간 초과됐다. 도구는 꼭 필요한 것만 쓰고, 핵심만 5줄 안으로 짧게 답한다.)` : call.systemInstruction;
   // 비용·한도는 aiGateway 가 본다 (호출 문맥: 상담 라우트의 withAiContext)
-  const res = await aiGenerate({
+  let res: Awaited<ReturnType<typeof aiGenerate>>;
+  try {
+    res = await aiGenerate({
     model: opts.model ?? call.model,
     contents: maskForLlm(call.contents),
     config: {
-      systemInstruction: call.systemInstruction,
+      systemInstruction,
       tools: [{ functionDeclarations: call.tools }],
       // 모바일용 짧은 답. 상한을 낮게 둬 반복 생성이 시간 제한(45초)까지 가지 않게 한다
-      maxOutputTokens: 2048,
+      maxOutputTokens: opts.retry ? 1024 : 2048,
       // 채팅이라 생각 수준을 낮춘다 (기본 대비 약 2~3배 빠름, 2026-11 측정). MINIMAL 은 이 모델에서 지원하지 않는다
       thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
-      // Hosting 리라이트 60초 안에 오류 안내까지 돌아오도록 한 번의 호출을 45초로 자른다
-      abortSignal: AbortSignal.timeout(45_000),
+      // Hosting 리라이트 60초 안에 오류 안내까지 돌아오도록 한 번의 호출을 자른다
+      abortSignal: AbortSignal.timeout(opts.retry ? STEP_TIMEOUT_MS.retry : STEP_TIMEOUT_MS.first),
     },
   });
+  } catch (e) {
+    const name = (e as Error)?.name;
+    if (name === "AbortError" || name === "TimeoutError") throw new AgentTimeoutError();
+    throw e;
+  }
 
   // 응답 parts 는 thoughtSignature 까지 그대로 기록에 남긴다 (다음 요청에 그대로 돌려줘야 한다)
   const parts: Part[] = res.candidates?.[0]?.content?.parts ?? [];

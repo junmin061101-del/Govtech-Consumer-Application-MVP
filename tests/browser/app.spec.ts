@@ -174,6 +174,48 @@ test("지도 홈: 우리 가족 맞춤 혜택 요약 → 혜택 탭·AI 상담(�
   await page.waitForURL(/\/benefits$/);
 });
 
+/** 상담 API 흉내: plan 에 따라 시간 초과(504)·답을 돌려준다 */
+async function chatMock(page: Page, plan: ("timeout" | "ok")[]) {
+  const seen: { retry: boolean; contents: number }[] = [];
+  await page.route(`${BASE}/api/agent`, async (r) => {
+    const body = JSON.parse(r.request().postData() ?? "{}");
+    seen.push({ retry: body.retry === true, contents: body.contents?.length ?? 0 });
+    const next = plan.shift() ?? "ok";
+    if (next === "timeout") return r.fulfill({ status: 504, contentType: "application/json", body: JSON.stringify({ error: "답이 늦어지고 있어요. 잠시 뒤 다시 시도해 주세요.", code: "TIMEOUT" }) });
+    return r.fulfill({ contentType: "application/json", body: JSON.stringify({ append: [{ role: "model", parts: [{ text: "가상 답변이에요." }] }], done: true, tools: [], toolLabels: [] }) });
+  });
+  return seen;
+}
+const ask = async (page: Page, q: string) => {
+  await page.getByPlaceholder("예: 상도동에서 평일 7시~21시 만 3세").fill(q);
+  await page.getByRole("button", { name: "보내기" }).click();
+};
+
+test("상담 시간 초과: 한 번은 짧은 답 모드로 자동 다시 시도 → 답이 나온다", async ({ page }) => {
+  await setup(page);
+  const seen = await chatMock(page, ["timeout", "ok"]);
+  await page.goto(`${BASE}/agent`);
+  await ask(page, "동작구 어린이집 알려줘");
+  await expect(page.getByText("가상 답변이에요.")).toBeVisible();
+  expect(seen.map((x) => x.retry)).toEqual([false, true]);
+  await expect(page.getByRole("button", { name: "다시 시도" })).toHaveCount(0);
+});
+
+test("상담 시간 초과가 두 번이면 질문을 남긴 채 '다시 시도' → 같은 질문으로 이어서 답 (질문을 다시 쓰지 않음)", async ({ page }) => {
+  await setup(page);
+  const seen = await chatMock(page, ["timeout", "timeout", "ok"]);
+  await page.goto(`${BASE}/agent`);
+  await ask(page, "동작구 어린이집 알려줘");
+  await expect(page.getByText("질문은 그대로 남아 있으니")).toBeVisible();
+  await expect(page.getByText("동작구 어린이집 알려줘")).toBeVisible();
+  await page.getByRole("button", { name: "다시 시도" }).click();
+  await expect(page.getByText("가상 답변이에요.")).toBeVisible();
+  // 다시 시도는 같은 기록(질문 1개)으로, 새 질문을 보태지 않는다
+  expect(seen.map((x) => x.contents)).toEqual([1, 1, 1]);
+  await expect(page.getByRole("button", { name: "다시 시도" })).toHaveCount(0);
+  await expect(page.getByText("질문은 그대로 남아 있으니")).toHaveCount(0);
+});
+
 test("외부로 나간 요청은 모두 막혔다 (로컬 앱·가상 API 만)", async ({ page }) => {
   await setup(page);
   await page.goto(`${BASE}/benefits`);

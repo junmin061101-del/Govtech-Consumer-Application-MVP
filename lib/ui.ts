@@ -49,6 +49,6 @@ export async function api<T>(url: string, init?: RequestInit & { json?: unknown 
     body: init?.json !== undefined ? JSON.stringify(init.json) : init?.body,
   });
   const j = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(j.error ?? "잠시 후 다시 시도해 주세요");
+  if (!r.ok) throw Object.assign(new Error(j.error ?? "잠시 후 다시 시도해 주세요"), { status: r.status, code: typeof j.code === "string" ? j.code : undefined });
   return j as T;
 }

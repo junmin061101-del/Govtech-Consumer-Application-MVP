@@ -259,30 +259,38 @@ export default function AgentChat({ variant = "page", actions }: { variant?: Age
   // 카드의 '막히면 화면 보내기': 컴퓨터는 화면 공유로 바로 찍고, 휴대폰은 사진(캡처) 고르기
   const startCapture = () => (canCaptureScreen() ? void capture("screen") : fileRef.current?.click());
 
-  const send = async (text: string) => {
-    const q = text.trim() || (shot || pageInfo ? "이 화면에서 다음에 뭘 하면 돼?" : "");
-    if (!q || busy) return;
-    setError(null);
-    setInput("");
-    // 대상 정보는 그 대상 대화의 첫 질문에만 싣는다
-    const parts: Part[] = [{ text: `${contextLine(here, topic && !topicSent ? topic : null)}\n${q}` }];
-    if (topic) setTopicSent(true);
-    if (pageInfo) parts.push({ text: pageInfo });
-    if (shot) parts.push({ inlineData: { mimeType: shot.mimeType, data: shot.data } });
-    setShot(null);
-    setPageInfo(null);
-    let history: Msg[] = [...messages, { role: "user", parts }];
-    setMessages(history);
-    save(history, id);
+  /** 시간 초과(서버 504 · Hosting 60초 초과)인가 */
+  const isTimeout = (e: unknown) => (e as { code?: string }).code === "TIMEOUT" || (e as { status?: number }).status === 504;
+  const [resumable, setResumable] = useState(false);
+
+  /**
+   * 질문 하나를 끝까지 (도구 단계 반복). 한 단계가 시간 초과면 짧은 답 모드로 한 번만 다시 시도하고,
+   * 그래도 안 되면 질문을 기록에 둔 채 '다시 시도' 버튼을 보여 준다 (질문을 다시 쓰지 않아도 된다).
+   */
+  const run = async (start: Msg[]) => {
+    let history = start;
+    setResumable(false);
     setBusy("생각하는 중…");
+    // 오래 걸리면 기다리는 이유를 알려 준다 (도구 단계마다 다시 잰다)
+    let slow: ReturnType<typeof setTimeout> | null = null;
+    const watch = (label: string) => {
+      if (slow) clearTimeout(slow);
+      slow = setTimeout(() => setBusy(`${label} — 자료가 많아 조금 걸리고 있어요`), 15_000);
+    };
+    watch("생각하는 중…");
     // 질문 하나 = turnId 하나 (도구 단계가 여러 번이어도 같은 질문). 요청마다 requestId (같은 요청 두 번 실행 방지)
     const turnId = crypto.randomUUID();
     try {
       for (let i = 0; i < MAX_STEPS; i++) {
-        const r = await api<{ append: Msg[]; done: boolean; toolLabels: string[] }>("/api/agent", {
-          method: "POST",
-          json: { contents: history, turnId, requestId: crypto.randomUUID() },
-        });
+        let r: { append: Msg[]; done: boolean; toolLabels: string[] };
+        try {
+          r = await api("/api/agent", { method: "POST", json: { contents: history, turnId, requestId: crypto.randomUUID() } });
+        } catch (e) {
+          if (!isTimeout(e)) throw e;
+          setBusy("답이 늦어 짧게 다시 물어보고 있어요…");
+          watch("답이 늦어 짧게 다시 물어보고 있어요…");
+          r = await api("/api/agent", { method: "POST", json: { contents: history, turnId, requestId: crypto.randomUUID(), retry: true } });
+        }
         history = [...history, ...r.append];
         setMessages(history);
         save(history, id);
@@ -296,13 +304,43 @@ export default function AgentChat({ variant = "page", actions }: { variant?: Age
         }
         if (r.done) break;
         setBusy(`${r.toolLabels.join(", ")} 중…`);
+        watch(`${r.toolLabels.join(", ")} 중…`);
       }
     } catch (e) {
-      setError((e as Error).message);
+      if (isTimeout(e)) {
+        setError("답이 늦어지고 있어요. 질문은 그대로 남아 있으니 '다시 시도'를 눌러 주세요.");
+        setResumable(true);
+      } else setError((e as Error).message);
       // 실패한 질문은 기록 끝에 남아 있으므로, 그대로 두면 다음 질문과 함께 다시 보내진다
     } finally {
+      if (slow) clearTimeout(slow);
       setBusy(null);
     }
+  };
+
+  /** 시간 초과로 멈춘 질문을 그대로 이어서 (새 질문을 보태지 않는다) */
+  const resume = () => {
+    if (busy) return;
+    setError(null);
+    void run(messages);
+  };
+
+  const send = async (text: string) => {
+    const q = text.trim() || (shot || pageInfo ? "이 화면에서 다음에 뭘 하면 돼?" : "");
+    if (!q || busy) return;
+    setError(null);
+    setInput("");
+    // 대상 정보는 그 대상 대화의 첫 질문에만 싣는다
+    const parts: Part[] = [{ text: `${contextLine(here, topic && !topicSent ? topic : null)}\n${q}` }];
+    if (topic) setTopicSent(true);
+    if (pageInfo) parts.push({ text: pageInfo });
+    if (shot) parts.push({ inlineData: { mimeType: shot.mimeType, data: shot.data } });
+    setShot(null);
+    setPageInfo(null);
+    const history: Msg[] = [...messages, { role: "user", parts }];
+    setMessages(history);
+    save(history, id);
+    await run(history);
   };
 
 
@@ -310,6 +348,7 @@ export default function AgentChat({ variant = "page", actions }: { variant?: Age
     setMessages([]);
     save([], id);
     setError(null);
+    setResumable(false);
   };
 
   // 화면에 보이는 것: 사용자 질문, AI 의 글, 도구 사용 표시. 도구 결과·사고 내용은 숨긴다
@@ -533,6 +572,11 @@ export default function AgentChat({ variant = "page", actions }: { variant?: Age
             </div>
           )}
           {(error || locError || speech.error) && <p className="text-sm text-red-600">{error ?? locError ?? speech.error}</p>}
+          {resumable && !busy && (
+            <button type="button" onClick={resume} className="self-start rounded-[12px] bg-stone-900 px-3.5 py-2 text-[13px] font-bold text-white transition active:scale-[0.97]">
+              다시 시도
+            </button>
+          )}
           <div ref={bottom} />
         </div>
       </div>

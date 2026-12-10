@@ -1,4 +1,4 @@
-import { agentStep, TOOL_LABELS, validateHistory } from "@/lib/server/agent";
+import { AgentTimeoutError, agentStep, TOOL_LABELS, validateHistory } from "@/lib/server/agent";
 import { recordTurn } from "@/lib/server/agentLog";
 import { claimRequest, withAiContext } from "@/lib/server/aiGateway";
 import { GEMINI_MODEL, LITE_MODEL } from "@/lib/server/gemini";
@@ -16,7 +16,7 @@ export function POST(req: Request) {
     const { uid } = await requireMember(req);
     await rateLimit(`agent:${uid}`, 60, 600_000);
     await rateLimit(`agent-day:${uid}`, 400, 86_400_000);
-    const body = await readJson<{ contents: unknown; turnId?: unknown; requestId?: unknown; evalModel?: unknown }>(req);
+    const body = await readJson<{ contents: unknown; turnId?: unknown; requestId?: unknown; evalModel?: unknown; retry?: unknown }>(req);
     const history = validateHistory(body.contents);
     // 질문 ID: 새 화면은 보내 준다. 예전 화면이면 마지막 질문 글로 만든다
     const turnId =
@@ -35,10 +35,17 @@ export function POST(req: Request) {
       if (typeof body.requestId !== "string") throw new HttpError(400, "요청 ID 가 올바르지 않아요");
       await claimRequest(uid, body.requestId, body.contents);
     }
-    const step = await withAiContext(
-      { feature: model ? "eval" : "chat", uid, turnId, requestId: typeof body.requestId === "string" ? body.requestId : undefined },
-      () => agentStep(uid, history, { model }),
-    );
+    let step;
+    try {
+      step = await withAiContext(
+        { feature: model ? "eval" : "chat", uid, turnId, requestId: typeof body.requestId === "string" ? body.requestId : undefined },
+        () => agentStep(uid, history, { model, retry: body.retry === true }),
+      );
+    } catch (e) {
+      // 시간 초과는 따로 알려 화면이 한 번 다시 시도하거나 '다시 시도' 버튼을 보여 주게 한다 (질문은 기록에 그대로)
+      if (e instanceof AgentTimeoutError) return json({ error: e.message, code: "TIMEOUT" }, { status: 504 });
+      throw e;
+    }
     // 답이 끝났으면 구청 대시보드용 기록을 남긴다 (익명 집계 + 동의한 회원만 대화 로그). 실패해도 답은 돌려준다
     if (step.done && !model) await recordTurn(uid, [...history, ...step.append]).catch((e) => console.error("recordTurn failed", e));
     return json({ ...step, toolLabels: step.tools.map((t) => TOOL_LABELS[t] ?? t) });

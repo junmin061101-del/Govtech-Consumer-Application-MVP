@@ -82,7 +82,10 @@
 | 빌드 | 로컬: JDK 21 · Android SDK 37 · NDK 27 · 에뮬레이터 API 36 (`scripts/android-dev-setup.sh`) · iOS: EAS (승인 후) |
 
 ## 5. 개발 환경
-- Android: `bash scripts/android-dev-setup.sh` → `source scripts/android-env.sh` → `cd mobile && npx expo run:android`.
+- Android: `bash scripts/android-dev-setup.sh`(한 번) → `bash scripts/android-build.sh`(APK) → `bash scripts/android-run.sh`.
+  - 실행 스크립트는 Firebase 에뮬레이터, Android 에뮬레이터, Metro, 합성 사이트를 띄우고 앱을 연다.
+  - 에뮬레이터 이미지는 Google 서비스가 없는 ATD(API 36)다. google_apis 이미지는 2코어 컨테이너에서 시스템 감시자에 죽었다.
+  - 빌드는 메모리 부족을 막으려 병렬·메모리를 낮춘다 (필요하면 4GB 스왑).
   - 큰 파일은 `/tmp/careos-android`에 둔다 (컨테이너를 새로 만들면 다시 설치).
   - 2코어·7GB 개발 컨테이너라 에뮬레이터가 느릴 수 있다. KVM 가속을 쓴다.
 - iOS: 로컬 맥이 없다. EAS Build 무료 플랜은 월 30회 저우선 빌드다 (iOS 비중 제한 있음, 실패한 빌드는 제외, 초과 과금 없음).
@@ -93,7 +96,7 @@
 ## 6. 로드맵 (단계별 완료 기준)
 | 단계 | 범위 (FEATURE_INVENTORY ID) | 완료 기준 (실제 앱에서) |
 |---|---|---|
-| **F0 기반** | C-01~C-07, A-07 · 공유 코드 re-export · Android 로컬 환경 · 5탭 골격 · API·인증 클라이언트 · 디자인 토큰 · CI(타입·단위·번들) | 에뮬레이터에서 앱 실행 · 개발용 로그인 → `/api/me` 프로필 표시 · 5탭 이동 · 웹 시험 전부 통과 |
+| **F0 기반** ✅ (12-12, 에뮬레이터 확인) | C-01~C-07, A-07 · 공유 코드 re-export · Android 로컬 환경 · 5탭 골격 · API·인증 클라이언트 · 디자인 토큰 · CI(타입·단위·번들) | 에뮬레이터에서 앱 실행 · 개발용 로그인 → `/api/me` 프로필 표시 · 5탭 이동 · 웹 시험 전부 통과 |
 | **F1 계정** | A-01~A-06, C-08 | 웹과 같은 계정으로 앱 로그인·가입·재설정 · 가입 정보가 웹에도 보임 |
 | **F2 지도** | 지도 결정 + M-01~M-14, M-16, C-09 | 시설 조회·필터·목록·상세·비교·알림 등록이 웹과 같은 결과 · 성능 측정치 |
 | **F3 혜택** | B-01~B-06, M-15 | 같은 계정에서 웹과 같은 판정 |

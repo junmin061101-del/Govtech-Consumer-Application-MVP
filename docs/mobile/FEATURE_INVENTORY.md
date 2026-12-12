@@ -9,18 +9,20 @@
 > - 단계: F0~F7 (`MOBILE_APP_SPEC.md` §6)
 > - 상태: ⬜ 미착수 · 🟡 진행 · ✅ 앱에서 동작 확인 · 🔒 승인·외부 조건 필요
 >
+> F0 확인 (2026-12-12): Android 에뮬레이터(API 36 ATD)에서 앱 실행 → 개발용 로그인(Firebase 에뮬레이터) → `/api/me` → 가입 가드 → 5탭 → 내 정보 프로필 · 기기 자체 점검(볼트·봉투 암호화·개인정보 가림·브리지·Agent 실행기) 통과 · Agent Browser 합성 화면 본인인증 단계 감지.
+>
 > 웹 출처는 화면 파일을 적었다. 서버 API는 모두 그대로 쓴다 (Bearer 토큰).
 
 ## 0. 공통 기반
 | ID | 기능 | 웹 출처 | 방식 | 단계 | 상태 |
 |---|---|---|---|---|---|
-| C-01 | 하단 5탭 (지도·혜택·AI 상담·커뮤니티·내 정보) | `BottomNav.tsx` | N (expo-router 탭) | F0 | ⬜ |
-| C-02 | 화면 머리(뒤로·제목), 하단 시트(끌어 올리기·높이 조절) | `PageShell.tsx`, `Sheet.tsx`, 지도 시트 | N | F0/F2 | ⬜ |
-| C-03 | 로그인 상태·프로필·기능 플래그 불러오기 (`/api/me`), 가입 전·로그인 전 화면 막기 | `AuthProvider.tsx`, `lib/guard.ts` | N (같은 규칙 공유) | F0 | ⬜ |
-| C-04 | API 호출 (토큰·오류 문구·코드·상태) | `lib/ui.ts api()`, `lib/firebase.ts authFetch` | N (공유 규칙) | F0 | ⬜ |
-| C-05 | 기능 플래그 (matching·vacancy·community·agent·ai) | `lib/flags.ts`, 서버 Remote Config | N | F0 | ⬜ |
+| C-01 | 하단 5탭 (지도·혜택·AI 상담·커뮤니티·내 정보) | `BottomNav.tsx` | N (expo-router 탭) | F0 | ✅ 에뮬레이터 (5탭·웹과 같은 이름·아이콘) |
+| C-02 | 화면 머리(뒤로·제목), 하단 시트(끌어 올리기·높이 조절) | `PageShell.tsx`, `Sheet.tsx`, 지도 시트 | N | F0/F2 | 🟡 화면 바탕·카드만 (머리·시트는 F2) |
+| C-03 | 로그인 상태·프로필·기능 플래그 불러오기 (`/api/me`), 가입 전·로그인 전 화면 막기 | `AuthProvider.tsx`, `lib/guard.ts` | N (같은 규칙 공유) | F0 | ✅ 에뮬레이터 (/api/me·가입 가드: 가입 전 → 회원가입, 로그인 유지) |
+| C-04 | API 호출 (토큰·오류 문구·코드·상태) | `lib/ui.ts api()`, `lib/firebase.ts authFetch` | N (공유 규칙) | F0 | ✅ 에뮬레이터 (lib/apiCore 공유) |
+| C-05 | 기능 플래그 (matching·vacancy·community·agent·ai) | `lib/flags.ts`, 서버 Remote Config | N | F0 | 🟡 코드 (플래그 끈 상태 기기 확인 전) |
 | C-06 | 이용 통계 이벤트 (수요 이벤트 `/api/events`, Analytics) | `lib/logEvent.ts`, `lib/events.ts` | N (Analytics는 앱 SDK, 광고 신호 끔 유지) | F0/F7 | ⬜ |
-| C-07 | 디자인 토큰 (emerald·stone, 모서리 20, 그림자, 글꼴·숫자 글꼴), 아이콘 | `globals.css`, `lib/ui.ts`, `icons.tsx` | N (NativeWind 토큰 + 같은 아이콘 SVG) | F0 | ⬜ |
+| C-07 | 디자인 토큰 (emerald·stone, 모서리 20, 그림자, 글꼴·숫자 글꼴), 아이콘 | `globals.css`, `lib/ui.ts`, `icons.tsx` | N (NativeWind 토큰 + 같은 아이콘 SVG) | F0 | 🟡 토큰·공통 조각 (아이콘은 탭만) |
 | C-08 | 지역 목록 (시·도 → 시·군·구 → 행정동, 전국 3,132동) | `lib/regions.ts`, `RegionPicker.tsx`, `/api/regions` | N | F1 | ⬜ |
 | C-09 | 현재 위치 (권한·오류 안내) | `useCurrentLocation.ts`, `/api/regions/locate` | N (expo-location) | F2 | ⬜ |
 | C-10 | App Check (웹 reCAPTCHA) | `lib/firebase.ts` | N (Play Integrity·App Attest) | F7 | 🔒 |
@@ -29,13 +31,13 @@
 ## 1. 계정 (로그인·가입)
 | ID | 기능 | 웹 출처 | 방식 | 단계 | 상태 |
 |---|---|---|---|---|---|
-| A-01 | 이메일·비밀번호 로그인 / 계정 만들기 | `app/login` | N (Firebase Auth, 같은 계정) | F1 | ⬜ |
+| A-01 | 이메일·비밀번호 로그인 / 계정 만들기 | `app/login` | N (Firebase Auth, 같은 계정) | F1 | 🟡 화면 (이메일 로그인 기기 확인 전) |
 | A-02 | 가입: 약관·개인정보·만 14세·알림·AI 대화 수집(선택) 동의 | `app/signup` | N | F1 | ⬜ |
 | A-03 | 가입: 아이 연령 (개월·만 나이, 여러 명) | `ChildAgesInput.tsx` | N | F1 | ⬜ |
 | A-04 | 가입: 관심 지역 1~2개 (행정동) | `RegionPicker.tsx` | N | F1 | ⬜ |
 | A-05 | 가입: 휴대폰 인증(선택, 알림톡용) | `PhoneVerify.tsx`, `/api/phone/*` | N | F1 | 🔒 (문자 사업자 미정, 운영 503) |
 | A-06 | 계정 찾기: 아이디(인증 번호) · 비밀번호 재설정 메일(Firebase noreply) | `app/find-account`, `account/flows.tsx` | N (재설정 링크는 웹 처리 → 앱 복귀) | F1 | 🟡 아이디 찾기 🔒 |
-| A-07 | 개발용 로그인 (에뮬레이터 전용) | `app/login DevLogin` | N (개발 빌드만) | F0 | ⬜ |
+| A-07 | 개발용 로그인 (에뮬레이터 전용) | `app/login DevLogin` | N (개발 빌드만) | F0 | ✅ 에뮬레이터 |
 
 ## 2. 지도 (`/`)
 | ID | 기능 | 웹 출처 | 방식 | 단계 | 상태 |
@@ -81,7 +83,7 @@
 | G-09 | 내 신청 패널: 단계·할 일·공식 링크·진행 버튼(제출 결과 모름·제출 안 함·신청현황·그만두기) | `TaskPanel.tsx`, `/api/agent/tasks*` | N | F4 | ⬜ |
 | G-10 | 준비 체크리스트 (8단계, 원문/일반 구분) | `PlanList`, `/plan` | N | F4 | ⬜ |
 | G-11 | 신청서 채울 정보 1회 입력 (기기 메모리) | `FamilyOnce` | N | F4 | ⬜ |
-| G-12 | **Agent Browser** (공식 사이트 + Agent 패널, 미리보기·승인 입력·다음·서류·검토·제출 감지·접수 확인·복구) | — (PC는 확장 프로그램) | N + 공식 사이트 WebView | F4/F6 | 🟡 합성 환경 (M0~M2) · 실제 사이트 🔒 |
+| G-12 | **Agent Browser** (공식 사이트 + Agent 패널, 미리보기·승인 입력·다음·서류·검토·제출 감지·접수 확인·복구) | — (PC는 확장 프로그램) | N + 공식 사이트 WebView | F4/F6 | 🟡 합성 환경 (M0~M2) · 에뮬레이터에서 본인인증 단계 감지 확인 · 실제 사이트는 다른 방법으로 대체 예정(보류) |
 | G-13 | 아이사랑 화면 정보 첨부 · 버튼 표시 (PC 확장 프로그램 연동) | `AgentChat.tsx`, `point_on_isarang` | — (모바일은 Agent Browser가 대신) | — | — |
 | G-14 | 떠 있는 작은 상담 창 (PC Document PiP) | `FloatingAgent.tsx` | — (모바일은 Agent Browser 패널) | — | — |
 

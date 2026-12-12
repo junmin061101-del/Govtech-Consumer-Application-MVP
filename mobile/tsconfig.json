@@ -3,15 +3,34 @@
   "compilerOptions": {
     "strict": true,
     "paths": {
-      "@careos/crypto/*": ["./../crypto/*"],
-      "@careos/security/*": ["./../security/*"],
-      "@careos/bridge/*": ["./../adapters/playbook/bridge/*"],
-      "@careos/agent-host": ["./../agent/browserHost/index.ts"],
-      "@careos/agent-host/*": ["./../agent/browserHost/*"],
-      "@careos/lib/*": ["./../lib/*"],
-      "@/b2g/*": ["./../b2g/*"],
-      "zod": ["./node_modules/zod"]
+      "@careos/crypto/*": [
+        "./../crypto/*"
+      ],
+      "@careos/security/*": [
+        "./../security/*"
+      ],
+      "@careos/bridge/*": [
+        "./../adapters/playbook/bridge/*"
+      ],
+      "@careos/agent-host": [
+        "./../agent/browserHost/index.ts"
+      ],
+      "@careos/agent-host/*": [
+        "./../agent/browserHost/*"
+      ],
+      "@careos/lib/*": [
+        "./../lib/*"
+      ],
+      "@/b2g/*": [
+        "./../b2g/*"
+      ],
+      "zod": [
+        "./node_modules/zod"
+      ]
     }
   },
-  "include": ["**/*.ts", "**/*.tsx", ".expo/types/**/*.ts", "expo-env.d.ts"]
+  "include": [
+    "**/*.ts",
+    "**/*.tsx"
+  ]
 }

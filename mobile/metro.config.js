@@ -10,6 +10,8 @@ const SHARED = {
   "@careos/bridge": path.join(root, "adapters/playbook/bridge"),
   // Agent Browser 앱 쪽 실행기 (확장 프로그램과 같은 채우기 규칙). lib/familyFields 를 상대 경로로 부른다
   "@careos/agent-host": path.join(root, "agent/browserHost"),
+  // 웹과 같은 업무 로직·타입 (lib/ 순수 모듈만, 목록: src/shared/index.ts · tests/careos2/sharedPurity.test.ts)
+  "@careos/lib": path.join(root, "lib"),
 };
 
 const config = getDefaultConfig(__dirname);

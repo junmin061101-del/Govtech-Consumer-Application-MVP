@@ -3,6 +3,7 @@
 
 export * as apiCore from "@careos/lib/apiCore";
 export * as applyGuide from "@careos/lib/applyGuide";
+export * as authMessages from "@careos/lib/authMessages";
 export * as benefits from "@careos/lib/benefits";
 export * as combos from "@careos/lib/combos";
 export * as community from "@careos/lib/community";
@@ -16,6 +17,7 @@ export * as guard from "@careos/lib/guard";
 export * as isarang from "@careos/lib/isarang";
 export * as kinds from "@careos/lib/kinds";
 export * as moderation from "@careos/lib/moderation";
+export * as navTabs from "@careos/lib/navTabs";
 export * as normalize from "@careos/lib/normalize";
 export * as profile from "@careos/lib/profile";
 export * as regions from "@careos/lib/regions";

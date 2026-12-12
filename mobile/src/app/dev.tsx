@@ -5,7 +5,7 @@ import { selfCheck, type Check } from "../core/selfCheck";
 import { SPIKE_SITES, type SpikeSite } from "../spike/externalScheme";
 import { AGENT_SITES } from "../agent/sites";
 
-export default function Home() {
+export default function DevMenu() {
   const [checks, setChecks] = useState<Check[] | null>(null);
   useEffect(() => {
     selfCheck().then(setChecks);

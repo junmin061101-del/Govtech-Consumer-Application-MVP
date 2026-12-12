@@ -71,7 +71,7 @@
 | 영역 | 선택 |
 |---|---|
 | 앱 | Expo SDK 58 · React Native 0.88 · React 19 · expo-router(탭·스택) · 개발 빌드(expo-dev-client) |
-| 스타일 | NativeWind (웹 Tailwind 토큰과 같은 값) |
+| 스타일 | 디자인 토큰 모듈(`mobile/src/lib/theme.ts`, 웹 stone·emerald·모서리·그림자 값)과 공통 조각(`mobile/src/ui`)으로 시작. NativeWind는 Expo 58·RN 0.88 호환(Tailwind v3·Reanimated 필요)을 F2에서 짧게 확인한 뒤 도입 여부를 정한다 |
 | 인증 | Firebase JS SDK + 기기 저장소 지속 |
 | 위치·사진·카메라·알림 | expo-location · expo-image-picker · expo-notifications(+FCM) |
 | 음성 | 네이티브 음성 인식 모듈 (Android·iOS) |

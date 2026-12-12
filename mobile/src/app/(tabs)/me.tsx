@@ -1,5 +1,5 @@
 // 내 정보 — F0 에서는 로그인·/api/me 연결 확인용 프로필 요약 + 로그아웃 + (개발 빌드) 개발 메뉴. 전체 화면은 F5.
-import { Link } from "expo-router";
+import { router } from "expo-router";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useAuth } from "../../auth/AuthProvider";
@@ -25,11 +25,9 @@ export default function MeTab() {
         </Card>
         <SecondaryButton label="로그아웃" onPress={() => void signOut()} />
         {__DEV__ && (
-          <Link href="/dev" asChild>
-            <Pressable style={st.dev}>
+          <Pressable style={st.dev} onPress={() => router.push("/dev")}>
               <Text style={st.sub}>개발 메뉴 (자체 점검 · Agent Browser 합성 시험 · S1 스파이크)</Text>
             </Pressable>
-          </Link>
         )}
         <View style={{ height: 24 }} />
       </ScrollView>

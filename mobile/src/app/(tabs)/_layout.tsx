@@ -27,8 +27,8 @@ export default function TabsLayout() {
           name={ROUTE[t.href]}
           options={{
             title: t.label,
-            // 플래그가 꺼진 탭은 숨긴다 (웹과 같음)
-            href: visible.has(t.href) ? undefined : null,
+            // 플래그가 꺼진 탭은 숨긴다 (웹과 같음). 보이는 탭에는 href 키를 넣지 않는다 (넣으면 Link 단추로 바뀐다)
+            ...(visible.has(t.href) ? {} : { href: null }),
             tabBarIcon: ({ focused, color: tint }) => <TabIcon name={t.icon} active={focused} tint={String(tint)} />,
           }}
         />

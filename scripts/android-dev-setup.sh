@@ -27,12 +27,12 @@ echo "[3/5] SDK 사용권 동의 (Android 개발 필수 절차)"
 yes | sdkmanager --licenses >/dev/null || true
 
 echo "[4/5] SDK 구성요소"
-sdkmanager --install "platform-tools" "platforms;android-37.0" "build-tools;37.0.0" "ndk;27.1.12297006" "cmake;3.22.1" "emulator" "system-images;android-36;google_apis;x86_64" >/dev/null
+sdkmanager --install "platform-tools" "platforms;android-37.0" "build-tools;37.0.0" "ndk;27.1.12297006" "cmake;3.22.1" "emulator" "system-images;android-36;aosp_atd;x86_64" >/dev/null
 
 echo "[5/5] 에뮬레이터 AVD"
-if ! avdmanager list avd 2>/dev/null | grep -q "Name: careos"; then
-  echo no | avdmanager create avd -n careos -k "system-images;android-36;google_apis;x86_64" -d pixel_6 >/dev/null
-  # 2코어·7GB 개발 컨테이너에 맞춘 설정
+if ! avdmanager list avd 2>/dev/null | grep -q "Name: careos$"; then
+  echo no | avdmanager create avd -n careos -k "system-images;android-36;aosp_atd;x86_64" -d pixel_6 >/dev/null
+  # 2코어·7GB 개발 컨테이너에 맞춘 설정 (Google 서비스 없는 가벼운 자동 시험용 이미지 ATD — google_apis 이미지는 CPU 부족으로 시스템이 죽었다)
   printf "hw.ramSize=2048\nvm.heapSize=256\nhw.keyboard=yes\nhw.gpu.enabled=yes\nhw.gpu.mode=swiftshader_indirect\n" >> "$ANDROID_AVD_HOME/careos.avd/config.ini"
 fi
 echo "완료: source scripts/android-env.sh 후 사용"

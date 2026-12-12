@@ -1,4 +1,4 @@
-import { Link } from "expo-router";
+import { router } from "expo-router";
 import { useEffect, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { selfCheck, type Check } from "../core/selfCheck";
@@ -35,30 +35,26 @@ export default function DevMenu() {
       <Text style={s.label}>M1 앱 내장 Agent Browser · 합성 환경</Text>
       <View style={s.card}>
         {(Object.keys(AGENT_SITES) as (keyof typeof AGENT_SITES)[]).map((k, i) => (
-          <Link key={k} href={{ pathname: "/agent-browser", params: { site: k } }} asChild>
-            <Pressable style={[s.row, i > 0 && s.divider]}>
+          <Pressable key={k} style={[s.row, i > 0 && s.divider]} onPress={() => router.push({ pathname: "/agent-browser", params: { site: k } })}>
               <View style={{ flex: 1 }}>
                 <Text style={s.title}>{AGENT_SITES[k].name}</Text>
                 <Text style={s.muted}>합성 사이트 서버 필요: node scripts/synthetic-sites.mjs</Text>
               </View>
               <Text style={s.chev}>›</Text>
             </Pressable>
-          </Link>
         ))}
       </View>
 
       <Text style={s.label}>S1 스파이크 · WebView 신청 흐름</Text>
       <View style={s.card}>
         {(Object.keys(SPIKE_SITES) as SpikeSite[]).map((k, i) => (
-          <Link key={k} href={{ pathname: "/spike/[site]", params: { site: k } }} asChild>
-            <Pressable style={[s.row, i > 0 && s.divider]}>
+          <Pressable key={k} style={[s.row, i > 0 && s.divider]} onPress={() => router.push({ pathname: "/spike/[site]", params: { site: k } })}>
               <View style={{ flex: 1 }}>
                 <Text style={s.title}>{SPIKE_SITES[k].name}</Text>
                 <Text style={s.muted}>{SPIKE_SITES[k].url.replace(/^https:\/\//, "")}</Text>
               </View>
               <Text style={s.chev}>›</Text>
             </Pressable>
-          </Link>
         ))}
       </View>
       <Text style={s.note}>

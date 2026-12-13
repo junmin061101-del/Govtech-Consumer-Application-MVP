@@ -17,6 +17,7 @@ import { WIDEN_DIMENSIONS } from "@/lib/events";
 import { logEvent } from "@/lib/logEvent";
 import { dropDuplicates, loadExtraFacilities } from "@/lib/extras";
 import { matchFacilities, walkMinToM } from "@/lib/filter";
+import { boxAround, facilitiesQuery, inBounds, MAX_LEVEL_FOR_EXTRAS, MAX_LEVEL_FOR_FETCH } from "@/lib/mapView";
 import type { Flags } from "@/lib/flags";
 import { KIND_ORDER } from "@/lib/kinds";
 import { defaultAge, type ProfileView } from "@/lib/profile";
@@ -24,20 +25,7 @@ import type { RegionsPayload } from "@/lib/regions";
 import type { Bounds, FacilitiesPayload, Facility, Filters, Match } from "@/lib/types";
 import { widenStep, type WidenStep } from "@/lib/widen";
 
-/** 지도가 없을 때(카카오 키 없음 등) 기준점 주변 약 ±2km 를 조회한다 */
-const boxAround = (c: { lat: number; lng: number }): Bounds => ({
-  swLat: c.lat - 0.018,
-  swLng: c.lng - 0.023,
-  neLat: c.lat + 0.018,
-  neLng: c.lng + 0.023,
-});
-
-const inBounds = (f: Facility, b: Bounds) => f.lat >= b.swLat && f.lat <= b.neLat && f.lng >= b.swLng && f.lng <= b.neLng;
-
-/** 이보다 넓게 보면(축소하면) 시설 조회를 멈추고 확대를 안내한다 */
-const MAX_LEVEL_FOR_FETCH = 8;
-/** 카카오 장소 검색(유치원·센터)은 더 가까이 볼 때만 */
-const MAX_LEVEL_FOR_EXTRAS = 6;
+// 영역·조회 규칙은 모바일 앱과 공유 (lib/mapView)
 
 export default function Home() {
   const { profile, flags, loading } = useAuth();
@@ -112,9 +100,7 @@ function MapApp({ profile, regions, flags }: { profile: ProfileView | null; regi
       const b = view.bounds;
       // 0.02° 격자로 바깥쪽으로 맞춘다 → 비슷한 화면은 같은 주소라 CDN 캐시를 같이 쓴다 (Firestore 읽기 절약).
       // 공개 시설 정보라 로그인 토큰 없이 부른다 (토큰이 붙으면 캐시가 사용자마다 갈린다)
-      const G = 0.02;
-      const q = [Math.floor(b.swLat / G) * G, Math.floor(b.swLng / G) * G, Math.ceil(b.neLat / G) * G, Math.ceil(b.neLng / G) * G];
-      fetch(`/api/facilities?bounds=${q.map((n) => n.toFixed(2)).join(",")}`, {
+      fetch(facilitiesQuery(b), {
         signal: ctrl.signal,
       })
         .then(async (r) => {

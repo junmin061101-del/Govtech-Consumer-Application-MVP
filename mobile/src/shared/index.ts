@@ -18,6 +18,7 @@ export * as geohash from "@careos/lib/geohash";
 export * as guard from "@careos/lib/guard";
 export * as isarang from "@careos/lib/isarang";
 export * as kinds from "@careos/lib/kinds";
+export * as mapView from "@careos/lib/mapView";
 export * as moderation from "@careos/lib/moderation";
 export * as navTabs from "@careos/lib/navTabs";
 export * as normalize from "@careos/lib/normalize";

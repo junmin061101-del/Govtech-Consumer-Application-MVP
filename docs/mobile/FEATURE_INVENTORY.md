@@ -11,6 +11,8 @@
 >
 > F0 확인 (2026-12-12): Android 에뮬레이터(API 36 ATD)에서 앱 실행 → 개발용 로그인(Firebase 에뮬레이터) → `/api/me` → 가입 가드 → 5탭 → 내 정보 프로필 · 기기 자체 점검(볼트·봉투 암호화·개인정보 가림·브리지·Agent 실행기) 통과 · Agent Browser 합성 화면 본인인증 단계 감지.
 >
+> F1 확인 (2026-12-13): 새 계정 개발 로그인 → 회원가입(약관·아이 만 3세·동작구 상도1동) → 가입 뒤 토큰을 새로 받아 바로 5탭 → 내 정보에 새 프로필 · 로그아웃 → 계정 찾기(재설정 메일 발송·아이디 찾기 탭) · 이메일·비밀번호 로그인.
+>
 > 웹 출처는 화면 파일을 적었다. 서버 API는 모두 그대로 쓴다 (Bearer 토큰).
 
 ## 0. 공통 기반
@@ -23,7 +25,7 @@
 | C-05 | 기능 플래그 (matching·vacancy·community·agent·ai) | `lib/flags.ts`, 서버 Remote Config | N | F0 | 🟡 코드 (플래그 끈 상태 기기 확인 전) |
 | C-06 | 이용 통계 이벤트 (수요 이벤트 `/api/events`, Analytics) | `lib/logEvent.ts`, `lib/events.ts` | N (Analytics는 앱 SDK, 광고 신호 끔 유지) | F0/F7 | ⬜ |
 | C-07 | 디자인 토큰 (emerald·stone, 모서리 20, 그림자, 글꼴·숫자 글꼴), 아이콘 | `globals.css`, `lib/ui.ts`, `icons.tsx` | N (NativeWind 토큰 + 같은 아이콘 SVG) | F0 | 🟡 토큰·공통 조각 (아이콘은 탭만) |
-| C-08 | 지역 목록 (시·도 → 시·군·구 → 행정동, 전국 3,132동) | `lib/regions.ts`, `RegionPicker.tsx`, `/api/regions` | N | F1 | ⬜ |
+| C-08 | 지역 목록 (시·도 → 시·군·구 → 행정동, 전국 3,132동) | `lib/regions.ts`, `RegionPicker.tsx`, `/api/regions` | N | F1 | ✅ 에뮬레이터 |
 | C-09 | 현재 위치 (권한·오류 안내) | `useCurrentLocation.ts`, `/api/regions/locate` | N (expo-location) | F2 | ⬜ |
 | C-10 | App Check (웹 reCAPTCHA) | `lib/firebase.ts` | N (Play Integrity·App Attest) | F7 | 🔒 |
 | C-11 | 딥링크 (재설정 메일·공유 링크 → 앱 화면) | — (웹 주소) | N (유니버설·앱 링크) | F7 | ⬜ |
@@ -31,12 +33,12 @@
 ## 1. 계정 (로그인·가입)
 | ID | 기능 | 웹 출처 | 방식 | 단계 | 상태 |
 |---|---|---|---|---|---|
-| A-01 | 이메일·비밀번호 로그인 / 계정 만들기 | `app/login` | N (Firebase Auth, 같은 계정) | F1 | 🟡 화면 (이메일 로그인 기기 확인 전) |
-| A-02 | 가입: 약관·개인정보·만 14세·알림·AI 대화 수집(선택) 동의 | `app/signup` | N | F1 | ⬜ |
-| A-03 | 가입: 아이 연령 (개월·만 나이, 여러 명) | `ChildAgesInput.tsx` | N | F1 | ⬜ |
-| A-04 | 가입: 관심 지역 1~2개 (행정동) | `RegionPicker.tsx` | N | F1 | ⬜ |
-| A-05 | 가입: 휴대폰 인증(선택, 알림톡용) | `PhoneVerify.tsx`, `/api/phone/*` | N | F1 | 🔒 (문자 사업자 미정, 운영 503) |
-| A-06 | 계정 찾기: 아이디(인증 번호) · 비밀번호 재설정 메일(Firebase noreply) | `app/find-account`, `account/flows.tsx` | N (재설정 링크는 웹 처리 → 앱 복귀) | F1 | 🟡 아이디 찾기 🔒 |
+| A-01 | 이메일·비밀번호 로그인 / 계정 만들기 | `app/login` | N (Firebase Auth, 같은 계정) | F1 | ✅ 에뮬레이터 (이메일 로그인 → 가입 전이면 회원가입) |
+| A-02 | 가입: 약관·개인정보·만 14세·알림·AI 대화 수집(선택) 동의 | `app/signup` | N | F1 | ✅ 에뮬레이터 (전체 동의·필수/선택·약관 링크는 앱 안 브라우저) |
+| A-03 | 가입: 아이 연령 (개월·만 나이, 여러 명) | `ChildAgesInput.tsx` | N | F1 | ✅ 에뮬레이터 (개월/만 나이 선택) |
+| A-04 | 가입: 관심 지역 1~2개 (행정동) | `RegionPicker.tsx` | N | F1 | ✅ 에뮬레이터 (시·도·시·군·구 선택 + 동 칩, 웹과 같은 표시) |
+| A-05 | 가입: 휴대폰 인증(선택, 알림톡용) | `PhoneVerify.tsx`, `/api/phone/*` | N | F1 | 🟡 화면 (개발 인증번호 흐름 기기 확인 전) · 운영 문자 🔒 |
+| A-06 | 계정 찾기: 아이디(인증 번호) · 비밀번호 재설정 메일(Firebase noreply) | `app/find-account`, `account/flows.tsx` | N (재설정 링크는 웹 처리 → 앱 복귀) | F1 | ✅ 에뮬레이터 (재설정 메일·아이디 찾기 화면) · 아이디 찾기 운영 🔒 |
 | A-07 | 개발용 로그인 (에뮬레이터 전용) | `app/login DevLogin` | N (개발 빌드만) | F0 | ✅ 에뮬레이터 |
 
 ## 2. 지도 (`/`)

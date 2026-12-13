@@ -53,3 +53,35 @@ export const s = StyleSheet.create({
   input: { height: size.input, borderRadius: radius.input, borderWidth: 1, borderColor: color.line, backgroundColor: "#fff", paddingHorizontal: 16, fontSize: 15, color: color.ink },
   muted: { color: color.muted, fontSize: font.sub },
 });
+
+/** 체크 상자 줄 (웹 accent-emerald 체크박스 + 글) */
+export function CheckRow({ checked, onToggle, children }: { checked: boolean; onToggle: () => void; children: ReactNode }) {
+  return (
+    <Pressable accessibilityRole="checkbox" accessibilityState={{ checked }} onPress={onToggle} style={{ flexDirection: "row", gap: 10, alignItems: "flex-start" }}>
+      <View style={[cs.box, checked && cs.on]}>{checked && <Text style={cs.mark}>✓</Text>}</View>
+      <View style={{ flex: 1 }}>{children}</View>
+    </Pressable>
+  );
+}
+/** 칩 (웹 chip: 선택 = stone-900 잉크, 아니면 흰 바탕 stone-200 테두리) */
+export function Chip({ label, on, onPress, sm }: { label: string; on: boolean; onPress: () => void; sm?: boolean }) {
+  return (
+    <Pressable accessibilityRole="button" accessibilityState={{ selected: on }} onPress={onPress} style={[cs.chip, sm && { height: size.chipSm, paddingHorizontal: 12 }, on && cs.chipOn]}>
+      <Text style={[cs.chipText, sm && { fontSize: 13 }, on && { color: "#fff" }]}>{label}</Text>
+    </Pressable>
+  );
+}
+/** 알림 문구 (웹 Msg: ok=emerald, err=red, plain=stone) */
+export function Note({ text, tone = "plain" }: { text: string; tone?: "ok" | "err" | "plain" }) {
+  const bg = tone === "ok" ? "#ecfdf5" : tone === "err" ? "#fef2f2" : color.inset;
+  const fg = tone === "ok" ? "#065f46" : tone === "err" ? "#b91c1c" : color.text;
+  return <Text style={{ backgroundColor: bg, color: fg, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 10, fontSize: 13, lineHeight: 19, overflow: "hidden" }}>{text}</Text>;
+}
+const cs = StyleSheet.create({
+  box: { width: 20, height: 20, marginTop: 1, borderRadius: 5, borderWidth: 1.5, borderColor: "#a8a29e", alignItems: "center", justifyContent: "center", backgroundColor: "#fff" },
+  on: { backgroundColor: color.primary, borderColor: color.primary },
+  mark: { color: "#fff", fontSize: 13, fontWeight: "800", lineHeight: 15 },
+  chip: { height: size.chip, paddingHorizontal: 16, borderRadius: radius.chip, borderWidth: 1, borderColor: color.line, backgroundColor: "#fff", alignItems: "center", justifyContent: "center" },
+  chipOn: { backgroundColor: color.ink, borderColor: color.ink },
+  chipText: { fontSize: 14, fontWeight: "600", color: color.sub },
+});

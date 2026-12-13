@@ -54,3 +54,15 @@ export function dongLabel(regions: RegionsPayload | null, code: string): string 
   const g = regions?.sigungu.find((x) => x.code === d.sigunguCode);
   return g ? `${g.name} ${d.name}` : d.name;
 }
+
+/** 시·도 이름을 짧게 (서울특별시 → 서울, 전남광주통합특별시 → 전남광주) */
+export const shortSido = (name: string) => name.replace(/(특별자치시|특별자치도|통합특별시|특별시|광역시|도)$/, "");
+
+/** 선택한 동 표시: 서울은 '구 동', 그 밖은 '시도 시군구 동' (웹 DongPicker·모바일 공용) */
+export function dongFullLabel(regions: RegionsPayload | null, code: string): string {
+  const d = regions?.dongs.find((x) => x.code === code);
+  if (!d || !regions) return code;
+  const g = regions.sigungu.find((x) => x.code === d.sigunguCode);
+  const sd = !d.code.startsWith("11") ? regions.sido.find((x) => x.code === d.code.slice(0, 2))?.name : "";
+  return `${sd ? `${shortSido(sd)} ` : ""}${g?.name ?? ""} ${d.name}`;
+}

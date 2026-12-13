@@ -22,6 +22,7 @@ export default function RootLayout() {
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
         <Stack.Screen name="login" options={{ headerShown: false }} />
         <Stack.Screen name="signup" options={{ headerShown: false }} />
+        <Stack.Screen name="find-account" options={{ headerShown: false }} />
         <Stack.Screen name="dev" options={{ title: "개발 메뉴" }} />
         <Stack.Screen name="spike/[site]" options={{ title: "S1 스파이크" }} />
         <Stack.Screen name="agent-browser" options={{ title: "신청 진행 중" }} />

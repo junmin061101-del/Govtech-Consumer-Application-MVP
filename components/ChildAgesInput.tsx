@@ -1,16 +1,12 @@
 "use client";
 
 import { CloseIcon } from "@/components/icons";
-import { MAX_CHILD_MONTHS, MAX_CHILDREN } from "@/lib/profile";
+import { MAX_CHILDREN } from "@/lib/profile";
 import { secondaryBtn, select } from "@/lib/ui";
 
-export interface ChildDraft {
-  unit: "months" | "years";
-  value: number;
-}
-
-export const toMonths = (c: ChildDraft) => (c.unit === "months" ? c.value : c.value * 12);
-export const fromMonths = (m: number): ChildDraft => (m < 24 ? { unit: "months", value: m } : { unit: "years", value: Math.floor(m / 12) });
+import { childAgeLabel, childAgeOptions, type ChildDraft } from "@/lib/childAges";
+// 값 변환은 모바일 앱과 공유 (lib/childAges) — 기존 import 경로 그대로 쓰도록 다시 내보낸다
+export { fromMonths, toMonths, type ChildDraft } from "@/lib/childAges";
 
 /** 아이 연령만 받는다 (이름·생년월일·사진은 받지 않는다). 여러 명 가능 */
 export default function ChildAgesInput({ value, onChange }: { value: ChildDraft[]; onChange: (v: ChildDraft[]) => void }) {
@@ -27,12 +23,9 @@ export default function ChildAgesInput({ value, onChange }: { value: ChildDraft[
             <option value="years">만 나이</option>
           </select>
           <select aria-label="연령" className={`${select} flex-1`} value={c.value} onChange={(e) => set(i, { value: Number(e.target.value) })}>
-            {(c.unit === "months"
-              ? Array.from({ length: 24 }, (_, m) => m)
-              : Array.from({ length: Math.floor(MAX_CHILD_MONTHS / 12) + 1 }, (_, y) => y)
-            ).map((n) => (
+            {childAgeOptions(c.unit).map((n) => (
               <option key={n} value={n}>
-                {c.unit === "months" ? `${n}개월` : `만 ${n}세`}
+                {childAgeLabel(c.unit, n)}
               </option>
             ))}
           </select>

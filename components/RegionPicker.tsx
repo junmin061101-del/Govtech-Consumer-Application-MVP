@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { loadRegions, type RegionsPayload } from "@/lib/regions";
+import { dongFullLabel, loadRegions, type RegionsPayload } from "@/lib/regions";
 import { chip, select } from "@/lib/ui";
 
 export function useRegions() {
@@ -81,12 +81,7 @@ export function DongPicker({
         <p className="text-xs text-stone-600">
           선택:{" "}
           {value
-            .map((c) => {
-              const d = regions.dongs.find((x) => x.code === c);
-              const g = regions.sigungu.find((x) => x.code === d?.sigunguCode);
-              const sd = d && !d.code.startsWith("11") ? regions.sido.find((x) => x.code === d.code.slice(0, 2))?.name.replace(/(특별자치시|특별자치도|통합특별시|특별시|광역시|도)$/, "") : "";
-              return d ? `${sd ? `${sd} ` : ""}${g?.name ?? ""} ${d.name}` : c;
-            })
+            .map((c) => dongFullLabel(regions, c))
             .join(", ")}
         </p>
       )}

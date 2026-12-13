@@ -8,6 +8,7 @@
 import { FirebaseError } from "firebase/app";
 import { EmailAuthProvider, reauthenticateWithCredential, sendPasswordResetEmail, verifyBeforeUpdateEmail } from "firebase/auth";
 import { useState } from "react";
+import { accountErrorMessage, resetMailSentNote } from "@/lib/authMessages";
 import { auth } from "@/lib/firebase";
 import { api, input, primaryBtn, secondaryBtn } from "@/lib/ui";
 
@@ -24,26 +25,8 @@ function Msg({ note }: { note: Note }) {
   );
 }
 
-function authMessage(e: unknown): string {
-  switch (e instanceof FirebaseError ? e.code : "") {
-    case "auth/invalid-email":
-    case "auth/missing-email":
-      return "이메일 주소를 확인해 주세요";
-    case "auth/invalid-credential":
-    case "auth/wrong-password":
-      return "지금 비밀번호가 맞지 않아요";
-    case "auth/email-already-in-use":
-      return "이미 가입한 이메일이에요";
-    case "auth/requires-recent-login":
-      return "보안을 위해 지금 비밀번호를 다시 입력해 주세요";
-    case "auth/too-many-requests":
-      return "시도가 너무 많았어요. 잠시 후 다시 시도해 주세요";
-    case "auth/network-request-failed":
-      return "네트워크 연결을 확인해 주세요";
-    default:
-      return "잠시 후 다시 시도해 주세요";
-  }
-}
+// 문구는 모바일 앱과 공유 (lib/authMessages)
+const authMessage = (e: unknown) => accountErrorMessage(e instanceof FirebaseError ? e.code : "");
 
 /** 메일 링크를 누른 뒤 돌아올 주소 (Firebase 승인 도메인이어야 한다) */
 const continueTo = () => ({ url: `${window.location.origin}/login` });
@@ -73,7 +56,7 @@ export function PasswordResetFlow({ email: fixed }: { email?: string | null }) {
       await sendPasswordResetEmail(koAuth(), to, continueTo());
       setSent(true);
       setNote({
-        text: `${to}(으)로 비밀번호 재설정 메일을 보냈어요${fixed ? "" : " (가입한 이메일인 경우)"}. 메일의 링크에서 새 비밀번호를 정해 주세요. 메일이 안 보이면 스팸함도 확인해 주세요.`,
+        text: resetMailSentNote(to, Boolean(fixed)),
         tone: "ok",
       });
     } catch (e) {

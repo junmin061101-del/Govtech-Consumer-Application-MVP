@@ -5,7 +5,9 @@ import { createUserWithEmailAndPassword, sendEmailVerification, signInWithCustom
 import { useState } from "react";
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { router } from "expo-router";
 import { api } from "../lib/api";
+import { openWeb } from "../lib/openWeb";
 import { USE_EMULATORS } from "../lib/config";
 import { firebaseAuth } from "../lib/firebase";
 import { color, radius, shadow } from "../lib/theme";
@@ -78,9 +80,24 @@ export default function Login() {
               )}
               <PrimaryButton label={mode === "signin" ? "로그인" : "이메일로 가입하기"} onPress={submit} busy={busy} disabled={!email || !password} />
             </View>
+            {mode === "signin" && (
+              <Pressable accessibilityRole="link" onPress={() => router.push("/find-account")}>
+                <Text style={st.forgot}>아이디·비밀번호를 잊었어요</Text>
+              </Pressable>
+            )}
           </Card>
 
-          <Text style={st.foot}>만 14세 이상 보호자를 위한 서비스예요. 가입하면 이용약관과 개인정보 처리방침을 확인하고 동의하는 단계로 이어져요.</Text>
+          <Text style={st.foot}>
+            만 14세 이상 보호자를 위한 서비스예요. 가입하면{" "}
+            <Text style={{ textDecorationLine: "underline" }} onPress={() => void openWeb("/terms")}>
+              이용약관
+            </Text>
+            과{" "}
+            <Text style={{ textDecorationLine: "underline" }} onPress={() => void openWeb("/privacy")}>
+              개인정보 처리방침
+            </Text>
+            을 확인하고 동의하는 단계로 이어져요.
+          </Text>
           {USE_EMULATORS && <DevLogin />}
         </ScrollView>
       </KeyboardAvoidingView>
@@ -128,6 +145,7 @@ const st = StyleSheet.create({
   segText: { fontSize: 14, fontWeight: "600", color: color.muted },
   msg: { borderRadius: 12, backgroundColor: color.inset, paddingHorizontal: 12, paddingVertical: 8, fontSize: 13, color: color.text },
   foot: { textAlign: "center", fontSize: 12, lineHeight: 18, color: color.faint },
+  forgot: { textAlign: "center", fontSize: 13, fontWeight: "600", color: color.muted },
   dev: { gap: 8, borderRadius: 16, borderWidth: 1, borderStyle: "dashed", borderColor: "#d6d3d1", padding: 16 },
   devTitle: { fontSize: 12, fontWeight: "600", color: color.sub },
   devBtn: { height: 50, paddingHorizontal: 16, borderRadius: radius.inset, backgroundColor: color.inset, alignItems: "center", justifyContent: "center" },

@@ -9,61 +9,29 @@ import PhoneVerify from "@/components/PhoneVerify";
 import { useAuth } from "@/components/AuthProvider";
 import { DongPicker } from "@/components/RegionPicker";
 import { MAX_INTEREST_DONGS } from "@/lib/profile";
+import { EMPTY_CONSENTS, SIGNUP_CONSENTS, signupBlocker, type ConsentKey } from "@/lib/consents";
 import { api, primaryBtn } from "@/lib/ui";
 
-type ConsentKey = "terms" | "privacy" | "age14" | "notify" | "aiLog";
-
-const CONSENTS: { key: ConsentKey; label: React.ReactNode; required: boolean }[] = [
-  { key: "age14", label: "만 14세 이상 보호자예요", required: true },
-  {
-    key: "terms",
-    label: (
-      <>
-        <Link href="/terms" target="_blank" className="underline">
-          이용약관
+// 동의 항목·문구는 모바일 앱과 공유 (lib/consents)
+const CONSENTS = SIGNUP_CONSENTS.map((c) => ({
+  key: c.key,
+  required: c.required,
+  label: (
+    <>
+      {c.before}
+      {c.link && (
+        <Link href={c.link.href} target="_blank" className="underline">
+          {c.link.text}
         </Link>
-        에 동의해요
-      </>
-    ),
-    required: true,
-  },
-  {
-    key: "privacy",
-    label: (
-      <>
-        <Link href="/privacy" target="_blank" className="underline">
-          개인정보 수집·이용
-        </Link>
-        에 동의해요
-      </>
-    ),
-    required: true,
-  },
-  { key: "notify", label: "빈자리 알림을 카카오 알림톡으로 받을래요 (휴대폰 인증 후 발송)", required: false },
-  {
-    key: "aiLog",
-    label: (
-      <>
-        AI 상담 대화 내용 수집·이용에 동의해요 — 서비스 개선과 구청의 돌봄 정책 참고용, 개인정보는 자동으로 가리고 90일 뒤 삭제 (
-        <Link href="/privacy" target="_blank" className="underline">
-          자세히
-        </Link>
-        )
-      </>
-    ),
-    required: false,
-  },
-];
+      )}
+      {c.after}
+    </>
+  ),
+}));
 
 export default function Signup() {
   const { refresh } = useAuth();
-  const [consents, setConsents] = useState<Record<ConsentKey, boolean>>({
-    terms: false,
-    privacy: false,
-    age14: false,
-    notify: false,
-    aiLog: false,
-  });
+  const [consents, setConsents] = useState<Record<ConsentKey, boolean>>(EMPTY_CONSENTS);
   const [children, setChildren] = useState<ChildDraft[]>([{ unit: "years", value: 0 }]);
   const [dongs, setDongs] = useState<string[]>([]);
   const [phoneOk, setPhoneOk] = useState(false);
@@ -73,11 +41,7 @@ export default function Signup() {
   const allRequired = consents.terms && consents.privacy && consents.age14;
   const done = [allRequired, children.length > 0, dongs.length > 0].filter(Boolean).length;
   // 가입 버튼이 꺼진 이유를 보여 준다
-  const blocker = !allRequired
-    ? "필수 항목(만 14세 이상·이용약관·개인정보)에 동의해 주세요"
-    : dongs.length === 0
-      ? "관심 지역(행정동)을 골라 주세요"
-      : null;
+  const blocker = signupBlocker(consents, dongs.length);
   const toggleAll = () => {
     const on = !(allRequired && consents.notify && consents.aiLog);
     setConsents({ terms: on, privacy: on, age14: on, notify: on, aiLog: on });

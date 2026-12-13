@@ -4,6 +4,8 @@
 export * as apiCore from "@careos/lib/apiCore";
 export * as applyGuide from "@careos/lib/applyGuide";
 export * as authMessages from "@careos/lib/authMessages";
+export * as childAges from "@careos/lib/childAges";
+export * as consents from "@careos/lib/consents";
 export * as benefits from "@careos/lib/benefits";
 export * as combos from "@careos/lib/combos";
 export * as community from "@careos/lib/community";

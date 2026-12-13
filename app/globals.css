@@ -1,4 +1,6 @@
 @import "tailwindcss";
+/* 모바일 앱(mobile/)은 웹 CSS 대상이 아니다 — 앱 코드의 글자가 웹 클래스로 잘못 만들어지지 않게 */
+@source not "../mobile";
 
 /* 디자인 토큰. 색은 CareOS 기존 팔레트(emerald·stone)만 쓴다 — 교환가자식 레이아웃·위계·모션만 가져왔다 */
 @theme {

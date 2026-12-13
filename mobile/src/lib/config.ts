@@ -18,3 +18,6 @@ export const FIREBASE_CONFIG = {
   projectId: PROJECT_ID,
   appId: env.EXPO_PUBLIC_FIREBASE_APP_ID ?? "demo-app",
 };
+
+/** 웹 서비스 주소 (약관·처리방침 열기, 메일 링크를 누른 뒤 돌아올 곳 — Firebase 승인 도메인) */
+export const WEB_ORIGIN = env.EXPO_PUBLIC_WEB_ORIGIN ?? "https://careos-dev-1103174.web.app";

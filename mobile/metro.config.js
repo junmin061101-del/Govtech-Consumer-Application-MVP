@@ -12,6 +12,8 @@ const SHARED = {
   "@careos/agent-host": path.join(root, "agent/browserHost"),
   // 웹과 같은 업무 로직·타입 (lib/ 순수 모듈만, 목록: src/shared/index.ts · tests/careos2/sharedPurity.test.ts)
   "@careos/lib": path.join(root, "lib"),
+  // 웹과 같은 공개 데이터 파일 (전국 시군구 이름표 등)
+  "@careos/data": path.join(root, "data"),
 };
 
 const config = getDefaultConfig(__dirname);

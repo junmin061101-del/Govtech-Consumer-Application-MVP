@@ -30,22 +30,13 @@ import {
   writeOnceAnswers,
 } from "@/lib/benefits";
 import { ageText } from "@/lib/profile";
+import { sidoGroups, sigunguShortName } from "@/lib/regions";
 import { api, badge, card, cardList, chip, inset, primaryBtn, sectLabel, select } from "@/lib/ui";
 
 const PAGE = 30;
-const NAME_OF = new Map(Object.entries(SIGUNGU as Record<string, string>).map(([name, code]) => [code, name]));
-const regionName = (code: string) => (NAME_OF.get(code) ?? code).split(" ").slice(-1)[0];
-
-/** 시도별 시군구 목록 (선택 상자용) */
-const SIDO_GROUPS = (() => {
-  const g = new Map<string, { code: string; name: string }[]>();
-  for (const [name, code] of Object.entries(SIGUNGU as Record<string, string>)) {
-    const [sido, ...rest] = name.split(" ");
-    if (!rest.length) continue;
-    g.set(sido, [...(g.get(sido) ?? []), { code, name: rest.join(" ") }]);
-  }
-  return [...g].map(([sido, list]) => ({ sido, list: list.sort((a, b) => a.name.localeCompare(b.name, "ko")) }));
-})();
+// 시도별 시군구 목록·짧은 이름은 모바일 앱과 공유 (lib/regions)
+const regionName = sigunguShortName(SIGUNGU as Record<string, string>);
+const SIDO_GROUPS = sidoGroups(SIGUNGU as Record<string, string>);
 
 const FILTERS: { id: BenefitFilter; label: string }[] = [
   { id: "ALL", label: "전체" },

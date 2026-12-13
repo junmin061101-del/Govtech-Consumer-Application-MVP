@@ -8,7 +8,7 @@ import { describe, expect, it } from "vitest";
 const ROOT = path.resolve(__dirname, "../..");
 export const SHARED_LIB = [
   "apiCore", "applyGuide", "authMessages", "childAges", "consents", "benefits", "combos", "community", "events", "facilityFacts", "familyFields", "filter", "flags", "geohash", "guard",
-  "isarang", "kinds", "mapView", "moderation", "navTabs", "normalize", "profile", "regions", "reviewLinks", "status", "types", "uiClasses", "widen",
+  "isarang", "kakaoPlaces", "kinds", "mapView", "moderation", "navTabs", "normalize", "profile", "regions", "reviewLinks", "reviewsCore", "status", "types", "uiClasses", "widen",
 ];
 /** 이유가 있는 예외: 브라우저 저장소를 try 안에서만 쓰는 함수 (앱은 부르지 않는다) */
 const ALLOW: Record<string, RegExp[]> = { benefits: [/sessionStorage/] };

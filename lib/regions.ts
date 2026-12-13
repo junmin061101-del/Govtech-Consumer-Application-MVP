@@ -66,3 +66,20 @@ export function dongFullLabel(regions: RegionsPayload | null, code: string): str
   const sd = !d.code.startsWith("11") ? regions.sido.find((x) => x.code === d.code.slice(0, 2))?.name : "";
   return `${sd ? `${shortSido(sd)} ` : ""}${g?.name ?? ""} ${d.name}`;
 }
+
+/** 전국 시군구 이름표(data/regions/sigungu-kr.json: "시도 시군구" → 코드) → 시도별 목록 (혜택 '사는 곳' 선택 상자) */
+export function sidoGroups(sigungu: Record<string, string>): { sido: string; list: { code: string; name: string }[] }[] {
+  const g = new Map<string, { code: string; name: string }[]>();
+  for (const [name, code] of Object.entries(sigungu)) {
+    const [sido, ...rest] = name.split(" ");
+    if (!rest.length) continue;
+    g.set(sido, [...(g.get(sido) ?? []), { code, name: rest.join(" ") }]);
+  }
+  return [...g].map(([sido, list]) => ({ sido, list: list.sort((a, b) => a.name.localeCompare(b.name, "ko")) }));
+}
+
+/** 시군구 코드 → 짧은 이름 ("서울특별시 동작구" → "동작구"). 모르면 코드 그대로 */
+export function sigunguShortName(sigungu: Record<string, string>): (code: string) => string {
+  const nameOf = new Map(Object.entries(sigungu).map(([name, code]) => [code, name]));
+  return (code) => (nameOf.get(code) ?? code).split(" ").slice(-1)[0];
+}

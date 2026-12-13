@@ -1,43 +1,27 @@
 // 다함께돌봄센터: 서울 전체 공개 데이터가 없어 카카오맵 장소 정보로 위치만 채운다.
 // (유치원·지역아동센터·우리동네키움센터는 서울 공개 데이터로 서버가 매일 수집한다 — lib/server/sources)
 // 카카오 약관상 검색 결과를 저장·재배포하지 않고, 브라우저에서 실시간 조회해 지도에 그대로 표시한다.
+// 거르기·변환 규칙은 모바일 앱과 공유 (lib/kakaoPlaces).
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import { KIND_META } from "./kinds";
 import { loadKakao, type Kakao } from "./kakao";
-import { AGES, type Bounds, type Facility, type FacilityKind } from "./types";
+import { EXTRA_MAX_PAGES, EXTRA_SEARCHES, extrasFromDocs, extrasKey, type KakaoDoc } from "./kakaoPlaces";
+import type { Bounds, Facility } from "./types";
 
-// name: 시설 이름 패턴, category: 카카오 카테고리 패턴(애견유치원 같은 동명 업종을 걸러낸다)
-const SEARCHES: {
-  kind: FacilityKind;
-  type: string;
-  keyword: string;
-  name: RegExp;
-  category: RegExp;
-}[] = [
-  { kind: "togethercare", type: "다함께돌봄센터", keyword: "다함께돌봄센터", name: /다함께돌봄/, category: /사회복지시설|아동/ },
-];
-
-// 이름에 휴원·폐업이 표시된 곳은 지도에서 뺀다
-const CLOSED = /휴원|폐원|폐업|휴업|폐쇄/;
+export { dropDuplicates } from "./kakaoPlaces";
 
 const CACHE_PREFIX = "careos:extras:v3:";
 
-function ageOpenFor(kind: FacilityKind): boolean[] {
-  const [lo, hi] = KIND_META[kind].ages;
-  return AGES.map((a) => a >= lo && a <= hi);
-}
-
 /** 한 검색어의 결과를 마지막 페이지까지(최대 3쪽) 모은다. bounds 로 화면 영역 안만 찾는다. */
-function searchAllPages(kakao: Kakao, ps: any, query: string, bounds: any): Promise<any[]> {
+function searchAllPages(kakao: Kakao, ps: any, query: string, bounds: any): Promise<KakaoDoc[]> {
   return new Promise((resolve) => {
-    const acc: any[] = [];
+    const acc: KakaoDoc[] = [];
     const go = (page: number) => {
       ps.keywordSearch(
         query,
-        (data: any[], status: string, pagination: any) => {
+        (data: KakaoDoc[], status: string, pagination: any) => {
           if (status !== kakao.maps.services.Status.OK) return resolve(acc);
           acc.push(...data);
-          if (pagination.current < pagination.last && page < 3) go(page + 1);
+          if (pagination.current < pagination.last && page < EXTRA_MAX_PAGES) go(page + 1);
           else resolve(acc);
         },
         { page, size: 15, bounds },
@@ -69,56 +53,15 @@ function writeCache(key: string, list: Facility[]) {
  * 영역을 약 1km 격자로 맞춰 캐시 키로 쓰므로 지도를 조금 움직여도 다시 검색하지 않는다.
  */
 export async function loadExtraFacilities(b: Bounds): Promise<Facility[]> {
-  const r = (n: number) => (Math.round(n * 100) / 100).toFixed(2);
-  const key = [b.swLat, b.swLng, b.neLat, b.neLng].map(r).join(",");
+  const key = extrasKey(b);
   const cached = readCache(key);
   if (cached) return cached;
 
   const kakao = await loadKakao();
   const ps = new kakao.maps.services.Places();
-  const bounds = new kakao.maps.LatLngBounds(
-    new kakao.maps.LatLng(b.swLat, b.swLng),
-    new kakao.maps.LatLng(b.neLat, b.neLng),
-  );
-  const found = new Map<string, Facility>();
-
-  const results = await Promise.all(SEARCHES.map((s) => searchAllPages(kakao, ps, s.keyword, bounds)));
-  SEARCHES.forEach((s, i) => {
-    for (const d of results[i]) {
-      if (!s.name.test(d.place_name)) continue;
-      if (!s.category.test(d.category_name ?? "") || CLOSED.test(d.place_name)) continue;
-      const id = `kakao:${d.id}`;
-      if (found.has(id)) continue;
-      found.set(id, {
-        id,
-        kind: s.kind,
-        name: d.place_name,
-        type: s.type,
-        address: d.road_address_name || d.address_name,
-        phone: d.phone ?? "",
-        homepage: "",
-        lat: Number(d.y),
-        lng: Number(d.x),
-        capacity: null,
-        enrolled: null,
-        vacancy: null,
-        ageOpen: ageOpenFor(s.kind),
-        extended: {},
-        asOf: "",
-        detailUrl: d.place_url,
-        source: "kakao-places",
-      });
-    }
-  });
-
-  const list = [...found.values()];
+  const bounds = new kakao.maps.LatLngBounds(new kakao.maps.LatLng(b.swLat, b.swLng), new kakao.maps.LatLng(b.neLat, b.neLng));
+  const results = await Promise.all(EXTRA_SEARCHES.map((s) => searchAllPages(kakao, ps, s.keyword, bounds)));
+  const list = extrasFromDocs(results);
   writeCache(key, list);
   return list;
-}
-
-/** 공공데이터로 이미 받은 같은 종류 시설(약 60m 안)과 겹치는 카카오 검색 결과는 뺀다 */
-export function dropDuplicates(extras: Facility[], known: Iterable<Facility>): Facility[] {
-  const official = [...known].filter((f) => f.source !== "kakao-places");
-  const near = (a: Facility, b: Facility) => Math.abs(a.lat - b.lat) < 0.00055 && Math.abs(a.lng - b.lng) < 0.0007;
-  return extras.filter((e) => !official.some((o) => o.kind === e.kind && near(o, e)));
 }

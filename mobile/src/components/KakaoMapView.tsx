@@ -6,7 +6,7 @@ import { StyleSheet, Text, View } from "react-native";
 import { WebView, type WebViewMessageEvent } from "react-native-webview";
 import { WEB_ORIGIN } from "../lib/config";
 import { color } from "../lib/theme";
-import { kinds as K, type types as T } from "../shared";
+import { kakaoPlaces as KP, kinds as K, type types as T } from "../shared";
 
 const KAKAO_KEY = process.env.EXPO_PUBLIC_KAKAO_JS_KEY ?? "";
 
@@ -43,6 +43,10 @@ interface Props {
 }
 export interface KakaoMapHandle {
   relayout: () => void;
+  /** 장소 검색(집·직장·역) — 기준점은 정렬 힌트. 지도가 없으면 빈 목록 */
+  searchPlaces: (query: string, center: { lat: number; lng: number }) => Promise<KP.PlaceHit[]>;
+  /** 화면 영역 안 다함께돌봄센터 등 (카카오 장소 검색 보강) */
+  loadExtras: (bounds: T.Bounds) => Promise<T.Facility[]>;
 }
 
 const HTML = (key: string, c: { lat: number; lng: number }) => `<!doctype html><html><head>
@@ -60,7 +64,7 @@ html,body,#map{margin:0;padding:0;width:100%;height:100%;background:#f5f5f4}
 var post=function(m){window.ReactNativeWebView.postMessage(JSON.stringify(m))};
 window.onerror=function(msg){post({type:"error",message:String(msg)})};
 var s=document.createElement("script");
-s.src="https://dapi.kakao.com/v2/maps/sdk.js?appkey=${key}&autoload=false";
+s.src="https://dapi.kakao.com/v2/maps/sdk.js?appkey=${key}&libraries=services&autoload=false";
 s.onerror=function(){post({type:"error",message:"카카오 지도를 불러오지 못했어요"})};
 s.onload=function(){kakao.maps.load(init)};
 document.head.appendChild(s);
@@ -101,7 +105,24 @@ window.__map={
     if(pickHandler){kakao.maps.event.removeListener(map,"click",pickHandler);pickHandler=null}
     if(on){pickHandler=function(e){post({type:"pick",lat:e.latLng.getLat(),lng:e.latLng.getLng()})};kakao.maps.event.addListener(map,"click",pickHandler)}
   },
-  relayout:function(){map.relayout();if(sel)map.setCenter(new kakao.maps.LatLng(sel.lat,sel.lng))}
+  relayout:function(){map.relayout();if(sel)map.setCenter(new kakao.maps.LatLng(sel.lat,sel.lng))},
+  // 장소 검색 (웹 lib/kakao·lib/extras 와 같은 호출). 결과 칸만 앱으로 넘기고 변환은 앱(lib/kakaoPlaces)이 한다
+  search:function(id,query,o){
+    var ps=new kakao.maps.services.Places(),acc=[];
+    var pick=function(d){return{id:d.id,place_name:d.place_name,category_name:d.category_name,road_address_name:d.road_address_name,address_name:d.address_name,phone:d.phone,place_url:d.place_url,x:d.x,y:d.y}};
+    var done=function(){post({type:"search",id:id,docs:acc})};
+    var opt=o.bounds?{size:15,bounds:new kakao.maps.LatLngBounds(new kakao.maps.LatLng(o.bounds.swLat,o.bounds.swLng),new kakao.maps.LatLng(o.bounds.neLat,o.bounds.neLng))}
+      :{location:new kakao.maps.LatLng(o.lat,o.lng),sort:kakao.maps.services.SortBy.ACCURACY};
+    var go=function(page){
+      opt.page=page;
+      ps.keywordSearch(query,function(data,status,pg){
+        if(status!==kakao.maps.services.Status.OK)return done();
+        acc=acc.concat(data.map(pick));
+        if(o.pages&&pg.current<pg.last&&page<o.pages)go(page+1);else done();
+      },opt);
+    };
+    go(1);
+  }
 };
 </script></body></html>`;
 
@@ -116,7 +137,39 @@ export const KakaoMapView = forwardRef<KakaoMapHandle, Props>(function KakaoMapV
   cb.current = p;
   const run = (js: string) => web.current?.injectJavaScript(`try{${js}}catch(e){};true;`);
 
-  useImperativeHandle(ref, () => ({ relayout: () => run("window.__map&&__map.relayout()") }), []);
+  // 검색 요청 ↔ 응답 짝 (WebView 메시지는 비동기)
+  const pending = useRef(new Map<number, (docs: KP.KakaoDoc[]) => void>());
+  const seq = useRef(0);
+  const readyRef = useRef(false);
+  readyRef.current = ready;
+  const search = (query: string, o: object) =>
+    new Promise<KP.KakaoDoc[]>((resolve) => {
+      if (!readyRef.current) return resolve([]);
+      const id = ++seq.current;
+      pending.current.set(id, resolve);
+      setTimeout(() => pending.current.delete(id) && resolve([]), 10_000);
+      run(`__map.search(${id},${JSON.stringify(query)},${JSON.stringify(o)})`);
+    });
+  const extrasCache = useRef(new Map<string, T.Facility[]>());
+
+  useImperativeHandle(
+    ref,
+    () => ({
+      relayout: () => run("window.__map&&__map.relayout()"),
+      searchPlaces: async (query, c) => KP.toPlaceHits(await search(query, { lat: c.lat, lng: c.lng })),
+      loadExtras: async (b) => {
+        const key = KP.extrasKey(b);
+        const hit = extrasCache.current.get(key);
+        if (hit) return hit;
+        const results = await Promise.all(KP.EXTRA_SEARCHES.map((s) => search(s.keyword, { bounds: b, pages: KP.EXTRA_MAX_PAGES })));
+        const list = KP.extrasFromDocs(results);
+        extrasCache.current.set(key, list);
+        return list;
+      },
+    }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [],
+  );
 
   useEffect(() => {
     if (ready) run(`__map.pins(${JSON.stringify(p.pins)},${JSON.stringify(p.selectedId)})`);
@@ -142,7 +195,10 @@ export const KakaoMapView = forwardRef<KakaoMapHandle, Props>(function KakaoMapV
       else if (m.type === "bounds") cb.current.onBounds(m.bounds, m.level);
       else if (m.type === "select") cb.current.onSelect(m.id);
       else if (m.type === "pick") cb.current.onPick({ lat: m.lat, lng: m.lng });
-      else if (m.type === "error") setError(String(m.message));
+      else if (m.type === "search") {
+        pending.current.get(m.id)?.(m.docs);
+        pending.current.delete(m.id);
+      } else if (m.type === "error") setError(String(m.message));
     } catch {
       /* 무시 */
     }

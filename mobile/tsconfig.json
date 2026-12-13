@@ -26,6 +26,9 @@
       ],
       "zod": [
         "./node_modules/zod"
+      ],
+      "@careos/data/*": [
+        "./../data/*"
       ]
     }
   },

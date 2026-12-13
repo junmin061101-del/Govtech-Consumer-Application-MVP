@@ -13,6 +13,7 @@
 >
 > F1 확인 (2026-12-13): 새 계정 개발 로그인 → 회원가입(약관·아이 만 3세·동작구 상도1동) → 가입 뒤 토큰을 새로 받아 바로 5탭 → 내 정보에 새 프로필 · 로그아웃 → 계정 찾기(재설정 메일 발송·아이디 찾기 탭) · 이메일·비밀번호 로그인.
 > F2-1 확인 (2026-12-13): 지도 탭에 카카오 지도(JS 키·웹 도메인) → 관심 동(회현동) 반경 도보 10분 시설 5곳 핀·목록 · 핀 누르면 시트 77% + 상세 표, 지도는 시트 위 영역에 맞춰 선택 시설을 가운데로 · 닫기 38% · 손잡이 끌어 92%·22% · '지도에서 위치 찍기' → 그 위치 반경으로 새 영역 조회·재검색.
+> F2-2·3 확인 (2026-12-13): 조건 바(만 3세 → '조건이 바뀌었어요' → 검색 8곳) · 장소 검색('coex' → 코엑스 반경 3곳) · 내 위치(Google API 에뮬레이터 careos-g, 권한·정확도 허용 → 상도1동 13곳, 끄기로 관심 동 복귀) · 상세(빈자리·요청 시간대·정보 표·신청 단계·링크) · 빈자리 알림 등록 · 비교 2곳(★ 표) · 리뷰 별점 5·태그 등록(닉네임 가림·실시간 반영).
 >
 > 웹 출처는 화면 파일을 적었다. 서버 API는 모두 그대로 쓴다 (Bearer 토큰).
 
@@ -27,7 +28,7 @@
 | C-06 | 이용 통계 이벤트 (수요 이벤트 `/api/events`, Analytics) | `lib/logEvent.ts`, `lib/events.ts` | N (Analytics는 앱 SDK, 광고 신호 끔 유지) | F0/F7 | ⬜ |
 | C-07 | 디자인 토큰 (emerald·stone, 모서리 20, 그림자, 글꼴·숫자 글꼴), 아이콘 | `globals.css`, `lib/ui.ts`, `icons.tsx` | N (NativeWind 토큰 + 같은 아이콘 SVG) | F0 | 🟡 토큰·공통 조각 (아이콘은 탭만) |
 | C-08 | 지역 목록 (시·도 → 시·군·구 → 행정동, 전국 3,132동) | `lib/regions.ts`, `RegionPicker.tsx`, `/api/regions` | N | F1 | ✅ 에뮬레이터 |
-| C-09 | 현재 위치 (권한·오류 안내) | `useCurrentLocation.ts`, `/api/regions/locate` | N (expo-location) | F2 | ⬜ |
+| C-09 | 현재 위치 (권한·오류 안내) | `useCurrentLocation.ts`, `/api/regions/locate` | N (expo-location) | F2 | ✅ expo-location, 보통 정확도 10초 → GPS 15초, 좌표 저장 안 함 (Google Play 서비스 필요 — 에뮬레이터는 careos-g) |
 | C-10 | App Check (웹 reCAPTCHA) | `lib/firebase.ts` | N (Play Integrity·App Attest) | F7 | 🔒 |
 | C-11 | 딥링크 (재설정 메일·공유 링크 → 앱 화면) | — (웹 주소) | N (유니버설·앱 링크) | F7 | ⬜ |
 
@@ -45,21 +46,21 @@
 ## 2. 지도 (`/`)
 | ID | 기능 | 웹 출처 | 방식 | 단계 | 상태 |
 |---|---|---|---|---|---|
-| M-01 | 카카오 지도 표시, 이동·확대·축소, 화면 영역 시설만 조회 (0.02° 격자, CDN 캐시) | `KakaoMap.tsx`, `app/page.tsx`, `/api/facilities` | **결정: 네이티브 SDK 우선 / JS 지도(N+W) 비교** | F2 | 🟡 JS 지도(WebView)로 동작 · 네이티브 SDK 비교는 앱 키 발급 후 |
+| M-01 | 카카오 지도 표시, 이동·확대·축소, 화면 영역 시설만 조회 (0.02° 격자, CDN 캐시) | `KakaoMap.tsx`, `app/page.tsx`, `/api/facilities` | **결정: 네이티브 SDK 우선 / JS 지도(N+W) 비교** | F2 | 🟡 JS 지도(WebView)로 동작 · 네이티브 SDK 는 ARM 기기에서만 실행 → 실기기 비교 대기 (명세 §3.5.1) |
 | M-02 | 시설 마커·선택 강조·다수 마커 (클러스터) | `KakaoMap.tsx` | 같음 | F2 | 🟡 핀·선택 강조 ✅ · 클러스터 미정 |
-| M-03 | 유치원·지역아동센터 등 카카오 장소 검색 보강 (가까이 볼 때만) | `lib/extras.ts`, `lib/kakao.ts` | N (카카오 로컬 REST) | F2 | ⬜ |
-| M-04 | 조건: 아이 나이(만 0~8세) · 요일·시간대 · 이동 범위(도보 분) · 시설 종류(여러 개) | `FilterBar.tsx` | N | F2 | ⬜ |
-| M-05 | 기준 위치: 관심 지역 · 내 위치 · 장소 검색(역·건물) · 지도에서 찍기 · 초록 원 범위 | `FilterBar.tsx`, `app/page.tsx` | N | F2 | 🟡 관심 지역·지도에서 찍기·초록 원 ✅ · 내 위치·장소 검색은 F2-2 |
-| M-06 | 조건 바뀜 안내 → 검색 · 조건 창 접기 | `FilterBar.tsx` | N | F2 | ⬜ |
+| M-03 | 유치원·지역아동센터 등 카카오 장소 검색 보강 (가까이 볼 때만) | `lib/extras.ts`, `lib/kakao.ts` | N (카카오 로컬 REST) | F2 | ✅ 지도 WebView 안 카카오 검색 + 공유 lib/kakaoPlaces |
+| M-04 | 조건: 아이 나이(만 0~8세) · 요일·시간대 · 이동 범위(도보 분) · 시설 종류(여러 개) | `FilterBar.tsx` | N | F2 | ✅ |
+| M-05 | 기준 위치: 관심 지역 · 내 위치 · 장소 검색(역·건물) · 지도에서 찍기 · 초록 원 범위 | `FilterBar.tsx`, `app/page.tsx` | N | F2 | ✅ |
+| M-06 | 조건 바뀜 안내 → 검색 · 조건 창 접기 | `FilterBar.tsx` | N | F2 | ✅ |
 | M-07 | 결과 목록 (끌어 올리는 시트, 높이 단계) · 일치 배지 · 정보 없음 표시 | `ResultPanel.tsx`, `lib/filter.ts`, `lib/status.ts` | N | F2 | ✅ |
 | M-08 | 결과 없음 → 범위 넓혀 다시 찾기(단계별) · 두 시설 이어 맡기기(조합) | `lib/widen.ts`, `lib/combos.ts`, `ResultPanel.tsx` | N | F2 | 🟡 넓히기·조합 화면 ✅ (에뮬레이터는 결과 있는 경우만 확인) |
-| M-09 | 시설 상세: 정보·정원·현원·빈자리(추정)·운영·연락·홈페이지 | `ResultPanel.tsx FacilityDetail`, `lib/facilityFacts.ts` | N | F2 | 🟡 요약 헤더·정보 표 ✅ · 전화·홈페이지·길찾기는 F2-3 |
-| M-10 | 시설 상세: 신청 방법 안내(아이사랑 절차·준비 서류) | `lib/applyGuide.ts`, `lib/isarang.ts` | N | F2 | ⬜ |
-| M-11 | 시설 상세: 리뷰(별점·글, 내 리뷰) · 블로그 후기 · 후기 링크 | `Reviews.tsx`, `BlogPosts.tsx`, `lib/reviewLinks.ts`, `/api/reviews/blog` | N (리뷰는 Firestore 직접 → 같은 규칙) | F2 | ⬜ |
-| M-12 | 시설 비교 (최대 개수, 담기·비우기·비교 시트) | `CompareSheet.tsx`, `lib/facilityFacts.ts` | N | F2 | ⬜ |
-| M-13 | 빈자리 알림 받기 (시설·조건, 알림 받을 동) | `AlertSheet.tsx`, `/api/alerts` | N | F2 | ⬜ |
-| M-14 | 'AI와 함께 신청하기' → AI 상담 핸드오프 (대상 정보) | `agentHref` | N | F2/F4 | ⬜ |
-| M-15 | 지도 홈 '우리 가족 맞춤 혜택' 요약 | `HomeBenefits.tsx` | N | F3 | ⬜ |
+| M-09 | 시설 상세: 정보·정원·현원·빈자리(추정)·운영·연락·홈페이지 | `ResultPanel.tsx FacilityDetail`, `lib/facilityFacts.ts` | N | F2 | ✅ |
+| M-10 | 시설 상세: 신청 방법 안내(아이사랑 절차·준비 서류) | `lib/applyGuide.ts`, `lib/isarang.ts` | N | F2 | ✅ 단계·서류(lib/facilityFacts applySteps 공유) |
+| M-11 | 시설 상세: 리뷰(별점·글, 내 리뷰) · 블로그 후기 · 후기 링크 | `Reviews.tsx`, `BlogPosts.tsx`, `lib/reviewLinks.ts`, `/api/reviews/blog` | N (리뷰는 Firestore 직접 → 같은 규칙) | F2 | ✅ 리뷰 Firestore(같은 규칙) · 블로그 · 후기 링크 |
+| M-12 | 시설 비교 (최대 개수, 담기·비우기·비교 시트) | `CompareSheet.tsx`, `lib/facilityFacts.ts` | N | F2 | ✅ |
+| M-13 | 빈자리 알림 받기 (시설·조건, 알림 받을 동) | `AlertSheet.tsx`, `/api/alerts` | N | F2 | ✅ |
+| M-14 | 'AI와 함께 신청하기' → AI 상담 핸드오프 (대상 정보) | `agentHref` | N | F2/F4 | 🟡 AI 상담 탭으로 대상 전달 · 받는 화면은 F4 |
+| M-15 | 지도 홈 '우리 가족 맞춤 혜택' 요약 | `HomeBenefits.tsx` | N | F3 | 🟡 요약 카드 연결 · 에뮬레이터 혜택 데이터 없어 숨김 상태만 확인 |
 | M-16 | 검색·넓히기·결과 없음 수요 이벤트 | `lib/events.ts`, `/api/events` | N | F2 | ✅ |
 
 ## 3. 혜택 (`/benefits`)

@@ -14,7 +14,7 @@ import Reviews from "./Reviews";
 import BlogPosts from "./BlogPosts";
 import { reviewLinks } from "@/lib/reviewLinks";
 
-import { facts, features, fmtDist, MAX_COMPARE, weekdayHours } from "@/lib/facilityFacts";
+import { applySteps, facts, features, fmtDist, MAX_COMPARE, weekdayHours } from "@/lib/facilityFacts";
 
 /** 비교 담기 상태 (지도 홈이 갖고 있고 목록·상세가 같이 쓴다) */
 export interface CompareState {
@@ -244,32 +244,6 @@ function ComboList({ combos, onSelect }: { combos: Combo[]; onSelect: (id: strin
       <p className="text-xs text-stone-500">이동은 보호자가 맡는다고 가정했어요. 두 시설 모두 운영 시간을 꼭 확인해 주세요.</p>
     </div>
   );
-}
-
-/** 시설 종류별 신청 단계와 준비 서류 (상세의 단계 가이드) */
-function applySteps(f: Facility): { steps: string[]; docs: string[] } {
-  if (f.kind === "daycare") {
-    return {
-      steps: [
-        "아이사랑에 로그인해요 (간편인증·인증서·아이디)",
-        "등록대기 아동등록으로 아이를 먼저 등록해요",
-        `등록대기 신청에서 '${f.name}'을(를) 검색해 신청해요`,
-        "우선순위(맞벌이·다자녀 등)를 고르고 증빙을 확인해요",
-        "신청현황에서 대기 순번을 확인하고, 자리가 나면 연락을 받아요",
-      ],
-      docs: ["보호자 본인 인증", "맞벌이: 부모 각각 재직·사업 증빙", "다자녀·형제 재원: 가족관계 서류", "수급·차상위·한부모·장애: 해당 증명"],
-    };
-  }
-  if (f.kind === "kindergarten") {
-    return {
-      steps: ["처음학교로에 로그인해요", `'${f.name}' 모집 요강과 일정을 확인해요`, "기간 안에 일반·우선모집을 신청해요", "선발 결과를 확인하고 등록해요"],
-      docs: ["보호자 본인 인증", "우선모집 대상이면 해당 증빙"],
-    };
-  }
-  return {
-    steps: ["시설에 전화로 이용 대상·자리 여부를 물어요", "방문 상담 일정을 잡아요", "시설 안내에 따라 이용 신청서를 내요"],
-    docs: ["시설에서 안내하는 서류 (대상 확인용 증빙 등)"],
-  };
 }
 
 export function FacilityDetail({

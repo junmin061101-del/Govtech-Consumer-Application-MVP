@@ -64,9 +64,10 @@ export function CheckRow({ checked, onToggle, children }: { checked: boolean; on
   );
 }
 /** 칩 (웹 chip: 선택 = stone-900 잉크, 아니면 흰 바탕 stone-200 테두리) */
-export function Chip({ label, on, onPress, sm }: { label: string; on: boolean; onPress: () => void; sm?: boolean }) {
+export function Chip({ label, on, onPress, sm, dot }: { label: string; on: boolean; onPress: () => void; sm?: boolean; /** 앞에 붙는 색 점 (시설 종류) */ dot?: string }) {
   return (
-    <Pressable accessibilityRole="button" accessibilityState={{ selected: on }} onPress={onPress} style={[cs.chip, sm && { height: size.chipSm, paddingHorizontal: 12 }, on && cs.chipOn]}>
+    <Pressable accessibilityRole="button" accessibilityState={{ selected: on }} onPress={onPress} style={[cs.chip, sm && { height: size.chipSm, paddingHorizontal: 12 }, on && cs.chipOn, dot ? { flexDirection: "row", alignItems: "center", gap: 6 } : null]}>
+      {dot ? <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: dot }} /> : null}
       <Text style={[cs.chipText, sm && { fontSize: 13 }, on && { color: "#fff" }]}>{label}</Text>
     </Pressable>
   );

@@ -11,6 +11,7 @@ export const PROJECT_ID = env.EXPO_PUBLIC_FIREBASE_PROJECT_ID ?? "demo-careos";
 /** 서버 주소: 운영은 Hosting(/api 가 Functions 로), 개발은 Functions 에뮬레이터 */
 export const API_BASE = env.EXPO_PUBLIC_API_BASE ?? (USE_EMULATORS ? `http://${host}:5001/${PROJECT_ID}/asia-northeast3/api` : "https://careos-dev-1103174.web.app");
 export const AUTH_EMULATOR = env.EXPO_PUBLIC_AUTH_EMULATOR ?? `http://${host}:9099`;
+export const FIRESTORE_EMULATOR = { host, port: 8080 };
 
 export const FIREBASE_CONFIG = {
   apiKey: env.EXPO_PUBLIC_FIREBASE_API_KEY ?? "demo-api-key",

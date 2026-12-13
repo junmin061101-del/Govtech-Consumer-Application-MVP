@@ -35,4 +35,10 @@ if ! avdmanager list avd 2>/dev/null | grep -q "Name: careos$"; then
   # 2코어·7GB 개발 컨테이너에 맞춘 설정 (Google 서비스 없는 가벼운 자동 시험용 이미지 ATD — google_apis 이미지는 CPU 부족으로 시스템이 죽었다)
   printf "hw.ramSize=2048\nvm.heapSize=256\nhw.keyboard=yes\nhw.gpu.enabled=yes\nhw.gpu.mode=swiftshader_indirect\n" >> "$ANDROID_AVD_HOME/careos.avd/config.ini"
 fi
+# 위치처럼 Google Play 서비스가 필요한 기능 확인용 (선택: CAREOS_GOOGLE_AVD=1). 실행은 CAREOS_AVD=careos-g bash scripts/android-run.sh
+if [ "${CAREOS_GOOGLE_AVD:-0}" = "1" ] && ! avdmanager list avd 2>/dev/null | grep -q "Name: careos-g$"; then
+  sdkmanager --install "system-images;android-36;google_atd;x86_64" >/dev/null
+  echo no | avdmanager create avd -n careos-g -k "system-images;android-36;google_atd;x86_64" -d pixel_6 >/dev/null
+  printf "hw.ramSize=2048\nvm.heapSize=256\nhw.keyboard=yes\nhw.gpu.enabled=yes\nhw.gpu.mode=swiftshader_indirect\n" >> "$ANDROID_AVD_HOME/careos-g.avd/config.ini"
+fi
 echo "완료: source scripts/android-env.sh 후 사용"

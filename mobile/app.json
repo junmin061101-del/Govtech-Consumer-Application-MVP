@@ -42,7 +42,15 @@
     },
     "plugins": [
       "react-native-quick-crypto",
-      "expo-router"
+      "expo-router",
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "내 위치 근처의 돌봄 시설과 동네를 찾을 때만 위치를 사용해요. 좌표는 저장하지 않아요.",
+          "isAndroidBackgroundLocationEnabled": false,
+          "isIosBackgroundLocationEnabled": false
+        }
+      ]
     ],
     "scheme": "careos"
   }

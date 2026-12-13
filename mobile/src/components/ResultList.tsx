@@ -31,7 +31,7 @@ export function StatusBadge({ facility, compact = false }: { facility: T.Facilit
   );
 }
 
-function CompareToggle({ id, compare }: { id: string; compare?: CompareState }) {
+export function CompareToggle({ id, compare }: { id: string; compare?: CompareState }) {
   if (!compare) return null;
   const on = compare.ids.includes(id);
   const full = !on && compare.ids.length >= FF.MAX_COMPARE;

@@ -3,6 +3,7 @@
 import type { Facility, FacilityKind } from "@/lib/types";
 import { seoulKiumCenter, seoulLocalCenter } from "./seoulCareCenter";
 import { childcareSheet } from "./childcareSheet";
+import { childcareCpms } from "./childcareCpms";
 import { seoulChildcare } from "./seoulChildcare";
 import { seoulKindergarten } from "./seoulKindergarten";
 
@@ -18,6 +19,10 @@ export interface SourceRun {
   sample?: boolean;
   /** 입력 지문 (같은 원본이면 다음 회차에 건너뛰기용, 목록표에 저장) */
   fingerprint?: string;
+  /** 다른 소스의 예전 시설 ID → 이 소스의 ID (리뷰·빈자리 알림·신청 작업을 새 ID 로 옮긴다) */
+  aliases?: Record<string, string>;
+  /** 이 소스가 대신하는 소스. complete 인 회차에 그 소스 자료를 정리한다 */
+  supersedes?: string;
 }
 
 export interface FacilitySource {
@@ -42,7 +47,9 @@ function pending(id: string, kind: FacilityKind, label: string, todo: string): F
 export const SOURCES: FacilitySource[] = [
   // 서울 어린이집 (CHILDCARE_CPMS_KEY 가 있으면 어린이집정보공개포털로 입소대기 등 보강)
   seoulChildcare,
-  // 서울 밖 어린이집: 어린이집정보공개포털 기본정보 SHEET (월 1회, data/childcare_YYYYMMDD_compressed.zip). 같은 원본이면 건너뛴다
+  // 서울 밖 어린이집: 정보공개포털 API (CHILDCARE_CPMS_KEY 있으면 매일, 시설코드·입소대기 포함) → 없으면 월 1회 SHEET(CSV)
+  childcareCpms,
+  // 키가 없을 때만 실제로 쓰인다 (키가 있으면 아래에서 건너뛴다)
   childcareSheet,
   // 유치원: 서울시 유치원 일반현황(childSchoolInfo) + 카카오 주소 → 좌표
   seoulKindergarten,

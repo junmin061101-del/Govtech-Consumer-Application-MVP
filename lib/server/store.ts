@@ -34,7 +34,8 @@ export interface Tx {
 /** 메모리 저장소와 테스트가 쓰는 조건 판정 (Firestore 의미와 같게) */
 export function matches(doc: Doc, where: Where[]): boolean {
   return where.every(([field, op, value]) => {
-    const v = doc[field] ?? null;
+    // Firestore 처럼 "target.facilityId" 같은 점 경로도 읽는다
+    const v = (field.includes(".") ? field.split(".").reduce<unknown>((o, k) => (o as Record<string, unknown> | null)?.[k], doc) : doc[field]) ?? null;
     switch (op) {
       case "==":
         return v === value;

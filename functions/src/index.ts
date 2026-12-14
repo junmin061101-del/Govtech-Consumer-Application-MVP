@@ -27,9 +27,10 @@ const S = {
   //       (없는 비밀값을 연결하면 배포가 실패한다. 연결 전에는 블로그 검색이 503 '아직 연결되지 않았어요')
   // NAVER_API_HUB_CLIENT_ID: defineSecret("NAVER_API_HUB_CLIENT_ID"),
   // NAVER_API_HUB_CLIENT_SECRET: defineSecret("NAVER_API_HUB_CLIENT_SECRET"),
-  // 어린이집 기본정보 API cpmsapi030 (어린이집정보공개포털 승인 심사 중) — 서울 어린이집 입소대기 등 보강용. 승인되면
-  //   firebase functions:secrets:set CHILDCARE_CPMS_KEY --project dev  → 아래 줄을 켜고 배포 (그 전엔 서울시 자료만 쓴다)
-  // CHILDCARE_CPMS_KEY: defineSecret("CHILDCARE_CPMS_KEY"),
+  // 어린이집 기본정보 API cpmsapi030 (어린이집정보공개포털 운영계정 승인 2026-12-14 ~ 2027-12-14, 일 1,000건)
+  //   전국(서울 밖 231개 시군구) 매일 수집 + 서울 25개 구 입소대기 보강 = 하루 약 256회.
+  //   배포 전에 반드시: firebase functions:secrets:set CHILDCARE_CPMS_KEY --project dev  (없으면 배포가 실패한다)
+  CHILDCARE_CPMS_KEY: defineSecret("CHILDCARE_CPMS_KEY"),
 };
 const ALL = Object.values(S);
 

@@ -122,6 +122,22 @@ export async function syncFacilities(sources: FacilitySource[] = SOURCES, now = 
         }
       }
     }
+    // 다른 소스를 대신하는 소스(정보공개포털 API ← CSV): 예전 ID 에 걸린 리뷰·빈자리 알림·신청 작업을 새 ID 로 옮기고,
+    // 이번에 받은 시군구(전부 받았으면 전체)의 예전 자료를 지운다. 못 받은 시군구는 예전 자료를 그대로 둔다
+    if (run.supersedes) {
+      const old = await s.list<StoredFacility>(FACILITIES, [["source", "==", run.supersedes]]);
+      const gone = old.filter((d) => run.complete || okParts.has(String(d.sigunguCode ?? "")));
+      if (run.aliases) await migrateFacilityIds(Object.fromEntries(gone.flatMap((d) => (run.aliases![d.id] ? [[d.id, run.aliases![d.id]]] : []))));
+      for (const d of gone) await s.delete(FACILITIES, d.id);
+      if (gone.length) {
+        const om = await readManifest(run.supersedes);
+        if (om) {
+          for (const d of gone) om.entries.delete(d.id);
+          await writeManifest(run.supersedes, om.entries, startedAt, om.meta.fingerprint, om.meta.chunks);
+        }
+      }
+      removed += gone.length;
+    }
     // 건너뛴 회차(입력 그대로)는 목록표도 그대로 둔다
     if (!(run.partial && located.length === 0)) await writeManifest(src.id, next, startedAt, run.fingerprint, manifest?.meta.chunks ?? 0);
 
@@ -132,6 +148,36 @@ export async function syncFacilities(sources: FacilitySource[] = SOURCES, now = 
   report.finishedAt = new Date().toISOString();
   await s.set(META, "latest", report as unknown as Record<string, unknown>);
   return report;
+}
+
+/**
+ * 시설 ID 가 바뀔 때(CSV 해시 → 공식 시설코드) 그 시설을 가리키는 기록을 새 ID 로 옮긴다.
+ * 시설 리뷰(문서 ID = 시설ID_uid) · 시설 빈자리 알림 · 신청 작업(시설 대상). 개인정보 내용은 바꾸지 않는다.
+ */
+export async function migrateFacilityIds(map: Record<string, string>): Promise<{ reviews: number; alerts: number; tasks: number }> {
+  const s = store();
+  const out = { reviews: 0, alerts: 0, tasks: 0 };
+  for (const [from, to] of Object.entries(map)) {
+    if (!from || !to || from === to) continue;
+    for (const r of await s.list<Record<string, unknown>>("reviews", [["facilityId", "==", from]])) {
+      const { id, ...rest } = r as { id: string } & Record<string, unknown>;
+      await s.set("reviews", `${to}_${String(rest.uid)}`, { ...rest, facilityId: to });
+      await s.delete("reviews", id);
+      out.reviews++;
+    }
+    for (const a of await s.list<Record<string, unknown>>("vacancy_alerts", [["target.facilityId", "==", from]])) {
+      const { id, ...rest } = a as { id: string; target: Record<string, unknown> } & Record<string, unknown>;
+      await s.set("vacancy_alerts", id, { ...rest, target: { ...(rest.target as Record<string, unknown>), facilityId: to } });
+      out.alerts++;
+    }
+    for (const t of await s.list<Record<string, unknown>>("agent_tasks", [["target.id", "==", from]])) {
+      const { id, ...rest } = t as { id: string; target: Record<string, unknown> } & Record<string, unknown>;
+      if ((rest.target as { type?: string }).type !== "facility") continue;
+      await s.set("agent_tasks", id, { ...rest, target: { ...(rest.target as Record<string, unknown>), id: to } });
+      out.tasks++;
+    }
+  }
+  return out;
 }
 
 export async function lastSync(): Promise<SyncReport | null> {

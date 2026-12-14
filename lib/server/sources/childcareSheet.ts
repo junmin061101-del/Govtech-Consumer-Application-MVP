@@ -242,6 +242,8 @@ export function childcareSheetSource(deps: { load?: () => { text: string; asOf: 
     kind: "daycare",
     label: "전국 어린이집 (서울 밖, 월간 기본정보)",
     async run(): Promise<SourceRun> {
+      // 정보공개포털 API 키가 있으면 전국을 매일 API(childcare-cpms)로 받으므로 CSV 는 건너뛴다 (자료 정리는 API 소스가 한다)
+      if (!deps.load && process.env.CHILDCARE_CPMS_KEY?.trim()) return { facilities: [], parts: [{ key: "sheet", count: 0, skipped: "정보공개포털 API 사용 중" }], partial: true };
       let input: { text: string; asOf: string; fingerprint: string } | null;
       try {
         input = deps.load ? deps.load() : loadLatest();

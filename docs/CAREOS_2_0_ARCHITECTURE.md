@@ -41,7 +41,7 @@
  │        │                     ▲ 자체 수집 DB(services, facilities)만 조회 — 요청 때 원천 API 호출 없음 │
  │        │                     │                                                            │
  │        │   일 1회 배치: sources/gov24(11쪽 전량) · sources/bokjiro(캐시·100건/일) · ChildCareInfo │
- │        │   cpmsapi030(키 승인 후)                                                        │
+ │        │   cpmsapi030(운영계정 승인 2026-12-14, 전국 매일)                                 │
  │        │ 세션 쿠키 저장 금지                                                                   │
  └────────┼────────────────────────────────────────────────────────────────────────────────┘
           │ 비식별 이벤트만 (모든 이탈 지점)
@@ -105,7 +105,7 @@ bokjiro_cache/{key}  { xml, at }      bokjiro_quota/{api_day} { count }
 |---|---|---|
 | 보조금24·복지로 수집 | ✅ 키 승인·실호출 확인 (2026-12-08), `servicesSync` 배포 | 첫 정기 실행 04:30 KST → `sync_runs/services` |
 | gov24 응답 키 | ✅ 실응답으로 확정 (`fields.ts`, 실측 건수는 §8.1) | |
-| cpmsapi030 | 어린이집정보공개포털 키 (승인 심사 중) — **서울 어린이집 상세 보강용** | Secret `CHILDCARE_CPMS_KEY` 넣고 index.ts 주석 해제 → 입소대기·최신 현원 등 |
+| cpmsapi030 | 어린이집정보공개포털 운영계정 (2026-12-14~2027-12-14, 일 1,000건) — **전국 어린이집 매일 수집(서울 밖 227회) + 서울 입소대기 보강(25회)** | Secret `CHILDCARE_CPMS_KEY` (index.ts 연결됨 — 배포 전 `functions:secrets:set` 필수). 키 없으면 월 1회 CSV |
 | B2G 분리 저장소 | ✅ 코드 / ⏳ 인프라: `scripts/infra/careos-2.sh` 의 프로젝트 생성·IAM | 실행 후 `B2G_PROJECT_ID` |
 | 볼트 KEK | ✅ 코드 / ⏳ 인프라: 같은 스크립트의 KMS 키링·키·키 단위 IAM | 실행 후 `CAREOS_KMS_KEY` |
 | 네이티브 앱 + S1 스파이크 | ✅ RN(Expo) 세팅 / ⏳ 실기기: `cd mobile && npx expo run:android` (개발 빌드) | §5.4 Go/No-Go |
@@ -182,7 +182,11 @@ Cloud KMS KEK  projects/careos-dev-1103174/locations/asia-northeast3/keyRings/ca
 
 ### 8.5 어린이집 — 전국 (2026-12-09 정정: 앱은 전국용)
 
-- 서울: 열린데이터 ChildCareInfo (매일, 시설코드·반 정보). `CHILDCARE_CPMS_KEY` 가 오면 입소대기 등 보강.
+- 서울: 열린데이터 ChildCareInfo (매일, 시설코드·반 정보) + cpmsapi030 으로 입소대기 등 보강.
+- 서울 밖: cpmsapi030 시군구별 매일 (`lib/server/sources/childcareCpms.ts`, 시설 ID = 공식 시설코드). 2026-12-14 확인 2만 722곳.
+  - 지역 코드 예외: 용인·천안·포항은 시 코드, 제주·서귀포는 49xxx, 여주는 41730으로 부른다.
+  - 대구 군위·당진·계룡·증평은 API 결과가 없어 CSV 자료를 유지한다.
+  - CSV → API 첫 전환 때 CSV ID(해시)에 걸린 리뷰·빈자리 알림·신청 작업을 시설코드로 옮기고, 받은 시군구의 CSV 자료를 정리한다 (`migrateFacilityIds`).
 - 서울 밖: 어린이집정보공개포털 기본정보 SHEET (`data/childcare_YYYYMMDD_compressed.zip`, 월 1회) → `childcare-sheet` 소스 (§12).
 
 ## 9. 인프라 구성 (2026-12-08 적용)

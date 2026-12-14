@@ -23,6 +23,7 @@ import {
 } from "@/lib/agentChat";
 import BlogPosts from "@/components/BlogPosts";
 import EmailCompose from "@/components/EmailCompose";
+import { ApplyCardView, RecordCardView } from "@/components/CopilotCards";
 import IsarangGuideCard from "@/components/IsarangGuideCard";
 import TaskPanel from "@/components/TaskPanel";
 import { canCaptureScreen, IMAGE_ACCEPT, PDF_ACCEPT, shotFromDataUrl, shotFromFile, shotFromScreen, type Shot } from "@/lib/capture";
@@ -400,7 +401,11 @@ export default function AgentChat({ variant = "page", actions }: { variant?: Age
           )}
 
           {view.map((v) =>
-            v.kind === "point" ? (
+            v.kind === "apply" ? (
+              <ApplyCardView key={v.key} card={v.apply!} />
+            ) : v.kind === "record" ? (
+              <RecordCardView key={v.key} card={v.record!} />
+            ) : v.kind === "point" ? (
               <p key={v.key} className="px-1 text-[12px] font-semibold text-emerald-700">
                 아이사랑 화면에 &lsquo;{v.text}&rsquo; 표시
                 {!extInstalled && <span className="text-stone-400"> (PC 확장 프로그램을 설치하면 화면에 테두리로 보여요)</span>}

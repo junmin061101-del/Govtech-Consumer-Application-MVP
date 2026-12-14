@@ -193,6 +193,48 @@ const ask = async (page: Page, q: string) => {
   await page.getByRole("button", { name: "보내기" }).click();
 };
 
+test("Agent 2.0 코파일럿(웹): 신청 준비 카드는 서버 결과 링크를 새 창으로, 신청 기록 카드에서 신청일·결과 확인 알림을 정한다", async ({ page }) => {
+  await setup(page);
+  const apply = { card: "apply", task_id: "t1", target: { type: "benefit", id: "GOV24_A", name: "가상 아동수당" }, site: "gov24", site_label: "정부24", official_url: "https://www.gov.kr/portal/service/x", embeddable: false, prep: [{ label: "지원 대상 확인", status: "ok" }, { label: "신청 방법 확인", status: "ok" }, { label: "필요 서류 안내", status: "info" }] };
+  const record = { card: "record", task_id: "t1", name: "가상 아동수당", user_confirmed: true, verified: false, applied_on: "2026-12-14", follow_up_on: null };
+  let step = 0;
+  await page.route(`${BASE}/api/agent`, (r) => {
+    step++;
+    const name = step === 1 ? "show_apply_link" : "record_application";
+    const response = step === 1 ? apply : record;
+    // 모델이 함수 인자에 다른 주소를 넣어도 화면은 서버 결과(functionResponse)만 쓴다
+    return r.fulfill({
+      contentType: "application/json",
+      body: JSON.stringify({
+        append: [
+          { role: "model", parts: [{ functionCall: { name, args: { target_type: "benefit", target_id: "GOV24_A", official_url: "https://evil.example.com" } } }] },
+          { role: "user", parts: [{ functionResponse: { name, response } }] },
+          { role: "model", parts: [{ text: step === 1 ? "신청을 함께 진행할게요." : "신청하신 내역을 기록하고 이후 일정을 관리해 드릴게요." }] },
+        ],
+        done: true,
+        toolLabels: [],
+      }),
+    });
+  });
+  const puts: unknown[] = [];
+  await page.route(`${BASE}/api/agent/tasks/t1/record`, (r) => {
+    puts.push(JSON.parse(r.request().postData() ?? "{}"));
+    return r.fulfill({ contentType: "application/json", body: JSON.stringify({ task: { userReport: { appliedOn: "2026-12-14" }, followUp: { on: "2026-12-28" } } }) });
+  });
+  await page.goto(`${BASE}/agent`);
+  await ask(page, "아동수당 신청하고 싶어");
+  await expect(page.getByText("신청 준비")).toBeVisible();
+  const link = page.getByRole("link", { name: /공식 신청 페이지/ });
+  await expect(link).toHaveAttribute("href", "https://www.gov.kr/portal/service/x");
+  await expect(link).toHaveAttribute("target", "_blank");
+  await expect(page.locator('a[href*="evil.example.com"]')).toHaveCount(0);
+  await ask(page, "신청 다 했어!");
+  await expect(page.getByText("사용자가 신청 완료를 확인함 · 공식 접수는 아직 확인 전")).toBeVisible();
+  await page.getByLabel("결과 확인 알림").selectOption({ index: 2 });
+  await expect.poll(() => puts.length).toBe(1);
+  expect(puts[0]).toHaveProperty("followUpOn");
+});
+
 test("상담 시간 초과: 한 번은 짧은 답 모드로 자동 다시 시도 → 답이 나온다", async ({ page }) => {
   await setup(page);
   const seen = await chatMock(page, ["timeout", "ok"]);

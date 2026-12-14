@@ -51,6 +51,18 @@ export function TaskPanel() {
   }, []);
   useEffect(load, [load]);
 
+  const record = async (t: TV.Task, json: Record<string, unknown>) => {
+    setBusy(t.id);
+    setError(null);
+    try {
+      await api(`/api/agent/tasks/${t.id}/record`, { method: "PUT", json });
+      load();
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(null);
+    }
+  };
   const act = async (t: TV.Task, event: Record<string, unknown>) => {
     setBusy(t.id);
     setError(null);
@@ -78,6 +90,9 @@ export function TaskPanel() {
             ...TV.taskActions(s).map((a) => ({ label: a.label, on: () => void act(t, a.event) })),
             ...(TV.hasPlan(s) ? [{ label: "준비 체크리스트", on: () => setOpenPlan((o) => (o === t.id ? null : t.id)) }] : []),
             ...(TV.canCancel(s) ? [{ label: "그만두기", on: () => void act(t, { type: "CANCEL" }) }] : []),
+            // Agent 2.0: 공식 사이트에서 직접 신청한 뒤 부모가 기록 (공식 접수 확인 아님)
+            ...(s === "HANDED_OFF" && !t.userReport ? [{ label: "신청을 마쳤어요", on: () => void record(t, { submitted: true }) }] : []),
+            ...(t.userReport ? [{ label: "기록 지우기", on: () => void record(t, { submitted: false }) }] : []),
           ];
           return (
             <View key={t.id} style={st.item}>
@@ -97,6 +112,7 @@ export function TaskPanel() {
                   </Pressable>
                 ))}
               </View>
+              {TV.reportLine(t) && <Text style={st.report}>{TV.reportLine(t)}</Text>}
               {openPlan === t.id && <PlanList taskId={t.id} />}
             </View>
           );
@@ -113,6 +129,7 @@ const st = StyleSheet.create({
   item: { borderRadius: radius.inset, backgroundColor: color.inset, padding: 12 },
   name: { flex: 1, fontSize: 14, fontWeight: "700", lineHeight: 19, color: color.ink },
   todo: { marginTop: 4, fontSize: 12, lineHeight: 18, color: color.sub },
+  report: { marginTop: 6, fontSize: 12, fontWeight: "600", color: color.primaryDark },
   btns: { marginTop: 8, flexDirection: "row", flexWrap: "wrap", gap: 6 },
   btn: { height: 32, borderRadius: 10, backgroundColor: color.inset, paddingHorizontal: 12, justifyContent: "center" },
   btnText: { fontSize: 12, fontWeight: "600", color: color.text },

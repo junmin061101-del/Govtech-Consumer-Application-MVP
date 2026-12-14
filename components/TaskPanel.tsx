@@ -6,7 +6,7 @@ import { useCallback, useEffect, useState } from "react";
 import { LinkIcon } from "@/components/icons";
 import { EXT_SITES, EXT_STATES, extSupportsSite, extVersion, FAMILY_FIELDS, linkTask, onFamilyAck, pushTaskState, sendFamily, useExtensionBridge, type FamilyValues } from "@/lib/extBridge";
 import { api, badge, card } from "@/lib/ui";
-import { canCancel, hasPlan, shownTasks, TASK_LABEL as LABEL, taskActions, type Plan, type Task } from "@/lib/taskView";
+import { canCancel, hasPlan, reportLine, shownTasks, TASK_LABEL as LABEL, taskActions, type Plan, type Task } from "@/lib/taskView";
 
 // 상태 문구·행동 버튼은 모바일 앱과 공유 (lib/taskView)
 
@@ -116,6 +116,18 @@ export default function TaskPanel() {
     for (const t of tasks ?? []) if (t.target.site in EXT_SITES) pushTaskState(t);
   }, [tasks]);
 
+  const record = async (t: Task, json: Record<string, unknown>) => {
+    setBusy(t.id);
+    setError(null);
+    try {
+      await api(`/api/agent/tasks/${t.id}/record`, { method: "PUT", json });
+      load();
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(null);
+    }
+  };
   const act = async (t: Task, event: Record<string, unknown>) => {
     setBusy(t.id);
     setError(null);
@@ -177,12 +189,24 @@ export default function TaskPanel() {
                     준비 체크리스트
                   </button>
                 )}
+                {/* Agent 2.0: 공식 사이트에서 직접 신청한 뒤 부모가 기록 (공식 접수 확인 아님) */}
+                {s === "HANDED_OFF" && !t.userReport && (
+                  <button type="button" disabled={busy === t.id} className={btn} onClick={() => record(t, { submitted: true })}>
+                    신청을 마쳤어요
+                  </button>
+                )}
+                {t.userReport && (
+                  <button type="button" disabled={busy === t.id} className={btn} onClick={() => record(t, { submitted: false })}>
+                    기록 지우기
+                  </button>
+                )}
                 {canCancel(s) && (
                   <button type="button" disabled={busy === t.id} className={btn} onClick={() => act(t, { type: "CANCEL" })}>
                     그만두기
                   </button>
                 )}
               </div>
+              {reportLine(t) && <p className="mt-1.5 text-[12px] font-semibold text-emerald-700">{reportLine(t)}</p>}
               {openPlan === t.id && <PlanList taskId={t.id} />}
               {openFamily === t.id && s === "EXECUTE" && <FamilyOnce taskId={t.id} />}
             </li>

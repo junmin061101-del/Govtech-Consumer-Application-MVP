@@ -1,0 +1,124 @@
+// Agent 2.0 코파일럿 카드 (예시 UI STEP 2·4) — 서버 도구 결과(show_apply_link·record_application)로만 그린다.
+// 신청 준비: 준비 항목 + '공식 신청 페이지 ›' → 허용된 사이트는 '신청 진행 중' 화면(공식 사이트 + 상담), 아니면 공식 브라우저.
+// 신청 기록: 부모가 확인한 신청 완료(공식 접수 확인 아님) · 신청일 기록 · 결과 확인 알림 설정 · 내 신청에서 관리.
+import { router } from "expo-router";
+import { useState } from "react";
+import { Pressable, StyleSheet, Text, View } from "react-native";
+import { api } from "../../lib/api";
+import { openWeb } from "../../lib/openWeb";
+import { color, radius } from "../../lib/theme";
+import { Select } from "../../ui/Select";
+import { applySites as AS } from "../../shared";
+import { bubble } from "./Cards";
+
+const MARK = { ok: "✓", check: "◯", info: "📄" } as const;
+
+/** 공식 신청 페이지 열기: 허용된 사이트는 앱 안 분할 화면, 아니면 공식 브라우저(앱 안 브라우저) */
+export function openApply(card: AS.ApplyCard) {
+  if (!card.official_url) return;
+  if (card.embeddable) {
+    router.push({ pathname: "/apply", params: { url: card.official_url, site: card.site, name: card.target.name, task: card.task_id ?? "" } });
+  } else {
+    void openWeb(card.official_url);
+  }
+}
+
+export function ApplyCardView({ card }: { card: AS.ApplyCard }) {
+  return (
+    <View style={[bubble, { gap: 10 }]}>
+      <View style={st.box}>
+        <Text style={st.boxTitle}>신청 준비</Text>
+        {card.prep.map((p) => (
+          <Text key={p.label} style={st.item}>
+            <Text style={{ color: p.status === "ok" ? color.primaryDark : color.muted }}>{MARK[p.status]} </Text>
+            {p.label}
+          </Text>
+        ))}
+        {card.official_url ? (
+          <Pressable accessibilityRole="link" accessibilityHint={card.embeddable ? "앱 안에서 공식 사이트와 상담을 함께 열어요" : "공식 사이트를 브라우저로 열어요"} onPress={() => openApply(card)} style={st.link}>
+            <Text style={{ fontSize: 16 }}>🌐</Text>
+            <View style={{ flex: 1 }}>
+              <Text style={st.linkTitle}>공식 신청 페이지</Text>
+              <Text style={st.linkSub}>
+                {card.site_label}
+                {card.embeddable ? "" : " · 브라우저로 열려요"}
+              </Text>
+            </View>
+            <Text style={{ fontSize: 18, color: color.ink }}>›</Text>
+          </Pressable>
+        ) : (
+          <Text style={st.linkSub}>공식 신청 페이지 주소를 찾지 못했어요. 담당 기관에 문의해 주세요.</Text>
+        )}
+      </View>
+      <Text style={st.fine}>로그인·입력·본인인증·제출은 공식 사이트에서 직접 해 주세요. CareOS 는 공식 사이트 화면을 보거나 입력하지 않아요.</Text>
+    </View>
+  );
+}
+
+const today = () => new Date(Date.now() + 9 * 3_600_000).toISOString().slice(0, 10);
+
+export function RecordCardView({ card, onManage }: { card: AS.RecordCard; onManage?: () => void }) {
+  const [appliedOn, setAppliedOn] = useState(card.applied_on);
+  const [followUpOn, setFollowUpOn] = useState(card.follow_up_on);
+  const [msg, setMsg] = useState<string | null>(null);
+  const put = async (json: Record<string, unknown>) => {
+    setMsg(null);
+    try {
+      const r = await api<{ task: { userReport: { appliedOn: string | null } | null; followUp: { on: string } | null } }>(`/api/agent/tasks/${card.task_id}/record`, { method: "PUT", json });
+      setAppliedOn(r.task.userReport?.appliedOn ?? null);
+      setFollowUpOn(r.task.followUp?.on ?? null);
+    } catch (e) {
+      setMsg((e as Error).message);
+    }
+  };
+  const base = appliedOn ?? today();
+  const dayOptions = Array.from({ length: 8 }, (_, i) => AS.addDays(today(), -i)).map((d, i) => ({ value: d, label: i === 0 ? `오늘 (${d.slice(5).replace("-", ".")})` : `${i}일 전 (${d.slice(5).replace("-", ".")})` }));
+  const followOptions = [
+    ...AS.FOLLOW_UP_DAYS.map((n) => ({ value: AS.addDays(base, n) < today() ? AS.addDays(today(), n) : AS.addDays(base, n), label: `${n}일 뒤` })),
+    ...(followUpOn ? [{ value: "", label: "알림 끄기" }] : []),
+  ];
+  return (
+    <View style={[bubble, { gap: 10 }]}>
+      <View style={st.box}>
+        <Text style={st.boxTitle}>✅ {card.name}</Text>
+        <Text style={st.linkSub}>{card.verified ? "공식 접수가 확인됐어요" : "사용자가 신청 완료를 확인함 · 공식 접수는 아직 확인 전"}</Text>
+        <View style={st.sep} />
+        <View style={st.actRow}>
+          <Text style={st.actLabel}>📅 신청일 기록</Text>
+          <Select label="신청일" value={appliedOn ?? ""} placeholder="날짜 고르기" options={dayOptions} onChange={(v) => void put({ appliedOn: v })} style={st.select} />
+        </View>
+        <View style={st.actRow}>
+          <Text style={st.actLabel}>🔔 결과 확인 알림 설정</Text>
+          <Select
+            label="결과 확인 알림"
+            value={followUpOn ?? ""}
+            placeholder="알림 받을 날"
+            options={followOptions.some((o) => o.value === followUpOn) || !followUpOn ? followOptions : [{ value: followUpOn, label: followUpOn }, ...followOptions]}
+            onChange={(v) => void put({ followUpOn: v || null })}
+            style={st.select}
+          />
+        </View>
+        <Pressable accessibilityRole="button" onPress={() => (onManage ? onManage() : router.push("/agent"))} style={st.actRow}>
+          <Text style={st.actLabel}>☰ 내 신청에서 관리</Text>
+          <Text style={{ color: color.faint }}>›</Text>
+        </Pressable>
+        {followUpOn && <Text style={st.fine}>{followUpOn.slice(5).replace("-", ".")}에 알림함(앱 알림을 켰다면 푸시)으로 결과 확인을 알려 드려요.</Text>}
+        {msg && <Text style={{ fontSize: 12, color: color.danger }}>{msg}</Text>}
+      </View>
+    </View>
+  );
+}
+
+const st = StyleSheet.create({
+  box: { gap: 8, borderRadius: radius.inset, borderWidth: 1, borderColor: color.line, padding: 14 },
+  boxTitle: { fontSize: 15, fontWeight: "700", color: color.ink },
+  item: { fontSize: 14, color: color.text },
+  link: { marginTop: 4, flexDirection: "row", alignItems: "center", gap: 10, borderTopWidth: 1, borderTopColor: color.inset, paddingTop: 10 },
+  linkTitle: { fontSize: 15, fontWeight: "700", color: color.ink },
+  linkSub: { fontSize: 12, color: color.muted },
+  fine: { fontSize: 11, lineHeight: 15, color: color.faint },
+  sep: { height: 1, backgroundColor: color.inset },
+  actRow: { flexDirection: "row", alignItems: "center", gap: 8, minHeight: 36 },
+  actLabel: { flex: 1, fontSize: 14, color: color.text },
+  select: { height: 36, minWidth: 128 },
+});

@@ -42,6 +42,8 @@ export default function RootLayout() {
         {["me/profile", "me/alerts", "me/inbox", "me/push", "me/account", "me/consents"].map((n) => (
           <Stack.Screen key={n} name={n} options={{ headerShown: false }} />
         ))}
+        {/* Agent 2.0 신청 진행 중 (공식 사이트 + AI 상담) */}
+        <Stack.Screen name="apply" options={{ headerShown: false }} />
         <Stack.Screen name="dev" options={{ title: "개발 메뉴" }} />
         <Stack.Screen name="spike/[site]" options={{ title: "S1 스파이크" }} />
         <Stack.Screen name="agent-browser" options={{ title: "신청 진행 중" }} />

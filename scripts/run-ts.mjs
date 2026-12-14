@@ -13,6 +13,8 @@ if (!entry) throw new Error("실행할 .ts 파일을 주세요");
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), "careos-run-"));
 const out = path.join(dir, "run.cjs");
 await build({ entryPoints: [path.resolve(entry)], outfile: out, bundle: true, platform: "node", target: "node22", format: "cjs", alias: { "@": root }, packages: "external", logLevel: "warning" });
-const r = spawnSync(process.execPath, [out, ...args], { stdio: "inherit", cwd: root });
+// 묶은 파일은 임시 폴더에 있으므로 패키지는 저장소의 node_modules 에서 찾게 한다
+const NODE_PATH = [path.join(root, "node_modules"), process.env.NODE_PATH].filter(Boolean).join(path.delimiter);
+const r = spawnSync(process.execPath, [out, ...args], { stdio: "inherit", cwd: root, env: { ...process.env, NODE_PATH } });
 fs.rmSync(dir, { recursive: true, force: true });
 process.exit(r.status ?? 1);

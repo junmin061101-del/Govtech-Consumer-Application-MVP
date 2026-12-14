@@ -4,14 +4,25 @@ install();
 
 import { Stack } from "expo-router";
 import { useEffect } from "react";
+import { Text, View } from "react-native";
 import { StatusBar } from "expo-status-bar";
 import { AuthProvider } from "../auth/AuthProvider";
+import { useAppUpdate } from "../lib/appUpdate";
 import { listenPushTaps } from "../lib/push";
 import { color } from "../lib/theme";
 
 export default function RootLayout() {
   // 알림을 누르면 그 화면으로
   useEffect(() => listenPushTaps(), []);
+  // 서버가 정한 최소 버전보다 낮으면 계속 쓰지 못하게 안내한다 (저장된 데이터·서버 규칙이 맞지 않을 수 있어서)
+  if (useAppUpdate() === "required") {
+    return (
+      <View style={{ flex: 1, alignItems: "center", justifyContent: "center", padding: 32, gap: 8, backgroundColor: color.surface }}>
+        <Text style={{ fontSize: 18, fontWeight: "800", color: color.ink }}>업데이트가 필요해요</Text>
+        <Text style={{ textAlign: "center", fontSize: 14, lineHeight: 21, color: color.sub }}>더 안전하게 쓰려면 새 버전이 필요해요. 스토어에서 CareOS 를 업데이트해 주세요.</Text>
+      </View>
+    );
+  }
   return (
     <AuthProvider>
       <StatusBar style="dark" />

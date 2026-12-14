@@ -5,6 +5,7 @@ import { Pressable, StyleSheet, Text, View } from "react-native";
 import { useAuth } from "../../auth/AuthProvider";
 import { ProfileCard } from "../../components/me/ProfileCard";
 import { Withdraw } from "../../components/me/sections";
+import { APP_VERSION, useAppUpdate } from "../../lib/appUpdate";
 import { openWeb } from "../../lib/openWeb";
 import { color, radius, shadow } from "../../lib/theme";
 import { SecondaryButton } from "../../ui";
@@ -12,6 +13,7 @@ import { PageShell } from "../../ui/PageShell";
 
 export default function MeTab() {
   const { user, profile, flags, signOut, loading } = useAuth();
+  const update = useAppUpdate();
   if (loading || !profile) {
     return (
       <PageShell title="내 정보">
@@ -65,6 +67,10 @@ export default function MeTab() {
         )}
       </View>
       <Withdraw />
+      <Text style={{ textAlign: "center", fontSize: 12, color: color.faint }}>
+        CareOS 앱 {APP_VERSION}
+        {update === "available" ? " · 새 버전이 있어요. 스토어에서 업데이트해 주세요" : ""}
+      </Text>
       {__DEV__ && (
         <Pressable style={{ padding: 12, alignItems: "center" }} onPress={() => router.push("/dev")}>
           <Text style={{ fontSize: 13, color: color.sub }}>개발 메뉴 (자체 점검 · Agent Browser 합성 시험 · S1 스파이크)</Text>

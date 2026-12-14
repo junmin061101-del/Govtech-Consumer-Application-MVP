@@ -13,18 +13,23 @@ import { HomeBenefits } from "../../components/HomeBenefits";
 import { ResultList } from "../../components/ResultList";
 import { API_BASE } from "../../lib/config";
 import { logEvent } from "../../lib/logEvent";
-import { useRegions } from "../../lib/regions";
+import { useRegionsLoad } from "../../lib/regions";
 import { useCurrentLocation, type Here } from "../../lib/useCurrentLocation";
 import { color, font, shadow } from "../../lib/theme";
-import { combos as CB, events as EV, facilityFacts as FF, filter as FL, kakaoPlaces as KP, kinds as K, mapView as MV, profile as PR, widen as WD, type flags as F, type regions as R, type types as T } from "../../shared";
+import { apiCore as AC, combos as CB, events as EV, facilityFacts as FF, filter as FL, kakaoPlaces as KP, kinds as K, mapView as MV, profile as PR, widen as WD, type flags as F, type regions as R, type types as T } from "../../shared";
 
 export default function MapTab() {
   const { profile, flags, loading } = useAuth();
-  const regions = useRegions();
+  const { regions, error: regionsError, retry } = useRegionsLoad();
   if (loading || !regions) {
     return (
       <View style={st.center}>
-        <Text style={st.muted}>불러오는 중…</Text>
+        <Text style={st.muted}>{regionsError ?? "불러오는 중…"}</Text>
+        {regionsError && (
+          <Pressable accessibilityRole="button" onPress={retry} style={{ marginTop: 12 }}>
+            <Text style={{ fontSize: 14, fontWeight: "600", color: color.primaryDark }}>다시 시도</Text>
+          </Pressable>
+        )}
       </View>
     );
   }
@@ -95,7 +100,7 @@ function MapApp({ profile, regions, flags }: { profile: PR.ProfileView | null; r
           setError(null);
         })
         // 화면을 옮겨 취소한 요청은 오류가 아니다 (RN fetch 는 취소를 'fetch failed' 로 알린다)
-        .catch((e: Error) => !ctrl.signal.aborted && setError(e.message));
+        .catch((e: Error) => !ctrl.signal.aborted && setError(AC.isNetworkError(e) ? AC.OFFLINE_MESSAGE : e.message));
       // 다함께돌봄센터 등은 카카오 장소 검색으로 따로 (가까이 볼 때만). 실패해도 어린이집 지도는 그대로
       if (view.level <= MV.MAX_LEVEL_FOR_EXTRAS) mapRef.current?.loadExtras(view.bounds).then((l) => !ctrl.signal.aborted && merge(l, true)).catch(() => {});
     }, 300);

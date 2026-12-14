@@ -3,6 +3,7 @@
 
 export * as agentChat from "@careos/lib/agentChat";
 export * as apiCore from "@careos/lib/apiCore";
+export * as appVersion from "@careos/lib/appVersion";
 export * as applyGuide from "@careos/lib/applyGuide";
 export * as authMessages from "@careos/lib/authMessages";
 export * as childAges from "@careos/lib/childAges";

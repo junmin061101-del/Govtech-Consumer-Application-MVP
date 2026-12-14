@@ -12,7 +12,7 @@ import { siteLevels, SITE_LABEL } from "./sites";
 import { store } from "./store";
 import { AGENT_TASKS, applyClientEvent, createTask, getTask, runCheck, view, type AgentTask } from "./tasks";
 import { FAMILY_FIELDS, FILL_SITES } from "@/lib/familyFields";
-import { isSiteUrl, type ApplyCard, type ApplySite, type RecordCard } from "@/lib/applySites";
+import { type ApplyCard, type ApplySite, type RecordCard } from "@/lib/applySites";
 
 /** 가족 상세 정보를 서버에 저장하는 기능 (꺼짐: 법률 검토·처리방침 전). 브라우저 안 1회 입력 채우기와는 별개 */
 export const PERSONAL_DETAIL_INPUT_ENABLED = false;
@@ -300,8 +300,8 @@ export async function showApplyLink(uid: string, type: "facility" | "benefit", i
     site,
     site_label: SITE_LABEL[t.target.site],
     official_url: url,
-    // 공식 도메인 주소이고 그 사이트가 허용된 경우만 앱 안 WebView
-    embeddable: Boolean(url) && site !== "other" && embed[site] === "allowed" && isSiteUrl(site, url),
+    // 기본은 앱 안 '신청 진행 중' 화면 (https 주소, 서버 설정으로 브라우저 열기로 돌린 사이트 제외)
+    embeddable: /^https:\/\//i.test(url) && embed[site] !== "external",
     prep,
   };
 }

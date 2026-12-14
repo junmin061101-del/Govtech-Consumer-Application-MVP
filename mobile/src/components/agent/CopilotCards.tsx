@@ -5,7 +5,7 @@ import { router } from "expo-router";
 import { useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { api } from "../../lib/api";
-import { openWeb } from "../../lib/openWeb";
+import { openOfficial } from "../../lib/openOfficial";
 import { color, radius } from "../../lib/theme";
 import { Select } from "../../ui/Select";
 import { applySites as AS } from "../../shared";
@@ -13,14 +13,9 @@ import { bubble } from "./Cards";
 
 const MARK = { ok: "✓", check: "◯", info: "📄" } as const;
 
-/** 공식 신청 페이지 열기: 허용된 사이트는 앱 안 분할 화면, 아니면 공식 브라우저(앱 안 브라우저) */
+/** 공식 신청 페이지 열기: AI 상담 안 '신청 진행 중' 화면 (서버가 브라우저로 정한 사이트만 예외) */
 export function openApply(card: AS.ApplyCard) {
-  if (!card.official_url) return;
-  if (card.embeddable) {
-    router.push({ pathname: "/apply", params: { url: card.official_url, site: card.site, name: card.target.name, task: card.task_id ?? "" } });
-  } else {
-    void openWeb(card.official_url);
-  }
+  openOfficial({ url: card.official_url, site: card.site, name: card.target.name, task: card.task_id, embeddable: card.embeddable });
 }
 
 export function ApplyCardView({ card }: { card: AS.ApplyCard }) {
@@ -35,13 +30,13 @@ export function ApplyCardView({ card }: { card: AS.ApplyCard }) {
           </Text>
         ))}
         {card.official_url ? (
-          <Pressable accessibilityRole="link" accessibilityHint={card.embeddable ? "앱 안에서 공식 사이트와 상담을 함께 열어요" : "공식 사이트를 브라우저로 열어요"} onPress={() => openApply(card)} style={st.link}>
+          <Pressable accessibilityRole="link" accessibilityHint={card.embeddable ? "AI 상담 안에서 공식 사이트와 상담을 함께 열어요" : "공식 사이트를 브라우저로 열어요"} onPress={() => openApply(card)} style={st.link}>
             <Text style={{ fontSize: 16 }}>🌐</Text>
             <View style={{ flex: 1 }}>
               <Text style={st.linkTitle}>공식 신청 페이지</Text>
               <Text style={st.linkSub}>
                 {card.site_label}
-                {card.embeddable ? "" : " · 브라우저로 열려요"}
+                {card.embeddable ? " · 상담과 함께 열려요" : " · 브라우저로 열려요"}
               </Text>
             </View>
             <Text style={{ fontSize: 18, color: color.ink }}>›</Text>

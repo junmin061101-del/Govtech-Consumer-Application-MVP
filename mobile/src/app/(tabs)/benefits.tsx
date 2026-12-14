@@ -8,6 +8,7 @@ import { useAuth } from "../../auth/AuthProvider";
 import { toAgent } from "../../components/HomeBenefits";
 import { api } from "../../lib/api";
 import { useOnceAnswers, writeOnceAnswers } from "../../lib/onceAnswers";
+import { openOfficial } from "../../lib/openOfficial";
 import { openWeb } from "../../lib/openWeb";
 import { color, font, radius, shadow } from "../../lib/theme";
 import { Chip, PrimaryButton } from "../../ui";
@@ -335,7 +336,10 @@ function DetailSheet({ id, answers, onClose }: { id: string; answers: B.OnceAnsw
                 </Pressable>
               ) : null}
               {d.onlineUrl && d.onlineUrl !== d.sourceUrl ? (
-                <Pressable accessibilityRole="link" onPress={() => openWeb(d.onlineUrl!)} style={[st.smallBtn, { backgroundColor: color.inset }]}>
+                <Pressable accessibilityRole="link" onPress={() => {
+                    onClose();
+                    openOfficial({ url: d.onlineUrl!, name: d.name });
+                  }} style={[st.smallBtn, { backgroundColor: color.inset }]}>
                   <Text style={{ fontSize: 13, fontWeight: "600", color: color.text }}>🔗 온라인 신청 페이지</Text>
                 </Pressable>
               ) : null}

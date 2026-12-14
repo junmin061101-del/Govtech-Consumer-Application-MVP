@@ -1,6 +1,7 @@
 // Agent 2.0 코파일럿 — 공식 신청 사이트 규칙 (서버 · 웹 · 모바일 앱 공용, 순수 값). docs/agent/AGENT_2_0_COPILOT_SPEC.md
-// - 사이트별 공식 도메인: 앱 WebView 는 그 도메인 안에서만 이동하고, 다른 주소는 공식 브라우저로 연다.
-// - WebView 표시 허용(embed)은 서버가 사이트별로 정한다(site_embed). 기본은 모두 외부 브라우저.
+// - 공식 신청 페이지는 기본으로 AI 상담 안 '신청 진행 중' 화면(WebView)에서 연다 — 부모가 앱을 떠나지 않고 신청한다 (2026-12-14 사용자 확정).
+//   앱은 화면을 읽거나 입력·클릭하지 않는다(일반 브라우저처럼 보여 주기만). 문제가 확인된 사이트만 서버 설정(site_embed)으로 브라우저 열기로 돌린다.
+// - 본인인증·전자서명 단계에서 다른 기관(인증 기관 등) 페이지를 거치므로 https 페이지는 앱 안에서 이어 가고, 주소창에 공식 도메인 밖임을 표시한다.
 // - 화면은 모델이 쓴 주소가 아니라 서버 도구 결과(show_apply_link)로만 링크를 만든다.
 
 export const APPLY_SITES = ["isarang", "bokjiro", "gov24"] as const;
@@ -15,17 +16,17 @@ export const SITE_DOMAINS: Record<ApplySite, string[]> = {
 };
 
 export type EmbedPolicy = "allowed" | "external";
-export const DEFAULT_EMBED: Record<ApplySite, EmbedPolicy> = { isarang: "external", bokjiro: "external", gov24: "external", other: "external" };
+export const DEFAULT_EMBED: Record<ApplySite, EmbedPolicy> = { isarang: "allowed", bokjiro: "allowed", gov24: "allowed", other: "allowed" };
 
-/** 서버 설정 문자열(JSON {"gov24":"allowed"}) → 사이트별 정책. 모르는 값은 기본(외부) */
+/** 서버 설정 문자열(JSON {"gov24":"external"}) → 사이트별 정책. 적지 않은 사이트·모르는 값은 기본(앱 안) */
 export function parseSiteEmbed(raw: string | undefined | null): Record<ApplySite, EmbedPolicy> {
   const out = { ...DEFAULT_EMBED };
   if (!raw) return out;
   try {
     const j = JSON.parse(raw) as Record<string, unknown>;
-    for (const s of APPLY_SITES) if (j[s] === "allowed") out[s] = "allowed";
+    for (const s of [...APPLY_SITES, "other"] as ApplySite[]) if (j[s] === "external" || j[s] === "allowed") out[s] = j[s] as EmbedPolicy;
   } catch {
-    /* 잘못된 값이면 모두 외부 */
+    /* 잘못된 값이면 기본 */
   }
   return out;
 }
@@ -44,6 +45,17 @@ export function isSiteUrl(site: ApplySite, url: string, devHosts: string[] = [])
   return /^https:/i.test(url) && SITE_DOMAINS[site].some((d) => under(host, d));
 }
 
+/** 앱 안에서 처음 열어도 되는 주소: https (개발용 합성 사이트는 http 허용) */
+export const isOpenableUrl = (url: string, devHosts: string[] = []) => /^https:\/\/[^/?#\s]+/i.test(url) || devHosts.some((h) => url.startsWith(h));
+
+/** 주소창 표시: 그 사이트 공식 도메인 안인가 (밖이면 '다른 기관 페이지'로 알린다). 사이트를 모르면(other) 처음 연 주소의 호스트와 같은지로 본다 */
+export function isOfficialPage(site: ApplySite, url: string, startUrl: string, devHosts: string[] = []): boolean {
+  if (site !== "other") return isSiteUrl(site, url, devHosts);
+  const a = hostOf(url);
+  const b = hostOf(startUrl);
+  return Boolean(a && b && (a === b || a.endsWith(`.${b.replace(/^www\./, "")}`)));
+}
+
 /** 주소 → 사이트 (모르면 other) */
 export function siteOfUrl(url: string): ApplySite {
   const host = hostOf(url);
@@ -51,10 +63,14 @@ export function siteOfUrl(url: string): ApplySite {
   return APPLY_SITES.find((s) => SITE_DOMAINS[s].some((d) => under(host, d))) ?? "other";
 }
 
-/** WebView 안에서 이동할 때: 같은 사이트면 그대로, 본인인증 앱 호출이면 휴대폰에 넘김, 그 밖은 공식 브라우저로 */
-export function navigationAction(site: ApplySite, url: string, devHosts: string[] = []): "stay" | "app" | "external" | "block" {
+/**
+ * WebView 안에서 이동할 때: https 페이지는 앱 안에서 이어 간다(인증 기관 등을 거쳐도 앱을 떠나지 않게),
+ * 본인인증·결제 앱 호출은 휴대폰에 넘기고, 암호화되지 않은 http(개발용 제외)는 브라우저로, 스크립트·파일 주소는 막는다.
+ */
+export function navigationAction(_site: ApplySite, url: string, devHosts: string[] = []): "stay" | "app" | "external" | "block" {
   if (/^(about:blank|data:)/i.test(url)) return "stay";
-  if (/^https?:/i.test(url)) return isSiteUrl(site, url, devHosts) ? "stay" : "external";
+  if (/^https:/i.test(url)) return "stay";
+  if (/^http:/i.test(url)) return devHosts.some((h) => url.startsWith(h)) ? "stay" : "external";
   // intent://, passauth://, kakaotalk:// 같은 인증·결제 앱 호출은 휴대폰이 연다
   if (/^[a-z][\w+.-]*:/i.test(url) && !/^(javascript|file|content):/i.test(url)) return "app";
   return "block";
@@ -68,7 +84,7 @@ export interface ApplyCard {
   site: ApplySite;
   site_label: string;
   official_url: string;
-  /** 앱 안 WebView 로 열어도 되는가 (사이트별 허용) */
+  /** 앱 안 '신청 진행 중' 화면으로 여는가 (기본 예, 사이트별로 끌 수 있다) */
   embeddable: boolean;
   prep: { label: string; status: "ok" | "check" | "info" }[];
 }

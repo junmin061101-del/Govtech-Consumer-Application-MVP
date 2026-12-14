@@ -67,8 +67,8 @@ export async function siteLevelFor(uid: string, site: Site): Promise<SupportLeve
   return (await siteLevels())[site];
 }
 
-// --- Agent 2.0 코파일럿: 공식 사이트를 앱 안 WebView 로 보여도 되는가 (사이트별, docs/agent/AGENT_2_0_COPILOT_SPEC.md §4) ---
-// 기본은 모두 외부 브라우저. 기관·법률 확인을 마친 사이트만 Remote Config `site_embed`(JSON, 예: {"gov24":"allowed"})로 연다.
+// --- Agent 2.0 코파일럿: 공식 사이트를 앱 안 '신청 진행 중' 화면으로 여는가 (사이트별, docs/agent/AGENT_2_0_COPILOT_SPEC.md §4) ---
+// 기본은 모두 앱 안. 앱 안에서 문제가 확인된(또는 기관이 원하지 않는) 사이트만 Remote Config `site_embed`(JSON, 예: {"gov24":"external"})로 브라우저 열기로 돌린다.
 let embedCache: { at: number; v: Record<ApplySite, EmbedPolicy> } | null = null;
 export async function siteEmbed(now = Date.now()): Promise<Record<ApplySite, EmbedPolicy>> {
   if (!isDeployed()) return parseSiteEmbed(process.env.SITE_EMBED);

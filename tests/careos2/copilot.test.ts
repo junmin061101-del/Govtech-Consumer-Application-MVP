@@ -1,7 +1,7 @@
 // Agent 2.0 코파일럿 — 공식 신청 페이지 카드·WebView 허용·이동 제한·신청 기록·결과 확인 알림·지침 (가상 데이터)
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { buildView, copilotCardOf } from "@/lib/agentChat";
-import { navigationAction, parseSiteEmbed, siteOfUrl } from "@/lib/applySites";
+import { isOfficialPage, isOpenableUrl, navigationAction, parseSiteEmbed, siteOfUrl } from "@/lib/applySites";
 import { reportLine, shownTasks } from "@/lib/taskView";
 import { recordFromChat, showApplyLink } from "@/lib/server/agentContracts";
 import { runTool } from "@/lib/server/agent";
@@ -33,32 +33,40 @@ describe("공식 사이트 규칙 (lib/applySites)", () => {
     expect(siteOfUrl("https://evil.example.com/gov.kr")).toBe("other");
     expect(siteOfUrl("https://gov.kr.evil.com/")).toBe("other");
     expect(navigationAction("gov24", "https://www.gov.kr/a")).toBe("stay");
-    expect(navigationAction("gov24", "http://www.gov.kr/a")).toBe("external"); // https 만
-    expect(navigationAction("gov24", "https://www.bokjiro.go.kr/")).toBe("external");
+    expect(navigationAction("gov24", "http://www.gov.kr/a")).toBe("external"); // 암호화 안 된 주소는 브라우저로
+    // 본인인증 기관 등 다른 https 페이지를 거쳐도 앱 안에서 이어 간다 (주소창에 '다른 기관 페이지' 표시)
+    expect(navigationAction("gov24", "https://www.bokjiro.go.kr/")).toBe("stay");
+    expect(isOfficialPage("gov24", "https://www.bokjiro.go.kr/", "https://www.gov.kr/x")).toBe(false);
+    expect(isOfficialPage("gov24", "https://plus.gov.kr/y", "https://www.gov.kr/x")).toBe(true);
+    expect(isOfficialPage("other", "https://www.idolbom.go.kr/a", "https://www.idolbom.go.kr/")).toBe(true);
+    expect(isOpenableUrl("https://www.gov.kr/")).toBe(true);
+    expect(isOpenableUrl("http://www.gov.kr/")).toBe(false);
     expect(navigationAction("gov24", "intent://pass#Intent;scheme=passauth;end")).toBe("app");
     expect(navigationAction("gov24", "javascript:alert(1)")).toBe("block");
     expect(navigationAction("gov24", "http://10.0.2.2:4310/gov24/", ["http://10.0.2.2:4310/"])).toBe("stay");
   });
-  it("WebView 허용은 기본 꺼짐, 설정한 사이트만", () => {
-    expect(parseSiteEmbed(undefined).gov24).toBe("external");
-    expect(parseSiteEmbed('{"gov24":"allowed","other":"allowed"}')).toMatchObject({ gov24: "allowed", other: "external", bokjiro: "external" });
-    expect(parseSiteEmbed("깨진값").gov24).toBe("external");
+  it("공식 신청 페이지는 기본 앱 안, 설정한 사이트만 브라우저로", () => {
+    expect(parseSiteEmbed(undefined)).toMatchObject({ gov24: "allowed", bokjiro: "allowed", isarang: "allowed", other: "allowed" });
+    expect(parseSiteEmbed('{"gov24":"external","other":"external"}')).toMatchObject({ gov24: "external", other: "external", bokjiro: "allowed" });
+    expect(parseSiteEmbed("깨진값").gov24).toBe("allowed");
   });
 });
 
 describe("show_apply_link · record_application", () => {
-  it("신청 준비 카드: 서버가 공식 링크를 만들고, 기본은 외부 브라우저", async () => {
+  it("신청 준비 카드: 서버가 공식 링크를 만들고, 기본은 AI 상담 안에서 연다", async () => {
     const c = await showApplyLink("parent-a", "benefit", "GOV24_V1");
-    expect(c).toMatchObject({ card: "apply", site: "gov24", site_label: "정부24", official_url: "https://www.gov.kr/portal/service/x", embeddable: false });
+    expect(c).toMatchObject({ card: "apply", site: "gov24", site_label: "정부24", official_url: "https://www.gov.kr/portal/service/x", embeddable: true });
     expect(c.prep.map((p) => p.label)).toEqual(expect.arrayContaining(["지원 대상 확인", "신청 방법 확인"]));
     expect(c.task_id).toBeTruthy();
     // 같은 대상이면 같은 작업을 이어 간다
     expect((await showApplyLink("parent-a", "benefit", "GOV24_V1")).task_id).toBe(c.task_id);
   });
-  it("허용된 사이트라도 공식 도메인 주소일 때만 앱 안 WebView", async () => {
-    process.env.SITE_EMBED = JSON.stringify({ gov24: "allowed" });
-    expect((await showApplyLink("parent-a", "benefit", "GOV24_V1")).embeddable).toBe(true);
-    expect((await showApplyLink("parent-a", "benefit", "GOV24_EVIL")).embeddable).toBe(false);
+  it("서버 설정으로 브라우저 열기로 돌린 사이트는 앱 밖으로", async () => {
+    process.env.SITE_EMBED = JSON.stringify({ gov24: "external" });
+    expect((await showApplyLink("parent-a", "benefit", "GOV24_V1")).embeddable).toBe(false);
+    delete process.env.SITE_EMBED;
+    // 공식 사이트로 분류되지 않는 주소도 https 면 앱 안에서 연다 (주소창에 표시)
+    expect((await showApplyLink("parent-a", "benefit", "GOV24_EVIL")).embeddable).toBe(true);
   });
   it("도구 결과가 화면 카드가 된다 (모델이 쓴 주소는 쓰지 않는다)", async () => {
     const r = await runTool("parent-a", "show_apply_link", { target_type: "benefit", target_id: "GOV24_V1" });

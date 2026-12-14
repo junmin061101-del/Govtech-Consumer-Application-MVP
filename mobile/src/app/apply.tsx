@@ -1,6 +1,7 @@
 // 신청 진행 중 (Agent 2.0 코파일럿, 예시 UI STEP 3) — 위: 공식 신청 사이트(허용된 사이트만), 아래: 기존 AI 상담(같은 대화).
 // - 가운데 손잡이를 끌어 크기 조절 · 공식 사이트 전체 화면 · 상담 전체 화면 · 상담 패널 접기/펼치기
-// - WebView 는 그 사이트 공식 도메인 안에서만 이동, 본인인증 앱 호출은 휴대폰이 열고, 다른 주소는 공식 브라우저로 (lib/applySites)
+// - 공식 신청 페이지는 기본으로 여기서 연다 (앱을 떠나지 않는다). https 페이지는 앱 안에서 이어 가고(본인인증 기관 페이지 포함),
+//   공식 도메인 밖이면 주소창에 표시한다. 인증·결제 앱 호출은 휴대폰이 열고, 암호화되지 않은 주소는 브라우저로 (lib/applySites)
 // - 스크립트 주입·화면 읽기·자동 입력·자동 클릭·자동 로그인 없음. 공식 사이트 내용은 앱·서버·AI 로 가지 않는다.
 //   (M0~M2 Agent Browser 실행기는 이 화면에 넣지 않는다 — 기관 허락 뒤 같은 화면에서 순서대로 켠다)
 import { router, useLocalSearchParams } from "expo-router";
@@ -9,13 +10,11 @@ import { BackHandler, Linking, PanResponder, Pressable, StyleSheet, Text, View, 
 import { SafeAreaView } from "react-native-safe-area-context";
 import { WebView } from "react-native-webview";
 import { AgentChatView } from "../components/agent/AgentChatView";
-import { USE_EMULATORS } from "../lib/config";
+import { DEV_HOSTS } from "../lib/openOfficial";
 import { openWeb } from "../lib/openWeb";
 import { color, shadow } from "../lib/theme";
 import { applySites as AS } from "../shared";
 
-/** 개발(에뮬레이터)에서만: 합성 공식 사이트(scripts/synthetic-sites.mjs) */
-const DEV_HOSTS = USE_EMULATORS ? ["http://10.0.2.2:4310/", "http://localhost:4310/"] : [];
 const PANEL_HEADER = 48;
 type Mode = "split" | "site" | "chat";
 
@@ -23,8 +22,8 @@ export default function ApplyScreen() {
   const p = useLocalSearchParams<{ url?: string; site?: string; name?: string }>();
   const site = (AS.APPLY_SITES as readonly string[]).includes(p.site ?? "") ? (p.site as AS.ApplySite) : "other";
   const start = String(p.url ?? "");
-  // 처음 주소부터 그 사이트 공식 주소여야 연다 (아니면 공식 브라우저로)
-  const valid = site !== "other" && AS.isSiteUrl(site, start, DEV_HOSTS);
+  // https 주소만 앱 안에서 연다 (아니면 브라우저로)
+  const valid = AS.isOpenableUrl(start, DEV_HOSTS);
   useEffect(() => {
     if (!valid && start) {
       void openWeb(start);
@@ -71,7 +70,8 @@ export default function ApplyScreen() {
     });
   }, []);
 
-  const host = (/^https?:\/\/([^/?#]+)/i.exec(current)?.[1] ?? "").replace(/^www\./, "www.");
+  const host = /^https?:\/\/([^/?#]+)/i.exec(current)?.[1] ?? "";
+  const official = AS.isOfficialPage(site, current, start, DEV_HOSTS);
   const siteFull = mode === "site";
   const chatFull = mode === "chat";
   // 위 높이: 상담 전체 = 0, 사이트 전체 = 패널 머리만 남김, 접힘 = 패널 머리만
@@ -103,7 +103,8 @@ export default function ApplyScreen() {
         <View style={{ height: topH, overflow: "hidden" }}>
           <View style={st.urlBar}>
             <Text numberOfLines={1} style={st.url}>
-              🔒 {host}
+              {current.startsWith("https:") ? "🔒" : "⚠"} {host}
+              {!official && <Text style={{ color: color.warn }}> · 다른 기관 페이지</Text>}
             </Text>
           </View>
           <WebView

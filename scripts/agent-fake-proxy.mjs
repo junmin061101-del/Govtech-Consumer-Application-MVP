@@ -18,6 +18,40 @@ const fc = (name, args) => ({ role: "model", parts: [{ functionCall: { name, arg
 const fr = (name, response) => ({ role: "user", parts: [{ functionResponse: { name, response } }] });
 const text = (t) => ({ role: "model", parts: [{ text: t }] });
 
+// Agent 2.0 코파일럿 화면 확인용: 실제 서버 API(신청 작업 만들기·확인·기록)를 부모 로그인으로 불러 카드 값을 만든다.
+// 공식 신청 페이지는 합성 사이트(scripts/synthetic-sites.mjs)로 바꾼다 — 실제 정부 사이트에 접속하지 않는다.
+const SYNTHETIC = process.env.FAKE_APPLY_URL ?? "http://10.0.2.2:4310/gov24/?fx=form1.html";
+const TARGET_ID = process.env.FAKE_APPLY_TARGET ?? "GOV24_SEED002";
+async function server(path, auth, method = "GET", json) {
+  const r = await fetch(new URL(`/demo-careos/asia-northeast3/api${path}`, TARGET), {
+    method,
+    headers: { authorization: auth ?? "", ...(json ? { "content-type": "application/json" } : {}) },
+    body: json ? JSON.stringify(json) : undefined,
+  });
+  return r.json();
+}
+async function copilot(contents, auth) {
+  const q = said(contents);
+  if (/apply|신청하고/i.test(q)) {
+    const { task } = await server("/api/agent/tasks", auth, "POST", { targetType: "benefit", targetId: TARGET_ID });
+    await server(`/api/agent/tasks/${task.id}/check`, auth, "POST", {}).catch(() => {});
+    const card = { card: "apply", task_id: task.id, target: { type: "benefit", id: TARGET_ID, name: task.target.name }, site: "gov24", site_label: "정부24", official_url: SYNTHETIC, embeddable: true, prep: [{ label: "지원 대상 확인", status: "ok" }, { label: "신청 방법 확인", status: "ok" }, { label: "필요 서류 안내", status: "info" }] };
+    return { append: [fc("show_apply_link", { target_type: "benefit", target_id: TARGET_ID }), fr("show_apply_link", card), text("신청을 함께 진행할게요. 필요한 정보와 준비물을 먼저 확인해 주세요.\n신청 중 모르는 부분이 있으면 바로 질문해 주세요.")], done: true, toolLabels: [] };
+  }
+  if (/done|다\s*했/i.test(q)) {
+    const { tasks } = await server("/api/agent/tasks", auth);
+    const t = tasks.find((x) => x.target?.id === TARGET_ID);
+    if (!t) return null;
+    const { task } = await server(`/api/agent/tasks/${t.id}/record`, auth, "PUT", { submitted: true });
+    const card = { card: "record", task_id: task.id, name: task.target.name, user_confirmed: Boolean(task.userReport), verified: task.machine.state === "COMPLETED", applied_on: task.userReport?.appliedOn ?? null, follow_up_on: task.followUp?.on ?? null };
+    return { append: [fc("record_application", { target_type: "benefit", target_id: TARGET_ID }), fr("record_application", card), text("신청하신 내역을 기록하고 이후 일정을 관리해 드릴게요.")], done: true, toolLabels: [] };
+  }
+  if (/relation|관계/i.test(q)) {
+    return { append: [text("(가상 답변) 신청하시는 분과 아이의 실제 관계에 해당하는 항목(예: 부·모)을 선택하시면 돼요. 이름·주민등록번호 같은 실제 값은 공식 사이트에만 입력해 주세요.")], done: true, toolLabels: [] };
+  }
+  return null;
+}
+
 /** 질문 + 단계(앞서 도구를 몇 번 불렀는지) → 이번 응답 */
 function reply(contents) {
   const q = said(contents);
@@ -49,11 +83,19 @@ http
       req.on("end", () => {
         try {
           const j = JSON.parse(body);
-          const r = reply(Array.isArray(j.contents) ? j.contents : []);
-          setTimeout(() => {
-            res.writeHead(200, { "content-type": "application/json" });
-            res.end(JSON.stringify(r));
-          }, 600);
+          const contents = Array.isArray(j.contents) ? j.contents : [];
+          Promise.resolve(copilot(contents, req.headers.authorization))
+            .then((c) => c ?? reply(contents))
+            .then((r) =>
+              setTimeout(() => {
+                res.writeHead(200, { "content-type": "application/json" });
+                res.end(JSON.stringify(r));
+              }, 600),
+            )
+            .catch((e) => {
+              console.log("가상 상담 오류:", e.message);
+              res.writeHead(500, { "content-type": "application/json" }).end(JSON.stringify({ error: "가상 상담 오류" }));
+            });
         } catch {
           res.writeHead(400).end();
         }

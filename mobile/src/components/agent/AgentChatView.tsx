@@ -33,6 +33,8 @@ export function AgentChatView({ variant = "page" }: { variant?: "page" | "panel"
   const [menu, setMenu] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [resumable, setResumable] = useState(false);
+  // 신청 기록이 바뀌면 내 신청을 다시 불러온다
+  const [taskTick, setTaskTick] = useState(0);
   const scroll = useRef<ScrollViewInstance>(null);
 
   // 지도·혜택에서 넘어온 대상 — 부모가 필요한 도움을 말할 때까지 모델을 부르지 않는다
@@ -166,7 +168,7 @@ export function AgentChatView({ variant = "page" }: { variant?: "page" | "panel"
 
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : undefined}>
         <ScrollView ref={scroll} style={{ flex: 1 }} contentContainerStyle={{ gap: 12, paddingHorizontal: 16, paddingBottom: 16, paddingTop: 4 }} keyboardShouldPersistTaps="handled">
-          {page && <TaskPanel />}
+          {page && <TaskPanel refreshKey={messages.length + taskTick} />}
           {topic && !topicSent && (
             <View accessibilityLabel="대화할 대상" style={[st.card, { padding: 20, borderRadius: 22 }]}>
               <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 10 }}>
@@ -233,7 +235,7 @@ export function AgentChatView({ variant = "page" }: { variant?: "page" | "panel"
             v.kind === "apply" ? (
               <ApplyCardView key={v.key} card={v.apply!} />
             ) : v.kind === "record" ? (
-              <RecordCardView key={v.key} card={v.record!} onManage={page ? () => scroll.current?.scrollTo({ y: 0, animated: true }) : undefined} />
+              <RecordCardView key={v.key} card={v.record!} onChanged={() => setTaskTick((n) => n + 1)} onManage={page ? () => scroll.current?.scrollTo({ y: 0, animated: true }) : undefined} />
             ) : v.kind === "point" ? (
               <Text key={v.key} style={{ paddingHorizontal: 4, fontSize: 12, fontWeight: "600", color: color.primaryDark }}>
                 아이사랑 화면에 ‘{v.text}’ 표시 <Text style={{ color: color.faint }}>(PC 확장 프로그램에서 테두리로 보여요)</Text>
@@ -340,7 +342,7 @@ export function AgentChatView({ variant = "page" }: { variant?: "page" | "panel"
               ) : (
                 <TextInput
                   style={{ flex: 1, fontSize: 15, color: color.ink, paddingVertical: 0 }}
-                  placeholder="예: 상도동에서 평일 7시~21시 만 3세"
+                  placeholder={page ? "예: 상도동에서 평일 7시~21시 만 3세" : "궁금한 점을 질문하세요"}
                   placeholderTextColor={color.faint}
                   value={input}
                   maxLength={500}
@@ -367,7 +369,7 @@ export function AgentChatView({ variant = "page" }: { variant?: "page" | "panel"
               <Text style={{ fontSize: 18, color: "#fff" }}>➤</Text>
             </Pressable>
           </View>
-          <Text numberOfLines={3} style={st.foot}>
+          <Text numberOfLines={page ? 3 : 2} style={st.foot}>
             {AC.chatFootnote({ speech: speech.supported, aiLog, speechBy: "휴대폰(Google·Apple)" })}
           </Text>
         </View>

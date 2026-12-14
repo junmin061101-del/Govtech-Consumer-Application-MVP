@@ -57,7 +57,7 @@ export function ApplyCardView({ card }: { card: AS.ApplyCard }) {
 
 const today = () => new Date(Date.now() + 9 * 3_600_000).toISOString().slice(0, 10);
 
-export function RecordCardView({ card, onManage }: { card: AS.RecordCard; onManage?: () => void }) {
+export function RecordCardView({ card, onManage, onChanged }: { card: AS.RecordCard; onManage?: () => void; onChanged?: () => void }) {
   const [appliedOn, setAppliedOn] = useState(card.applied_on);
   const [followUpOn, setFollowUpOn] = useState(card.follow_up_on);
   const [msg, setMsg] = useState<string | null>(null);
@@ -67,6 +67,7 @@ export function RecordCardView({ card, onManage }: { card: AS.RecordCard; onMana
       const r = await api<{ task: { userReport: { appliedOn: string | null } | null; followUp: { on: string } | null } }>(`/api/agent/tasks/${card.task_id}/record`, { method: "PUT", json });
       setAppliedOn(r.task.userReport?.appliedOn ?? null);
       setFollowUpOn(r.task.followUp?.on ?? null);
+      onChanged?.();
     } catch (e) {
       setMsg((e as Error).message);
     }

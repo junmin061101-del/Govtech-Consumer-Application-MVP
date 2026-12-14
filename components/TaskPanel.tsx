@@ -94,7 +94,8 @@ function FamilyOnce({ taskId }: { taskId: string }) {
   );
 }
 
-export default function TaskPanel() {
+/** refreshKey: 대화가 바뀌면(신청 준비·기록 카드 등) 다시 불러온다 */
+export default function TaskPanel({ refreshKey = 0 }: { refreshKey?: number }) {
   const [tasks, setTasks] = useState<Task[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
@@ -106,7 +107,7 @@ export default function TaskPanel() {
       .then((r) => setTasks(r.tasks))
       .catch(() => setTasks([]));
   }, []);
-  useEffect(load, [load]);
+  useEffect(load, [load, refreshKey]);
   // 확장 프로그램(0.2)이 아이사랑에서 관찰한 사건을 이 화면이 부모 로그인으로 서버에 보낸다
   useExtensionBridge(load);
   const [ext, setExt] = useState<string | null>(null);

@@ -86,10 +86,10 @@
 | G-06 | 도구 사용 표시·카드: 시설 결과·후기 링크 버튼·메일 카드·아이사랑 안내 카드 | `AgentChat.tsx`, `IsarangGuideCard.tsx` | N | F4 | ✅ |
 | G-07 | 메일 보내기: Gmail(로그인 창) · 네이버(앱 비밀번호) · 메일 앱(mailto) | `EmailCompose.tsx`, `lib/gmail.ts`, `/api/mail/naver` | N (Gmail은 시스템 인증 세션) | F4 | 🟡 초안·빈칸 확인·메일 앱 ✅ · 네이버 발송은 실제 계정 필요 · Gmail 앱 로그인 설정 전 '준비 중' |
 | G-08 | 45초 초과 대응 (짧은 답 재시도·'다시 시도'·지연 안내) | `AgentChat.tsx` | N (같은 규칙) | F4 | ✅ |
-| G-09 | 내 신청 패널: 단계·할 일·공식 링크·진행 버튼(제출 결과 모름·제출 안 함·신청현황·그만두기) | `TaskPanel.tsx`, `/api/agent/tasks*` | N | F4 | 🟡 코드 ✅ · 진행 중 신청 작업이 없어 화면 표시는 미확인 (Agent 2.0 에서 함께) |
-| G-10 | 준비 체크리스트 (8단계, 원문/일반 구분) | `PlanList`, `/plan` | N | F4 | 🟡 코드 ✅ · G-09 와 같이 |
+| G-09 | 내 신청 패널: 단계·할 일·공식 링크·진행 버튼(제출 결과 모름·제출 안 함·신청현황·그만두기) | `TaskPanel.tsx`, `/api/agent/tasks*` | N | F4 | ✅ 인계 작업·부모 확인 기록(공식 접수와 구분)·결과 확인 알림 표시 (Agent 2.0 C2 확인) |
+| G-10 | 준비 체크리스트 (8단계, 원문/일반 구분) | `PlanList`, `/plan` | N | F4 | 🟡 코드 ✅ · 체크리스트 열기는 기기 미확인 |
 | G-11 | 신청서 채울 정보 1회 입력 (기기 메모리) | `FamilyOnce` | N | F4 | ➡ Agent 2.0 범위로 이동 (2026-12-14) |
-| G-12 | **Agent Browser** (공식 사이트 + Agent 패널, 미리보기·승인 입력·다음·서류·검토·제출 감지·접수 확인·복구) | — (PC는 확장 프로그램) | N + 공식 사이트 WebView | F4/F6 | ➡ Agent 2.0 범위로 이동 · M0~M2 합성 결과 유지 |
+| G-12 | **Agent Browser** (공식 사이트 + Agent 패널, 미리보기·승인 입력·다음·서류·검토·제출 감지·접수 확인·복구) | — (PC는 확장 프로그램) | N + 공식 사이트 WebView | F4/F6 | 🟡 Agent 2.0 코파일럿 '신청 진행 중' 분할 화면 ✅(합성 사이트) · 실제 사이트 WebView 는 실기기 점검(C4)·site_embed 승인 후 · 자동화는 꺼짐(M0~M2 유지) |
 | G-13 | 아이사랑 화면 정보 첨부 · 버튼 표시 (PC 확장 프로그램 연동) | `AgentChat.tsx`, `point_on_isarang` | — (모바일은 Agent Browser가 대신) | — | — |
 | G-14 | 떠 있는 작은 상담 창 (PC Document PiP) | `FloatingAgent.tsx` | — (모바일은 Agent Browser 패널) | — | — |
 

@@ -39,7 +39,8 @@ function PlanList({ taskId }: { taskId: string }) {
   );
 }
 
-export function TaskPanel() {
+/** refreshKey: 대화가 바뀌면(신청 준비·기록 카드 등) 다시 불러온다 */
+export function TaskPanel({ refreshKey = 0 }: { refreshKey?: number }) {
   const [tasks, setTasks] = useState<TV.Task[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
@@ -49,7 +50,7 @@ export function TaskPanel() {
       .then((r) => setTasks(r.tasks))
       .catch(() => setTasks([]));
   }, []);
-  useEffect(load, [load]);
+  useEffect(load, [load, refreshKey]);
 
   const record = async (t: TV.Task, json: Record<string, unknown>) => {
     setBusy(t.id);

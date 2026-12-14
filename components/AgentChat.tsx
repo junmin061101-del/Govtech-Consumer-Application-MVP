@@ -339,7 +339,7 @@ export default function AgentChat({ variant = "page", actions }: { variant?: Age
 
       <div className="flex-1 overflow-y-auto">
         <div className="mx-auto max-w-2xl space-y-3 px-4 pb-4 pt-1">
-          {variant === "page" && <TaskPanel />}
+          {variant === "page" && <TaskPanel refreshKey={messages.length} />}
           {topic && !topicSent && (
             <section className="animate-pop-in rounded-[22px] bg-white p-5 shadow-card" aria-label="대화할 대상">
               <div className="flex items-start gap-2.5">

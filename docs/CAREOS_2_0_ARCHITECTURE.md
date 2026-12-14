@@ -187,7 +187,7 @@ Cloud KMS KEK  projects/careos-dev-1103174/locations/asia-northeast3/keyRings/ca
   - 지역 코드 예외: 용인·천안·포항은 시 코드, 제주·서귀포는 49xxx, 여주는 41730으로 부른다.
   - 대구 군위·당진·계룡·증평은 API 결과가 없어 CSV 자료를 유지한다.
   - CSV → API 첫 전환 때 CSV ID(해시)에 걸린 리뷰·빈자리 알림·신청 작업을 시설코드로 옮기고, 받은 시군구의 CSV 자료를 정리한다 (`migrateFacilityIds`).
-- 서울 밖: 어린이집정보공개포털 기본정보 SHEET (`data/childcare_YYYYMMDD_compressed.zip`, 월 1회) → `childcare-sheet` 소스 (§12).
+- (키가 없을 때·API 결과 없는 4개 지역) 어린이집정보공개포털 기본정보 SHEET (`data/childcare_YYYYMMDD_compressed.zip`, 월 1회) → `childcare-sheet` 소스 (§12).
 
 ## 9. 인프라 구성 (2026-12-08 적용)
 

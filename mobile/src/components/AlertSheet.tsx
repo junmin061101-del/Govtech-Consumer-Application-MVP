@@ -61,7 +61,7 @@ export function AlertSheet({ draft, onClose }: { draft: AlertDraft; onClose: () 
                   label="내 알림 보기"
                   onPress={() => {
                     onClose();
-                    router.push("/me");
+                    router.push("/me/alerts");
                   }}
                 />
               </View>

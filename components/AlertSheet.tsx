@@ -68,7 +68,7 @@ export default function AlertSheet({ draft, onClose }: { draft: AlertDraft; onCl
               90일 동안 받을 수 있고 언제든 해지할 수 있어요.
             </p>
             <div className="flex gap-2">
-              <Link href="/me#alerts" className={`${secondaryBtn} flex-1`}>
+              <Link href="/me/alerts" className={`${secondaryBtn} flex-1`}>
                 내 알림 보기
               </Link>
               <button className={`${primaryBtn} flex-1`} onClick={onClose}>

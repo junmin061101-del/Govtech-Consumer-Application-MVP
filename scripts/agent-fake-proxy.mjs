@@ -3,6 +3,7 @@
 //   node scripts/agent-fake-proxy.mjs [포트=5002] [대상=http://127.0.0.1:5001]
 //   앱: EXPO_PUBLIC_API_BASE=http://10.0.2.2:5002/demo-careos/asia-northeast3/api npx expo start --dev-client
 // 에뮬레이터(demo- 프로젝트)에만 붙는다. 질문 글은 콘솔에 찍지 않는다.
+// FAKE_FLAGS_OFF=community,agent 처럼 주면 /api/me 의 기능 플래그를 꺼서 보낸다 (탭 숨김 확인용).
 import http from "node:http";
 
 const PORT = Number(process.argv[2] ?? 5002);
@@ -21,14 +22,14 @@ const text = (t) => ({ role: "model", parts: [{ text: t }] });
 function reply(contents) {
   const q = said(contents);
   const step = contents.length - 1 - contents.map((m) => m.parts.some((p) => typeof p.text === "string" && m.role === "user")).lastIndexOf(true);
-  if (/후기|평판/.test(q)) {
+  if (/후기|평판|review/i.test(q)) {
     if (step === 0) return { append: [fc("get_review_links", { facility_name: "(가상) 회현어린이집" }), fr("get_review_links", { facility: "(가상) 회현어린이집", address: "서울 중구 회현동" })], done: false, toolLabels: ["후기 링크 찾기"] };
     return { append: [text("**(가상) 회현어린이집** 후기는 아래 버튼으로 확인해 보세요. 블로그 글은 개인 의견이에요.")], done: true, toolLabels: [] };
   }
-  if (/메일/.test(q)) {
+  if (/메일|mail/i.test(q)) {
     return { append: [fc("draft_email", { facility_name: "(가상) 회현어린이집", subject: "입소 상담 문의드립니다", body: "안녕하세요. [아이 이름] 보호자입니다.\n입소 상담 가능한 날짜를 여쭙고 싶습니다.\n연락처: [연락처]" }), text("메일 초안을 만들었어요. 빈칸을 채우고 직접 보내 주세요.")], done: true, toolLabels: [] };
   }
-  if (/아이사랑/.test(q)) {
+  if (/아이사랑|isarang/i.test(q)) {
     return { append: [fc("isarang_guide", { task: "apply", facility_name: "(가상) 회현어린이집" }), text("아이사랑 등록대기 신청 순서를 카드로 정리했어요. 로그인과 신청은 직접 해 주세요.")], done: true, toolLabels: [] };
   }
   if (step === 0) return { append: [fc("search_knowledge", { query: q.slice(0, 40) }), fr("search_knowledge", { results: [] })], done: false, toolLabels: ["안내 문서 검색"] };
@@ -41,6 +42,7 @@ function reply(contents) {
 
 http
   .createServer((req, res) => {
+    if (process.env.FAKE_LOG) console.log(req.method, new URL(req.url, "http://x").pathname);
     if (req.method === "POST" && /\/api\/agent$/.test(new URL(req.url, "http://x").pathname)) {
       let body = "";
       req.on("data", (c) => (body += c));
@@ -58,9 +60,30 @@ http
       });
       return;
     }
-    const p = http.request({ host: TARGET.hostname, port: TARGET.port, path: req.url, method: req.method, headers: req.headers }, (up) => {
-      res.writeHead(up.statusCode ?? 502, up.headers);
-      up.pipe(res);
+    const off = (process.env.FAKE_FLAGS_OFF ?? "").split(",").filter(Boolean);
+    const rewrite = off.length > 0 && req.method === "GET" && /\/api\/me$/.test(new URL(req.url, "http://x").pathname);
+    const p = http.request({ host: TARGET.hostname, port: TARGET.port, path: req.url, method: req.method, headers: rewrite ? Object.fromEntries(Object.entries({ ...req.headers, "accept-encoding": "identity" }).filter(([k]) => !/^if-(none-match|modified-since)$/i.test(k))) : req.headers }, (up) => {
+      if (!rewrite) {
+        res.writeHead(up.statusCode ?? 502, up.headers);
+        up.pipe(res);
+        return;
+      }
+      const parts = [];
+      up.on("data", (c) => parts.push(c));
+      up.on("end", () => {
+        let b = Buffer.concat(parts).toString("utf8");
+        try {
+          const j = JSON.parse(b);
+          for (const f of off) if (j.flags && f in j.flags) j.flags[f] = false;
+          console.log(`/api/me 기능 플래그 끔: ${off.join(",")}`);
+          b = JSON.stringify(j);
+        } catch (e) {
+          console.log(`/api/me 플래그를 바꾸지 못함 (${up.statusCode} ${up.headers["content-encoding"] ?? ""}): ${e.message}`);
+        }
+        const { "content-length": _len, ...h } = up.headers;
+        res.writeHead(up.statusCode ?? 502, h);
+        res.end(b);
+      });
     });
     p.on("error", () => res.writeHead(502).end());
     req.pipe(p);

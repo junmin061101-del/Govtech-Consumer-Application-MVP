@@ -43,6 +43,8 @@ export const INVENTORY: Record<string, { policy: Policy[]; personal: string; not
   pkey_salts: { policy: ["DELETE_ON_WITHDRAW"], personal: "가명 키 솔트 (폐기 = 통계 연결 해제)" },
   benefit_profiles: { policy: ["DELETE_ON_WITHDRAW"], personal: "소득 구간·가구 상황·임신 여부 (KMS 봉투 암호문)" },
   vault_keys: { policy: ["DELETE_ON_WITHDRAW"], personal: "회원별 데이터 키 (파기 = 백업 암호문도 못 풂)" },
+  push_tokens: { policy: ["DELETE_ON_WITHDRAW"], personal: "앱 푸시 기기 토큰 (로그아웃 시 그 기기 것 삭제)" },
+  push_prefs: { policy: ["DELETE_ON_WITHDRAW"], personal: "앱 푸시 수신 설정" },
   vacancy_alerts: { policy: ["DELETE_ON_WITHDRAW"], personal: "알림 조건", note: "90일 뒤 '종료' 상태로 바뀌고 문서는 탈퇴 때까지 남음" },
   alert_deliveries: { policy: ["DELETE_ON_WITHDRAW"], personal: "알림 발송 기록" },
   notifications: { policy: ["DELETE_ON_WITHDRAW"], personal: "알림함", note: "기간 제한 없음 (탈퇴 때까지)" },

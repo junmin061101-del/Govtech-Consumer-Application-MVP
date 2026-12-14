@@ -4,7 +4,10 @@ import { router, usePathname } from "expo-router";
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { flags as F, guard, type profile as P } from "../shared";
 import { api } from "../lib/api";
+import { writeMessages } from "../lib/agentStore";
 import { firebaseAuth } from "../lib/firebase";
+import { disablePushOnDevice } from "../lib/push";
+import { writeOnceAnswers } from "../lib/onceAnswers";
 
 export interface AppUser {
   uid: string;
@@ -65,6 +68,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [load],
   );
   const signOut = useCallback(async () => {
+    // 이 기기 메모리에만 있던 대화·1회성 답도 같이 지운다
+    writeMessages([]);
+    writeOnceAnswers({});
+    // 이 기기 푸시 토큰을 서버에서 지운다 (로그인 토큰이 살아 있을 때)
+    await disablePushOnDevice().catch(() => {});
     await fbSignOut(firebaseAuth());
   }, []);
 

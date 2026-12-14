@@ -6,9 +6,9 @@ import { MailIcon } from "@/components/icons";
 import { useState } from "react";
 import { gmailClientId, mailtoUrl, sendWithGmail } from "@/lib/gmail";
 import { api } from "@/lib/ui";
+import { isEmail, mailBlanks, mailReady, mailToKey } from "@/lib/mailDraft";
 
-const BLANK = /\[(아이 이름|보호자 이름|연락처|반 이름)\]/g;
-const toKey = (facility: string) => `careos:mail-to:${facility}`;
+const toKey = mailToKey;
 
 function loadTo(facility: string) {
   try {
@@ -28,9 +28,9 @@ export default function EmailCompose({ facility, subject: s0, body: b0 }: { faci
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
 
-  const blanks = [...new Set([...(subject + body).matchAll(BLANK)].map((m) => m[0]))];
-  const toOk = /^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i.test(to.trim());
-  const ready = toOk && blanks.length === 0 && subject.trim() && body.trim();
+  const blanks = mailBlanks(subject + body);
+  const toOk = isEmail(to);
+  const ready = mailReady({ to, subject, body });
   const mail = { to: to.trim(), subject, body };
   const remember = () => {
     try {

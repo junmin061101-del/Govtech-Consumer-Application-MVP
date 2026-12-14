@@ -5,7 +5,22 @@ import { useAuth } from "@/components/AuthProvider";
 import { readAgentTopic, type AgentTopic } from "@/lib/benefits";
 import { useCurrentLocation, type Here } from "@/components/useCurrentLocation";
 import { api, cardList, sectLabel } from "@/lib/ui";
-import { reviewLinks } from "@/lib/reviewLinks";
+import {
+  buildView,
+  chatFootnote,
+  contextLine,
+  inlineTokens,
+  isTimeout,
+  MAX_SHOTS,
+  MAX_STEPS,
+  richLines,
+  shotsUsed,
+  sourceLinks,
+  SUGGESTIONS,
+  topicSuggestions,
+  type Msg,
+  type Part,
+} from "@/lib/agentChat";
 import BlogPosts from "@/components/BlogPosts";
 import EmailCompose from "@/components/EmailCompose";
 import IsarangGuideCard from "@/components/IsarangGuideCard";
@@ -18,65 +33,7 @@ import type { ReactNode } from "react";
 // 대화 기록은 이 탭(sessionStorage)에만 둔다. 서버는 저장하지 않고, 매 요청에 기록 전체를 그대로 다시 보낸다.
 // 기록은 덧붙이기만 한다 (Gemini 응답의 thoughtSignature 가 앞선 대화와 이어져 있어 중간을 고치면 안 된다).
 const STORE_KEY = "careos:agent:v2";
-const MAX_STEPS = 8;
-/** 서버(lib/server/agent.ts MAX_IMAGES)와 같은 값 */
-const MAX_SHOTS = 3;
-
-// Gemini 대화 형식 (role: user | model, parts)
-type Part = {
-  text?: string;
-  functionCall?: { name?: string; args?: Record<string, unknown> };
-  functionResponse?: unknown;
-  inlineData?: { mimeType: string; data: string };
-  [k: string]: unknown;
-};
-type Msg = { role: "user" | "model"; parts: Part[] };
-
-const SUGGESTIONS = [
-  "부모급여 신청 방법이랑 필요한 서류 알려줘",
-  "내 주변에서 평일 저녁 8시까지 맡길 수 있는 곳 찾아줘",
-  "지금 자리 있는 어린이집 알려줘",
-  "아이돌봄 서비스는 어떻게 신청해?",
-  "아이사랑 등록대기 신청 같이 해줘",
-];
-
-const WEEK = ["일", "월", "화", "수", "목", "금", "토"];
-
-/** 앱이 메시지 앞에 붙이는 정보 줄. AI 는 이 줄로 오늘 날짜·현재 위치(·신청 대상)를 안다 (화면에는 숨긴다) */
-function contextLine(here: Here | null, topic: AgentTopic | null = null) {
-  const now = new Date();
-  const ymd = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
-  const loc = here
-    ? `현재 위치: ${here.label} (행정동 ${here.emdCode}, 대략 좌표 ${here.lat.toFixed(3)},${here.lng.toFixed(3)})`
-    : "현재 위치: 사용 안 함";
-  const t = topic ? ` · 대상: ${topic.targetType === "benefit" ? "혜택" : "시설"} ${topic.targetId} "${topic.name}" (${topic.action === "apply" ? "신청하고 싶어함" : "자격 확인 원함"})` : "";
-  return `[오늘 ${ymd}(${WEEK[now.getDay()]}) · ${loc}${t}]`;
-}
-const CONTEXT_RE = /^\[오늘 [^\]]*\]\n?/;
-
-const TOOL_LABELS: Record<string, string> = {
-  get_my_profile: "프로필 확인",
-  find_dong: "동네 찾기",
-  search_facilities: "시설 검색",
-  search_knowledge: "안내 문서 검색",
-  list_my_alerts: "알림 확인",
-  get_review_links: "후기 링크 찾기",
-  draft_email: "메일 초안 쓰기",
-  isarang_guide: "아이사랑 안내 준비",
-  create_vacancy_alert: "빈자리 알림 등록",
-};
-
-type ReviewLinkView = { label: string; url: string };
-
-/** get_review_links 도구 결과(시설 이름·주소) → 버튼용 링크. 링크는 지도 화면과 같은 규칙으로 앱이 만든다 */
-function reviewLinksOf(p: Part): { facility: string; address: string; links: ReviewLinkView[] } | null {
-  const fr = p.functionResponse as { name?: string; response?: { facility?: unknown; address?: unknown } } | undefined;
-  if (fr?.name !== "get_review_links" || typeof fr.response?.facility !== "string" || !fr.response.facility) return null;
-  const name = fr.response.facility;
-  const address = typeof fr.response.address === "string" ? fr.response.address : "";
-  return { facility: name, address, links: reviewLinks({ name, address }) };
-}
-
+// 대화 형식·정보 줄·도구 이름·화면 변환·마크다운 해석은 모바일 앱과 공유 (lib/agentChat)
 function load(): Msg[] {
   try {
     return JSON.parse(sessionStorage.getItem(STORE_KEY) ?? "[]");
@@ -88,8 +45,6 @@ function load(): Msg[] {
 const PRIORITY: Record<string, number> = { pip: 3, sheet: 2, page: 1 };
 const mounted = new Map<string, number>();
 const isTop = (id: string) => [...mounted.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] === id;
-export const PAGE_INFO_RE = /^\[아이사랑 화면 정보\]/;
-
 /** 같은 대화를 쓰는 다른 화면(AI 상담 탭·떠 있는 창·작은 창)에 바뀐 것을 알린다 */
 const SYNC_EVENT = "careos-agent-sync";
 
@@ -104,21 +59,19 @@ function save(m: Msg[], from: string) {
 
 /** 한 줄 안의 **굵게**, [링크](https://…). *기울임* 표시는 기호만 뺀다 */
 function Inline({ text }: { text: string }) {
-  const tokens = text.split(/(\*\*[^*]+\*\*|\[[^\]]+\]\(https?:\/\/[^)\s]+\))/g);
   return (
     <>
-      {tokens.map((p, i) => {
-        if (p.startsWith("**") && p.endsWith("**")) return <b key={i}>{p.slice(2, -2)}</b>;
-        const link = p.match(/^\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)$/);
-        if (link) {
-          return (
-            <a key={i} href={link[2]} target="_blank" rel="noopener noreferrer" className="text-emerald-700 underline">
-              {link[1]}
-            </a>
-          );
-        }
-        return <span key={i}>{p.replace(/(^|\s)\*([^*]+)\*(?=\s|$|[.,)])/g, "$1$2")}</span>;
-      })}
+      {inlineTokens(text).map((t, i) =>
+        t.kind === "bold" ? (
+          <b key={i}>{t.text}</b>
+        ) : t.kind === "link" ? (
+          <a key={i} href={t.url} target="_blank" rel="noopener noreferrer" className="text-emerald-700 underline">
+            {t.text}
+          </a>
+        ) : (
+          <span key={i}>{t.text}</span>
+        ),
+      )}
     </>
   );
 }
@@ -127,23 +80,26 @@ function Inline({ text }: { text: string }) {
 function Rich({ text }: { text: string }) {
   return (
     <div className="space-y-1">
-      {text.split("\n").map((line, i) => {
-        const t = line.trim();
-        if (!t) return <div key={i} className="h-1" />;
-        if (/^-{3,}$/.test(t)) return <hr key={i} className="my-2 border-stone-200" />;
-        const h = t.match(/^#{1,4}\s+(.*)$/);
-        if (h) return <p key={i} className="pt-1 font-bold"><Inline text={h[1]} /></p>;
-        const bullet = line.match(/^(\s*)[-*]\s+(.*)$/);
-        if (bullet) return <p key={i} className={bullet[1] ? "pl-6" : "pl-3"}>· <Inline text={bullet[2]} /></p>;
-        return <p key={i} className={/^\s+/.test(line) ? "pl-6" : ""}><Inline text={t} /></p>;
-      })}
+      {richLines(text).map((l, i) =>
+        l.kind === "blank" ? (
+          <div key={i} className="h-1" />
+        ) : l.kind === "rule" ? (
+          <hr key={i} className="my-2 border-stone-200" />
+        ) : l.kind === "heading" ? (
+          <p key={i} className="pt-1 font-bold"><Inline text={l.text} /></p>
+        ) : l.kind === "bullet" ? (
+          <p key={i} className={l.indent ? "pl-6" : "pl-3"}>· <Inline text={l.text} /></p>
+        ) : (
+          <p key={i} className={l.indent ? "pl-6" : ""}><Inline text={l.text} /></p>
+        ),
+      )}
     </div>
   );
 }
 
 /** 답변에 들어 있는 출처 링크를 아래에 칩으로 모아 보여 준다 */
 function SourceChips({ text }: { text: string }) {
-  const links = [...new Map([...text.matchAll(/\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/g)].map((m) => [m[2], m[1]])).entries()].slice(0, 4);
+  const links = sourceLinks(text);
   if (links.length === 0) return null;
   return (
     <div className="mt-3 flex flex-wrap gap-1.5 border-t border-stone-100 pt-2.5">
@@ -242,10 +198,10 @@ export default function AgentChat({ variant = "page", actions }: { variant?: Age
   if (loading) return null;
   if (!flags.agent) return <p className="p-6 text-center text-sm text-stone-500">아직 열리지 않은 기능이에요.</p>;
 
-  const shotsUsed = messages.reduce((n, m) => n + m.parts.filter((p) => p.inlineData).length, 0);
+  const used = shotsUsed(messages);
   const capture = async (from: "screen" | "file", file?: File) => {
     setError(null);
-    if (shotsUsed >= MAX_SHOTS) {
+    if (used >= MAX_SHOTS) {
       setError(`사진·파일은 대화당 ${MAX_SHOTS}개까지예요. '새 대화'로 이어서 물어봐 주세요.`);
       return;
     }
@@ -259,8 +215,6 @@ export default function AgentChat({ variant = "page", actions }: { variant?: Age
   // 카드의 '막히면 화면 보내기': 컴퓨터는 화면 공유로 바로 찍고, 휴대폰은 사진(캡처) 고르기
   const startCapture = () => (canCaptureScreen() ? void capture("screen") : fileRef.current?.click());
 
-  /** 시간 초과(서버 504 · Hosting 60초 초과)인가 */
-  const isTimeout = (e: unknown) => (e as { code?: string }).code === "TIMEOUT" || (e as { status?: number }).status === 504;
   const [resumable, setResumable] = useState(false);
 
   /**
@@ -351,68 +305,7 @@ export default function AgentChat({ variant = "page", actions }: { variant?: Age
     setResumable(false);
   };
 
-  // 화면에 보이는 것: 사용자 질문, AI 의 글, 도구 사용 표시. 도구 결과·사고 내용은 숨긴다
-  type View = {
-    key: string;
-    kind: "user" | "assistant" | "tool" | "links" | "email" | "isarang" | "point";
-    pageInfo?: boolean;
-    text: string;
-    image?: string;
-    task?: string;
-    links?: ReviewLinkView[];
-    address?: string;
-    email?: { subject: string; body: string };
-  };
-  const view = messages.flatMap((m, i): View[] => {
-    if (m.role === "user") {
-      // 후기 링크 도구의 결과는 버튼으로 바로 보여 준다 (AI 가 주소를 다시 쓰지 않게)
-      const linkViews = m.parts.flatMap((p, j): View[] => {
-        const links = reviewLinksOf(p);
-        return links ? [{ key: `l${i}-${j}`, kind: "links", text: links.facility, links: links.links, address: links.address }] : [];
-      });
-      if (linkViews.length) return linkViews;
-      const info = m.parts.some((p) => p.text && PAGE_INFO_RE.test(p.text));
-      const text = m.parts
-        .filter((p) => !(p.text && PAGE_INFO_RE.test(p.text)))
-        .map((p) => p.text ?? "")
-        .join("")
-        .replace(CONTEXT_RE, "")
-        .trim();
-      const img = m.parts.find((p) => p.inlineData)?.inlineData;
-      return text || img || info
-        ? [{ key: `u${i}`, kind: "user", text, image: img ? `data:${img.mimeType};base64,${img.data}` : undefined, pageInfo: info }]
-        : [];
-    }
-    return m.parts.flatMap((p, j): View[] =>
-      p.thought
-        ? []
-        : p.text?.trim()
-          ? [{ key: `a${i}-${j}`, kind: "assistant", text: p.text }]
-          : p.functionCall?.name === "point_on_isarang"
-            ? [{ key: `p${i}-${j}`, kind: "point", text: String(p.functionCall.args?.text ?? "").slice(0, 60) }]
-            : p.functionCall?.name === "isarang_guide"
-            ? [
-                {
-                  key: `g${i}-${j}`,
-                  kind: "isarang",
-                  text: String(p.functionCall.args?.facility_name ?? "").slice(0, 60),
-                  task: String(p.functionCall.args?.task ?? ""),
-                },
-              ]
-            : p.functionCall?.name === "draft_email"
-            ? [
-                {
-                  key: `e${i}-${j}`,
-                  kind: "email",
-                  text: String(p.functionCall.args?.facility_name ?? "").slice(0, 60),
-                  email: { subject: String(p.functionCall.args?.subject ?? "").slice(0, 200), body: String(p.functionCall.args?.body ?? "").slice(0, 5000) },
-                },
-              ]
-            : p.functionCall?.name
-              ? [{ key: `t${i}-${j}`, kind: "tool", text: TOOL_LABELS[p.functionCall.name] ?? p.functionCall.name }]
-              : [],
-    );
-  });
+  const view = buildView(messages);
 
   return (
     <main className={`${compact ? "h-full" : "h-app"} flex flex-col bg-stone-100 text-stone-900`}>
@@ -465,7 +358,7 @@ export default function AgentChat({ variant = "page", actions }: { variant?: Age
               </div>
               <p className="mt-3 text-[14px] leading-relaxed text-stone-500">어떤 도움이 필요하세요? 본인인증과 최종 제출은 부모님이 직접 하고, 나머지는 함께 준비해요.</p>
               <div className="mt-3 flex flex-wrap gap-2">
-                {(topic.action === "apply" ? ["신청 방법 알려줘", "필요한 서류가 뭐야?", "신청 준비 시작할래"] : ["우리 집이 받을 수 있는지 확인해줘", "선정 기준 알려줘", "필요한 서류가 뭐야?"]).map((q) => (
+                {topicSuggestions(topic).map((q) => (
                   <button key={q} type="button" disabled={Boolean(busy)} onClick={() => send(q)} className="h-9 rounded-full border border-stone-200 bg-white px-3.5 text-[13px] font-semibold text-stone-700 transition hover:border-stone-300 active:scale-[0.97] disabled:opacity-40">
                     {q}
                   </button>
@@ -539,7 +432,7 @@ export default function AgentChat({ variant = "page", actions }: { variant?: Age
               <div key={v.key} className="flex flex-col items-end gap-1">
                 {v.image && (
                   // eslint-disable-next-line @next/next/no-img-element
-                  <img src={v.image} alt="보낸 화면 캡처" className="max-h-48 max-w-[70%] rounded-[16px] object-contain shadow-card" />
+                  <img src={`data:${v.image.mimeType};base64,${v.image.data}`} alt="보낸 화면 캡처" className="max-h-48 max-w-[70%] rounded-[16px] object-contain shadow-card" />
                 )}
                 {v.pageInfo && <span className="rounded-[6px] bg-stone-200/70 px-2 py-0.5 text-[11px] font-bold text-stone-600">아이사랑 화면 정보 첨부</span>}
                 {v.text && (
@@ -740,12 +633,7 @@ export default function AgentChat({ variant = "page", actions }: { variant?: Age
           </button>
         </form>
         <p className={`mx-auto max-w-2xl px-5 pb-2.5 text-[11px] leading-snug text-stone-400 ${compact ? "line-clamp-2" : "line-clamp-3"}`}>
-          AI 답변은 틀릴 수 있어요. 빈자리는 공개자료 기준 추정이니 시설에 꼭 확인하고, 자격·입소 여부는 공식 창구에서 확인해 주세요.
-          아이 이름·연락처 같은 개인정보는 적지 마세요. 입력한 문장은 답변을 만들 때 Google Gemini(Vertex AI)로 보내요.{" "}
-          {speech.supported && "음성 입력은 브라우저(Google·Apple 등)의 음성 인식으로 글자로 바뀌어요. "}
-          {aiLog
-            ? "대화 내용 수집에 동의해서 개인정보를 가린 대화가 90일 보관돼요 (내 정보에서 끌 수 있어요)."
-            : "대화 내용은 저장하지 않고, 누구인지 알 수 없는 통계만 남아요."}
+          {chatFootnote({ speech: speech.supported, aiLog })}
         </p>
       </div>
     </main>

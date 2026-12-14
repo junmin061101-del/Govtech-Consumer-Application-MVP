@@ -22,6 +22,7 @@ import { PHONE_VERIFICATIONS, takeVerifiedPhone } from "./phone";
 import { isKnownDong } from "./regions";
 import { authBackend } from "./auth";
 import { nicknameSecret } from "./secrets";
+import { forgetPush } from "./push";
 import { store } from "./store";
 
 export const USERS = "users";
@@ -212,5 +213,7 @@ export async function withdraw(uid: string): Promise<void> {
   }
   // AI 호출 기록: 비용 기록은 남기고 회원 키를 끊는다, 회원별 사용량·중복 요청 기록은 지운다
   await forgetAiUser(uid);
+  // 앱 푸시 기기 토큰·수신 설정
+  await forgetPush(uid);
   await authBackend().deleteUser(uid);
 }

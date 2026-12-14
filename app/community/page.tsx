@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { useAuth } from "@/components/AuthProvider";
 import PageShell, { Card } from "@/components/PageShell";
 import { DongPicker, useRegions } from "@/components/RegionPicker";
-import { CATEGORIES, type Category } from "@/lib/community";
+import { CATEGORIES, categoryLabel, nickInitial, publishedCount, timeAgo, type Category, type CommentView, type PostView } from "@/lib/community";
 import { dongLabel } from "@/lib/regions";
 import type { Day } from "@/lib/types";
 import { api, badge, chip, input, primaryBtn, secondaryBtn, select, TIMES } from "@/lib/ui";
@@ -17,46 +17,10 @@ const DAYS: { id: Day; label: string }[] = [
   { id: "sun", label: "일요일" },
 ];
 
-interface PostView {
-  id: string;
-  nickname: string;
-  category: Category;
-  title: string;
-  body: string;
-  need: { day: Day; start: string; end: string; age: number | null } | null;
-  status: "published" | "pending" | "hidden";
-  created_at: string;
-  mine: boolean;
-  reported: boolean;
-  like_count: number;
-  liked: boolean;
-  comment_count: number;
-}
-
-interface CommentView {
-  id: string;
-  parent_id: string | null;
-  nickname: string;
-  body: string;
-  status: "published" | "pending" | "hidden" | "deleted";
-  created_at: string;
-  mine: boolean;
-  reported: boolean;
-  by_author: boolean;
-  replies: CommentView[];
-}
-
-const catLabel = (c: string) => CATEGORIES.find((x) => x.id === c)?.label ?? c;
-const initial = (nick: string) => nick.split(" ")[1]?.[0] ?? nick.slice(0, 1);
-/** "방금", "3분 전", "2시간 전", "11월 11일" */
-function ago(iso: string) {
-  const m = Math.floor((Date.now() - Date.parse(iso)) / 60000);
-  if (m < 1) return "방금";
-  if (m < 60) return `${m}분 전`;
-  if (m < 60 * 24) return `${Math.floor(m / 60)}시간 전`;
-  const d = new Date(iso);
-  return `${d.getMonth() + 1}월 ${d.getDate()}일`;
-}
+// 글·댓글 모양과 시간·닉네임 표시는 모바일 앱과 공유 (lib/community)
+const catLabel = categoryLabel;
+const initial = nickInitial;
+const ago = (iso: string) => timeAgo(iso);
 
 export default function Community() {
   const { profile, flags, loading } = useAuth();
@@ -286,7 +250,7 @@ function Comments({ postId, canWrite, onCount }: { postId: string; canWrite: boo
     try {
       const r = await api<{ comments: CommentView[] }>(`/api/community/posts/${postId}/comments`);
       setList(r.comments);
-      onCount(r.comments.reduce((n, c) => n + (c.status === "published" ? 1 : 0) + c.replies.filter((x) => x.status === "published").length, 0));
+      onCount(publishedCount(r.comments));
     } catch (e) {
       setErr((e as Error).message);
     }

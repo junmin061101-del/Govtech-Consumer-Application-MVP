@@ -50,6 +50,30 @@
           "isAndroidBackgroundLocationEnabled": false,
           "isIosBackgroundLocationEnabled": false
         }
+      ],
+      [
+        "expo-speech-recognition",
+        {
+          "microphonePermission": "AI 상담에 말로 질문할 때만 마이크를 사용해요.",
+          "speechRecognitionPermission": "말한 내용을 글자로 바꿔 입력칸에 넣어요. 음성은 저장하지 않아요.",
+          "androidSpeechServicePackages": [
+            "com.google.android.googlequicksearchbox"
+          ]
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "AI 상담에 서류·화면 사진을 첨부할 때만 사진을 사용해요.",
+          "cameraPermission": "AI 상담에 서류를 찍어 첨부할 때만 카메라를 사용해요.",
+          "microphonePermission": false
+        }
+      ],
+      [
+        "expo-notifications",
+        {
+          "color": "#059669"
+        }
       ]
     ],
     "scheme": "careos"

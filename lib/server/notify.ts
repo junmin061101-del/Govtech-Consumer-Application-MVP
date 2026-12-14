@@ -1,6 +1,7 @@
 // 알림 발송 추상화. 모든 알림은 앱 안 알림함(notifications)에 남기고,
 // 수신 동의 + 인증 번호가 있으면 카카오 알림톡, 아니면 앱 푸시(FCM)로 바깥 발송을 시도한다.
 import { isLocal } from "./env";
+import { pushSendEnabled, sendPush } from "./push";
 import { newId, store } from "./store";
 
 export const NOTIFICATIONS = "notifications";
@@ -13,7 +14,7 @@ export interface NotificationAction {
 
 export interface AppNotification {
   uid: string;
-  kind: "vacancy" | "vacancy_followup" | "alert_expiring" | "system";
+  kind: "vacancy" | "vacancy_followup" | "alert_expiring" | "community_reply" | "system";
   title: string;
   body: string;
   /** 원탭 응답 버튼 (빈자리 후속 질문 등) */
@@ -34,6 +35,10 @@ export interface Message {
   title: string;
   body: string;
   link?: string;
+  /** 알림 종류 (푸시 사용자별 설정·기기에서 합치기에 쓴다) */
+  kind?: AppNotification["kind"];
+  /** 같은 대상 알림을 기기에서 하나로 합치는 키 */
+  tag?: string;
 }
 
 export interface Channel {
@@ -55,15 +60,12 @@ const alimtalk: Channel = {
   },
 };
 
-/**
- * 앱 푸시 (FCM). Firebase 이전 단계에서 구현한다.
- * TODO: firebase-admin messaging 으로 users/{uid} 의 FCM 토큰에 보낸다.
- */
+/** 앱 푸시 (FCM, lib/server/push). 운영 발송은 PUSH_SEND=on 일 때만 — 받을 기기·설정이 없으면 알림함에만 남는다 */
 const push: Channel = {
   id: "push",
-  configured: () => false,
-  async send() {
-    throw new Error("FCM 이 아직 연결되지 않았습니다");
+  configured: () => pushSendEnabled(),
+  async send(to, msg) {
+    await sendPush(to.uid, msg.kind ?? "system", msg);
   },
 };
 
@@ -90,7 +92,7 @@ export async function notify(
     const ch = channels.find((c) => c.id === id);
     if (!ch?.configured()) continue;
     try {
-      await ch.send({ uid, phone: id === "alimtalk" ? contact?.phone : undefined }, msg);
+      await ch.send({ uid, phone: id === "alimtalk" ? contact?.phone : undefined }, { ...msg, kind });
       used = id;
       break;
     } catch (e) {

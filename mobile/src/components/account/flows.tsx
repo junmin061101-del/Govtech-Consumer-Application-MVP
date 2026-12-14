@@ -1,7 +1,7 @@
 // 본인 확인 → 계정 정보 변경 (웹 components/account/flows 와 같은 동작·문구). 공개 '계정 찾기'와 '내 정보 > 계정·비밀번호'가 같이 쓴다.
 // 비밀번호·인증번호는 화면 상태에만 두고 저장하지 않는다.
 import { FirebaseError } from "firebase/app";
-import { sendPasswordResetEmail } from "firebase/auth";
+import { EmailAuthProvider, reauthenticateWithCredential, sendPasswordResetEmail, verifyBeforeUpdateEmail } from "firebase/auth";
 import { useState } from "react";
 import { Text, View } from "react-native";
 import { api } from "../../lib/api";
@@ -114,6 +114,44 @@ export function FindIdFlow() {
           <SecondaryButton label="확인" disabled={busy || code.length !== 6} onPress={verify} />
         </View>
       )}
+      {note && <Note text={note.text} tone={note.tone} />}
+    </View>
+  );
+}
+
+/**
+ * 로그인 이메일(아이디) 변경 (웹과 같음): 지금 비밀번호로 재확인 → 새 이메일로 확인 메일 → 링크를 누르면 바뀐다.
+ * 바뀌면 Firebase 가 예전 이메일로도 알림(되돌리기 링크 포함)을 보내고 로그인이 끊긴다.
+ */
+export function ChangeEmailFlow({ current }: { current: string | null }) {
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState<N>(null);
+  const next = email.trim();
+  const send = async () => {
+    const user = firebaseAuth().currentUser;
+    if (!user || !current) return;
+    if (next.toLowerCase() === current.toLowerCase()) return setNote({ text: "지금 쓰는 이메일과 같아요", tone: "err" });
+    setBusy(true);
+    setNote(null);
+    try {
+      await reauthenticateWithCredential(user, EmailAuthProvider.credential(current, password));
+      koAuth();
+      await verifyBeforeUpdateEmail(user, next, { url: `${WEB_ORIGIN}/login` });
+      setPassword("");
+      setNote({ text: `${next}(으)로 확인 메일을 보냈어요. 메일의 링크를 누르면 로그인 이메일이 바뀌고, 새 이메일로 다시 로그인하면 돼요.`, tone: "ok" });
+    } catch (e) {
+      setNote({ text: authMessage(e), tone: "err" });
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <View style={{ gap: 10 }}>
+      <Input keyboardType="email-address" autoCapitalize="none" autoComplete="email" placeholder="새 이메일" value={email} onChangeText={setEmail} />
+      <Input secureTextEntry autoComplete="current-password" placeholder="지금 비밀번호 (본인 확인)" value={password} onChangeText={setPassword} />
+      <PrimaryButton label="새 이메일로 확인 메일 받기" disabled={!next || !password} busy={busy} onPress={send} />
       {note && <Note text={note.text} tone={note.tone} />}
     </View>
   );

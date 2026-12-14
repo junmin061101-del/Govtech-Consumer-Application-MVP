@@ -1,0 +1,68 @@
+// 로컬 개발 전용: 앱 화면 확인용 '가상 AI 상담' 프록시. 실제 AI 연동이 아니다.
+// POST …/api/agent 만 정해진 가상 응답(도구 표시·후기 링크·메일 초안·아이사랑 안내 카드)을 돌려주고, 나머지는 Functions 에뮬레이터로 그대로 넘긴다.
+//   node scripts/agent-fake-proxy.mjs [포트=5002] [대상=http://127.0.0.1:5001]
+//   앱: EXPO_PUBLIC_API_BASE=http://10.0.2.2:5002/demo-careos/asia-northeast3/api npx expo start --dev-client
+// 에뮬레이터(demo- 프로젝트)에만 붙는다. 질문 글은 콘솔에 찍지 않는다.
+import http from "node:http";
+
+const PORT = Number(process.argv[2] ?? 5002);
+const TARGET = new URL(process.argv[3] ?? "http://127.0.0.1:5001");
+if (!["127.0.0.1", "localhost"].includes(TARGET.hostname)) throw new Error("로컬 에뮬레이터에만 붙어요");
+
+const said = (contents) => {
+  const last = [...contents].reverse().find((m) => m.role === "user" && m.parts.some((p) => typeof p.text === "string"));
+  return (last?.parts.map((p) => p.text ?? "").join("") ?? "").replace(/^\[오늘 [^\]]*\]\n?/, "");
+};
+const fc = (name, args) => ({ role: "model", parts: [{ functionCall: { name, args } }] });
+const fr = (name, response) => ({ role: "user", parts: [{ functionResponse: { name, response } }] });
+const text = (t) => ({ role: "model", parts: [{ text: t }] });
+
+/** 질문 + 단계(앞서 도구를 몇 번 불렀는지) → 이번 응답 */
+function reply(contents) {
+  const q = said(contents);
+  const step = contents.length - 1 - contents.map((m) => m.parts.some((p) => typeof p.text === "string" && m.role === "user")).lastIndexOf(true);
+  if (/후기|평판/.test(q)) {
+    if (step === 0) return { append: [fc("get_review_links", { facility_name: "(가상) 회현어린이집" }), fr("get_review_links", { facility: "(가상) 회현어린이집", address: "서울 중구 회현동" })], done: false, toolLabels: ["후기 링크 찾기"] };
+    return { append: [text("**(가상) 회현어린이집** 후기는 아래 버튼으로 확인해 보세요. 블로그 글은 개인 의견이에요.")], done: true, toolLabels: [] };
+  }
+  if (/메일/.test(q)) {
+    return { append: [fc("draft_email", { facility_name: "(가상) 회현어린이집", subject: "입소 상담 문의드립니다", body: "안녕하세요. [아이 이름] 보호자입니다.\n입소 상담 가능한 날짜를 여쭙고 싶습니다.\n연락처: [연락처]" }), text("메일 초안을 만들었어요. 빈칸을 채우고 직접 보내 주세요.")], done: true, toolLabels: [] };
+  }
+  if (/아이사랑/.test(q)) {
+    return { append: [fc("isarang_guide", { task: "apply", facility_name: "(가상) 회현어린이집" }), text("아이사랑 등록대기 신청 순서를 카드로 정리했어요. 로그인과 신청은 직접 해 주세요.")], done: true, toolLabels: [] };
+  }
+  if (step === 0) return { append: [fc("search_knowledge", { query: q.slice(0, 40) }), fr("search_knowledge", { results: [] })], done: false, toolLabels: ["안내 문서 검색"] };
+  return {
+    append: [text("## (가상 답변)\n화면 확인용 가상 답변이에요.\n- 첫째 줄은 **굵게**\n- 둘째 줄\n  - 들여쓴 줄\n---\n출처: [보조금24](https://www.gov.kr)")],
+    done: true,
+    toolLabels: [],
+  };
+}
+
+http
+  .createServer((req, res) => {
+    if (req.method === "POST" && /\/api\/agent$/.test(new URL(req.url, "http://x").pathname)) {
+      let body = "";
+      req.on("data", (c) => (body += c));
+      req.on("end", () => {
+        try {
+          const j = JSON.parse(body);
+          const r = reply(Array.isArray(j.contents) ? j.contents : []);
+          setTimeout(() => {
+            res.writeHead(200, { "content-type": "application/json" });
+            res.end(JSON.stringify(r));
+          }, 600);
+        } catch {
+          res.writeHead(400).end();
+        }
+      });
+      return;
+    }
+    const p = http.request({ host: TARGET.hostname, port: TARGET.port, path: req.url, method: req.method, headers: req.headers }, (up) => {
+      res.writeHead(up.statusCode ?? 502, up.headers);
+      up.pipe(res);
+    });
+    p.on("error", () => res.writeHead(502).end());
+    req.pipe(p);
+  })
+  .listen(PORT, () => console.log(`가상 AI 상담 프록시: :${PORT} → ${TARGET.origin}`));

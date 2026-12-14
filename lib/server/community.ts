@@ -3,6 +3,7 @@ import { CATEGORIES, type Category } from "@/lib/community";
 import { HIDE_AFTER_REPORTS, moderate } from "@/lib/moderation";
 import type { Day } from "@/lib/types";
 import { logDemandEvent } from "./events";
+import { NOTIFICATIONS, notify } from "./notify";
 import { HttpError } from "./http";
 import { dongByCode, isKnownDong } from "./regions";
 import { newId, store } from "./store";
@@ -283,7 +284,10 @@ export async function createComment(uid: string, postId: string, input: { body?:
     created_at: now.toISOString(),
   };
   await store().set(COMMENTS, id, c);
-  if (c.status === "published") await bumpCount(postId, 1);
+  if (c.status === "published") {
+    await bumpCount(postId, 1);
+    await notifyReply(uid, postId, post, parent_id).catch((e) => console.error("community reply notify failed", e));
+  }
   return commentView({ ...c, id }, uid, post.uid);
 }
 
@@ -333,4 +337,28 @@ export async function moderatePost(id: string, action: (typeof ADMIN_ACTIONS)[nu
     status: action === "publish" ? "published" : "hidden",
     ...(action === "publish" ? { reporters: [], flags: [] } : {}),
   });
+}
+
+/**
+ * 새 댓글·답글 알림: 글쓴이와 (답글이면) 원댓글 쓴이에게. 본인 것은 알리지 않는다.
+ * 같은 글로 6시간 안에 보낸 읽지 않은 댓글 알림이 있으면 또 보내지 않는다 (알림이 쌓이지 않게). 댓글 내용은 알림에 넣지 않는다.
+ */
+async function notifyReply(by: string, postId: string, post: { uid: string; title: string }, parentId: string | null) {
+  const to = new Set<string>();
+  if (post.uid !== by) to.add(post.uid);
+  if (parentId) {
+    const parent = await store().get<Comment>(COMMENTS, parentId);
+    if (parent && parent.uid !== by) to.add(parent.uid);
+  }
+  const ref = `post:${postId}`;
+  for (const uid of to) {
+    const since = new Date(Date.now() - 6 * 3_600_000).toISOString();
+    const unread = await store().list<{ read_at: string | null; kind: string; created_at: string }>(NOTIFICATIONS, [
+      ["uid", "==", uid],
+      ["ref", "==", ref],
+    ]);
+    if (unread.some((n) => n.kind === "community_reply" && !n.read_at && n.created_at > since)) continue;
+    const mine = uid === post.uid;
+    await notify(uid, "community_reply", { title: mine ? "내 글에 새 댓글이 달렸어요" : "내 댓글에 답글이 달렸어요", body: `‘${post.title.slice(0, 40)}’`, link: "/community", tag: ref }, { ref });
+  }
 }

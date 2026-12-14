@@ -23,6 +23,7 @@ import * as agentTaskCheck from "@/server/api/agent/tasks/[id]/check/route";
 import * as agentTaskEvents from "@/server/api/agent/tasks/[id]/events/route";
 import * as agentTaskPlan from "@/server/api/agent/tasks/[id]/plan/route";
 import * as meBenefitProfile from "@/server/api/me/benefit-profile/route";
+import * as mePush from "@/server/api/me/push/route";
 import * as benefits from "@/server/api/benefits/route";
 import * as benefitById from "@/server/api/benefits/[id]/route";
 import * as notificationById from "@/server/api/notifications/[id]/route";
@@ -63,6 +64,7 @@ export const ROUTES: [pattern: string, mod: RouteModule][] = [
   ["/api/facilities", facilities],
   ["/api/mail/naver", mailNaver],
   ["/api/me/benefit-profile", meBenefitProfile],
+  ["/api/me/push", mePush],
   ["/api/me", me],
   ["/api/notifications/:id", notificationById as RouteModule],
   ["/api/notifications", notifications],

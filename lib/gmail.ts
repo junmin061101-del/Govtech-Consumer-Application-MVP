@@ -73,5 +73,5 @@ export async function sendWithGmail(m: { to: string; subject: string; body: stri
 }
 
 /** 메일 앱 열기 (연동 없이) */
-export const mailtoUrl = (m: { to: string; subject: string; body: string }) =>
-  `mailto:${encodeURIComponent(m.to)}?subject=${encodeURIComponent(m.subject)}&body=${encodeURIComponent(m.body)}`;
+// 메일 앱(mailto) 주소는 모바일 앱과 공유 (lib/mailDraft)
+export { mailtoUrl } from "./mailDraft";

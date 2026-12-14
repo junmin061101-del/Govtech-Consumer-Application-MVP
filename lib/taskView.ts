@@ -2,7 +2,19 @@
 // 모델을 쓰지 않는다 (AI 한도·킬스위치와 무관하게 상태 확인·복구·인계가 된다). 제출 버튼은 공식 사이트에서 부모가 누른다.
 
 export type Machine = { state: string; level: string | null; review: { invalidated: boolean } | null; evidence: { receiptNo?: string; note?: string } | null };
-export type Task = { id: string; stateVersion: number; target: { name: string; officialUrl: string; site: string }; siteLabel: string; machine: Machine; updatedAt: string };
+/** 부모가 확인한 신청 기록 (공식 접수 확인과 다르다) · 결과 확인 알림 */
+export type UserReport = { status: "SUBMITTED"; confirmedAt: string; appliedOn: string | null };
+export type FollowUp = { on: string; sentAt: string | null };
+export type Task = {
+  id: string;
+  stateVersion: number;
+  target: { name: string; officialUrl: string; site: string };
+  siteLabel: string;
+  machine: Machine;
+  updatedAt: string;
+  userReport?: UserReport | null;
+  followUp?: FollowUp | null;
+};
 
 /** 상태 → 부모에게 보여 줄 말 (현재 단계 · 부모가 할 일) */
 export const TASK_LABEL: Record<string, { step: string; todo: string; tone: "ok" | "warn" | "plain" }> = {
@@ -22,8 +34,19 @@ export const TASK_LABEL: Record<string, { step: string; todo: string; tone: "ok"
 };
 export const ACTIVE_STATES = ["PLAN", "CHECK", "EXECUTE", "WAIT_USER", "REVIEW", "SUBMIT", "VERIFY", "UNKNOWN", "RECOVERING"];
 
-/** 보여 줄 작업: 진행 중이거나 3일 안에 바뀐 것 (최대 5개는 화면이 자른다) */
-export const shownTasks = (tasks: Task[], now = Date.now()) => tasks.filter((t) => ACTIVE_STATES.includes(t.machine.state) || now - Date.parse(t.updatedAt) < 3 * 86_400_000);
+/** 보여 줄 작업: 진행 중이거나 3일 안에 바뀐 것, 결과 확인 알림이 남은 것 (최대 5개는 화면이 자른다) */
+export const shownTasks = (tasks: Task[], now = Date.now()) =>
+  tasks.filter((t) => ACTIVE_STATES.includes(t.machine.state) || now - Date.parse(t.updatedAt) < 3 * 86_400_000 || (t.followUp && !t.followUp.sentAt));
+
+/** 부모가 확인한 신청 기록 한 줄 (공식 접수와 구분해 표시) */
+export function reportLine(t: Pick<Task, "userReport" | "followUp" | "machine">): string | null {
+  if (!t.userReport) return null;
+  const md = (ymd: string) => `${Number(ymd.slice(5, 7))}월 ${Number(ymd.slice(8, 10))}일`;
+  const parts = [`부모님 확인: 신청 완료${t.userReport.appliedOn ? ` (${md(t.userReport.appliedOn)})` : ""}`];
+  if (t.machine.state !== "COMPLETED") parts.push("공식 접수는 아직 확인 전");
+  if (t.followUp) parts.push(t.followUp.sentAt ? "결과 확인 알림 보냄" : `결과 확인 알림 ${md(t.followUp.on)}`);
+  return parts.join(" · ");
+}
 
 /** 상태별 부모 행동 버튼 (서버 이벤트). 제출은 앱이 하지 않는다 */
 export type TaskAction = { label: string; event: Record<string, unknown> };

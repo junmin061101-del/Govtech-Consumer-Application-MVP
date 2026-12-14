@@ -19,7 +19,7 @@ import { createAlert, describeTarget, listAlerts, type AlertTarget } from "./ale
 import { logDemandEvent } from "./events";
 import { FACILITIES, facilitiesInBounds, facilityById } from "./facilities";
 import { aiGenerate } from "./aiGateway";
-import { runContract, startApplication } from "./agentContracts";
+import { recordFromChat, runContract, showApplyLink, startApplication } from "./agentContracts";
 import { buildSystem, compactHistory, GROUPS, selectGroups, toolNamesFor } from "./agentPrompt";
 import { GEMINI_MODEL, LITE_MODEL } from "./gemini";
 import { HttpError } from "./http";
@@ -64,6 +64,26 @@ export const TOOLS: FunctionDeclaration[] = [
   {
     name: "start_application",
     description: "신청 작업 시작(부모가 원할 때만). 다음 단계와 공식 링크를 돌려준다.",
+    parametersJsonSchema: {
+      type: "object",
+      properties: { target_type: { type: "string", enum: ["benefit", "facility"] }, target_id: { type: "string" } },
+      required: ["target_type", "target_id"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "show_apply_link",
+    description: "부모가 신청하려 할 때: 공식 신청 페이지 버튼과 신청 준비 카드를 보여 준다(신청 작업도 이어서 만든다). 링크는 앱이 결과로 만든다.",
+    parametersJsonSchema: {
+      type: "object",
+      properties: { target_type: { type: "string", enum: ["benefit", "facility"] }, target_id: { type: "string" } },
+      required: ["target_type", "target_id"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "record_application",
+    description: "부모가 공식 사이트에서 신청을 마쳤다고 분명히 말했을 때만: 신청 기록 카드(신청일·결과 확인 알림). 공식 접수 확인이 아니다.",
     parametersJsonSchema: {
       type: "object",
       properties: { target_type: { type: "string", enum: ["benefit", "facility"] }, target_id: { type: "string" } },
@@ -225,6 +245,8 @@ export const TOOL_LABELS: Record<string, string> = {
   match_benefits: "받을 수 있는 혜택 찾기",
   get_official_requirements: "공식 신청 조건 확인",
   start_application: "신청 준비",
+  show_apply_link: "공식 신청 페이지 준비",
+  record_application: "신청 기록",
   track_application: "신청 상태 확인",
 };
 
@@ -548,6 +570,14 @@ export async function runTool(uid: string, name: string, input: ToolInput): Prom
         const [t, id] = target();
         return await startApplication(uid, t, id);
       }
+      case "show_apply_link": {
+        const [t, id] = target();
+        return await showApplyLink(uid, t, id);
+      }
+      case "record_application": {
+        const [t, id] = target();
+        return await recordFromChat(uid, t, id);
+      }
       case "track_application": {
         const { listTasks, view } = await import("./tasks");
         const { fillGuide } = await import("./agentContracts");
@@ -558,6 +588,10 @@ export async function runTool(uid: string, name: string, input: ToolInput): Prom
             state: x.machine.state,
             site: view(x).siteLabel,
             official_url: x.target.officialUrl,
+            // 부모가 확인한 신청 기록 (공식 접수 확인과 다르다)
+            user_confirmed_submitted: Boolean(x.userReport),
+            applied_on: x.userReport?.appliedOn ?? null,
+            follow_up_on: x.followUp?.on ?? null,
             // 사전 작성 단계: 신청서 채우기는 '내 신청'에서 (값은 상담으로 받지 않는다)
             ...(x.machine.state === "EXECUTE" ? { prefill: fillGuide(x) } : {}),
           })),

@@ -4,6 +4,7 @@
 export const PUSH_KINDS = [
   { id: "vacancy", label: "빈자리 알림", sub: "등록한 시설·조건에 자리가 생겼을 수 있을 때" },
   { id: "alert_expiring", label: "알림 만료 예정", sub: "빈자리 알림이 곧 끝날 때" },
+  { id: "application", label: "신청 결과 확인", sub: "신청한 혜택·시설의 결과를 확인할 날" },
   { id: "community_reply", label: "커뮤니티 댓글", sub: "내 글·댓글에 새 댓글·답글이 달렸을 때" },
   { id: "system", label: "서비스 안내", sub: "계정·개인정보 등 꼭 필요한 안내" },
 ] as const;
@@ -11,14 +12,14 @@ export type PushKind = (typeof PUSH_KINDS)[number]["id"];
 
 /** 알림 종류(서버 AppNotification.kind) → 푸시 설정 항목. 빈자리 후속 질문은 빈자리 알림을 따른다 */
 export const pushKindOf = (kind: string): PushKind | null =>
-  kind === "vacancy" || kind === "vacancy_followup" ? "vacancy" : kind === "alert_expiring" || kind === "community_reply" || kind === "system" ? kind : null;
+  kind === "vacancy" || kind === "vacancy_followup" ? "vacancy" : kind === "application_followup" ? "application" : kind === "alert_expiring" || kind === "community_reply" || kind === "system" ? kind : null;
 
 export interface PushPrefs {
   /** 이 계정에서 푸시 받기 (기기에서 알림 권한을 허용하고 켠 경우만 true) */
   enabled: boolean;
   kinds: Record<PushKind, boolean>;
 }
-export const DEFAULT_PUSH_PREFS: PushPrefs = { enabled: false, kinds: { vacancy: true, alert_expiring: true, community_reply: true, system: true } };
+export const DEFAULT_PUSH_PREFS: PushPrefs = { enabled: false, kinds: { vacancy: true, alert_expiring: true, application: true, community_reply: true, system: true } };
 
 export function validatePushPrefs(v: unknown): PushPrefs {
   const o = (v ?? {}) as { enabled?: unknown; kinds?: Record<string, unknown> };

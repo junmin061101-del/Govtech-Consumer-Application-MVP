@@ -12,6 +12,7 @@ import { siteLevels, SITE_LABEL } from "./sites";
 import { store } from "./store";
 import { AGENT_TASKS, applyClientEvent, createTask, getTask, runCheck, view, type AgentTask } from "./tasks";
 import { FAMILY_FIELDS, FILL_SITES } from "@/lib/familyFields";
+import { isSiteUrl, type ApplyCard, type ApplySite, type RecordCard } from "@/lib/applySites";
 
 /** 가족 상세 정보를 서버에 저장하는 기능 (꺼짐: 법률 검토·처리방침 전). 브라우저 안 1회 입력 채우기와는 별개 */
 export const PERSONAL_DETAIL_INPUT_ENABLED = false;
@@ -258,3 +259,66 @@ export async function contractAuditFor(uid: string) {
 }
 
 export { AGENT_TASKS };
+
+// --- Agent 2.0 코파일럿 도구 (docs/agent/AGENT_2_0_COPILOT_SPEC.md) ---
+
+/**
+ * 상담 도구 show_apply_link: 신청 작업을 만들거나 이어서, 공식 신청 페이지 링크·사이트·WebView 허용 여부·준비 항목을 돌려준다.
+ * 화면은 이 결과(서버가 만든 주소)로만 '공식 신청 페이지' 버튼을 만든다 — 모델이 쓴 주소는 쓰지 않는다.
+ */
+export async function showApplyLink(uid: string, type: "facility" | "benefit", id: string): Promise<ApplyCard> {
+  const { siteEmbed } = await import("./sites");
+  const { listTasks } = await import("./tasks");
+  // 같은 대상으로 공식 사이트에 넘긴 작업(아직 신청 기록 없음, 30일 안)이 있으면 이어 쓴다 — 내 신청에 같은 항목이 쌓이지 않게
+  const recent = (await listTasks(uid)).find(
+    (x) => x.target.type === type && x.target.id === id && x.machine.state === "HANDED_OFF" && !x.userReport && Date.now() - Date.parse(x.updatedAt) < 30 * 86_400_000,
+  );
+  const t = recent ?? (await getTask(uid, (await startApplication(uid, type, id)).task_id));
+  const embed = await siteEmbed();
+  const site = t.target.site as ApplySite;
+  const url = /^https?:\/\//.test(t.target.officialUrl) ? t.target.officialUrl : "";
+  let prep: ApplyCard["prep"];
+  if (type === "benefit") {
+    const { eligibilityFor } = await import("./benefits");
+    const v = await eligibilityFor(uid, id).catch(() => null);
+    prep = [
+      { label: "지원 대상 확인", status: v?.verdict === "ELIGIBLE" ? "ok" : "check" },
+      { label: "신청 방법 확인", status: v?.channel?.note ? "ok" : "check" },
+      { label: v?.requiredDocs?.length ? `필요 서류 안내 (${v.requiredDocs.length}가지)` : "필요 서류 안내", status: "info" },
+    ];
+  } else {
+    prep = [
+      { label: "입소 대상·우선순위 확인", status: "check" },
+      { label: "신청 방법 확인", status: "ok" },
+      { label: "필요 서류 안내", status: "info" },
+    ];
+  }
+  return {
+    card: "apply",
+    task_id: t.id,
+    target: { type, id, name: t.target.name },
+    site,
+    site_label: SITE_LABEL[t.target.site],
+    official_url: url,
+    // 공식 도메인 주소이고 그 사이트가 허용된 경우만 앱 안 WebView
+    embeddable: Boolean(url) && site !== "other" && embed[site] === "allowed" && isSiteUrl(site, url),
+    prep,
+  };
+}
+
+/** 상담 도구 record_application: 부모가 '신청을 마쳤다'고 말했을 때 신청 기록 (공식 접수 확인 아님) */
+export async function recordFromChat(uid: string, type: "facility" | "benefit", id: string): Promise<RecordCard> {
+  const { listTasks, recordApplication } = await import("./tasks");
+  const existing = (await listTasks(uid)).find((x) => x.target.type === type && x.target.id === id);
+  const taskId = existing?.id ?? (await startApplication(uid, type, id)).task_id;
+  const t = await recordApplication(uid, taskId, { submitted: true });
+  return {
+    card: "record",
+    task_id: t.id,
+    name: t.target.name,
+    user_confirmed: Boolean(t.userReport),
+    verified: t.machine.state === "COMPLETED",
+    applied_on: t.userReport?.appliedOn ?? null,
+    follow_up_on: t.followUp?.on ?? null,
+  };
+}

@@ -22,6 +22,7 @@ import * as agentTaskById from "@/server/api/agent/tasks/[id]/route";
 import * as agentTaskCheck from "@/server/api/agent/tasks/[id]/check/route";
 import * as agentTaskEvents from "@/server/api/agent/tasks/[id]/events/route";
 import * as agentTaskPlan from "@/server/api/agent/tasks/[id]/plan/route";
+import * as agentTaskRecord from "@/server/api/agent/tasks/[id]/record/route";
 import * as meBenefitProfile from "@/server/api/me/benefit-profile/route";
 import * as mePush from "@/server/api/me/push/route";
 import * as benefits from "@/server/api/benefits/route";
@@ -45,6 +46,7 @@ export const ROUTES: [pattern: string, mod: RouteModule][] = [
   ["/api/agent/tasks/:id/check", agentTaskCheck as RouteModule],
   ["/api/agent/tasks/:id/events", agentTaskEvents as RouteModule],
   ["/api/agent/tasks/:id/plan", agentTaskPlan as RouteModule],
+  ["/api/agent/tasks/:id/record", agentTaskRecord as RouteModule],
   ["/api/agent/tasks/:id", agentTaskById as RouteModule],
   ["/api/agent/tasks", agentTasks],
   ["/api/agent", agent],

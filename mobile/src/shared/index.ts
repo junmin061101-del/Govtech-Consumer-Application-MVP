@@ -5,6 +5,7 @@ export * as agentChat from "@careos/lib/agentChat";
 export * as apiCore from "@careos/lib/apiCore";
 export * as appVersion from "@careos/lib/appVersion";
 export * as applyGuide from "@careos/lib/applyGuide";
+export * as applySites from "@careos/lib/applySites";
 export * as authMessages from "@careos/lib/authMessages";
 export * as childAges from "@careos/lib/childAges";
 export * as consents from "@careos/lib/consents";

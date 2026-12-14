@@ -1,0 +1,125 @@
+// Agent 2.0 코파일럿 — 공식 신청 페이지 카드·WebView 허용·이동 제한·신청 기록·결과 확인 알림·지침 (가상 데이터)
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { buildView, copilotCardOf } from "@/lib/agentChat";
+import { navigationAction, parseSiteEmbed, siteOfUrl } from "@/lib/applySites";
+import { reportLine, shownTasks } from "@/lib/taskView";
+import { recordFromChat, showApplyLink } from "@/lib/server/agentContracts";
+import { runTool } from "@/lib/server/agent";
+import { buildSystem, selectGroups, toolNamesFor } from "@/lib/server/agentPrompt";
+import { NOTIFICATIONS } from "@/lib/server/notify";
+import { store } from "@/lib/server/store";
+import { getTask, recordApplication, sendApplicationFollowUps, view } from "@/lib/server/tasks";
+import { signup } from "@/lib/server/users";
+import * as recordRoute from "@/server/api/agent/tasks/[id]/record/route";
+import { fresh, params, req } from "../helpers";
+
+const NOW = new Date("2026-12-14T03:00:00Z"); // 한국 12월 14일 낮
+const join = (uid: string) => signup(uid, { consents: { terms: true, privacy: true, age14: true, notify: false }, children: [{ months: 26 }], interestDongs: ["1159051000"] });
+
+beforeEach(async () => {
+  fresh();
+  await store().set("services", "GOV24_V1", { name: "가상 아동수당", source: "GOV24", target: "만 8세 미만 아동", criteria: "가상 기준", content: "월 10만원", howToApply: "온라인 신청 또는 주민센터 방문", citation: { sourceUrl: "https://www.gov.kr/portal/service/x", lastModYmd: "20261201" }, onlineUrl: null, regionCodes: [] });
+  await store().set("services", "GOV24_EVIL", { name: "가상 외부 링크", source: "GOV24", target: "", criteria: "", content: "", howToApply: "", citation: { sourceUrl: "https://evil.example.com/gov.kr" }, onlineUrl: null, regionCodes: [] });
+  await join("parent-a");
+  await join("parent-b");
+});
+afterEach(() => {
+  delete process.env.SITE_EMBED;
+});
+
+describe("공식 사이트 규칙 (lib/applySites)", () => {
+  it("사이트 판별·WebView 안 이동 제한", () => {
+    expect(siteOfUrl("https://www.gov.kr/mw/x")).toBe("gov24");
+    expect(siteOfUrl("https://evil.example.com/gov.kr")).toBe("other");
+    expect(siteOfUrl("https://gov.kr.evil.com/")).toBe("other");
+    expect(navigationAction("gov24", "https://www.gov.kr/a")).toBe("stay");
+    expect(navigationAction("gov24", "http://www.gov.kr/a")).toBe("external"); // https 만
+    expect(navigationAction("gov24", "https://www.bokjiro.go.kr/")).toBe("external");
+    expect(navigationAction("gov24", "intent://pass#Intent;scheme=passauth;end")).toBe("app");
+    expect(navigationAction("gov24", "javascript:alert(1)")).toBe("block");
+    expect(navigationAction("gov24", "http://10.0.2.2:4310/gov24/", ["http://10.0.2.2:4310/"])).toBe("stay");
+  });
+  it("WebView 허용은 기본 꺼짐, 설정한 사이트만", () => {
+    expect(parseSiteEmbed(undefined).gov24).toBe("external");
+    expect(parseSiteEmbed('{"gov24":"allowed","other":"allowed"}')).toMatchObject({ gov24: "allowed", other: "external", bokjiro: "external" });
+    expect(parseSiteEmbed("깨진값").gov24).toBe("external");
+  });
+});
+
+describe("show_apply_link · record_application", () => {
+  it("신청 준비 카드: 서버가 공식 링크를 만들고, 기본은 외부 브라우저", async () => {
+    const c = await showApplyLink("parent-a", "benefit", "GOV24_V1");
+    expect(c).toMatchObject({ card: "apply", site: "gov24", site_label: "정부24", official_url: "https://www.gov.kr/portal/service/x", embeddable: false });
+    expect(c.prep.map((p) => p.label)).toEqual(expect.arrayContaining(["지원 대상 확인", "신청 방법 확인"]));
+    expect(c.task_id).toBeTruthy();
+    // 같은 대상이면 같은 작업을 이어 간다
+    expect((await showApplyLink("parent-a", "benefit", "GOV24_V1")).task_id).toBe(c.task_id);
+  });
+  it("허용된 사이트라도 공식 도메인 주소일 때만 앱 안 WebView", async () => {
+    process.env.SITE_EMBED = JSON.stringify({ gov24: "allowed" });
+    expect((await showApplyLink("parent-a", "benefit", "GOV24_V1")).embeddable).toBe(true);
+    expect((await showApplyLink("parent-a", "benefit", "GOV24_EVIL")).embeddable).toBe(false);
+  });
+  it("도구 결과가 화면 카드가 된다 (모델이 쓴 주소는 쓰지 않는다)", async () => {
+    const r = await runTool("parent-a", "show_apply_link", { target_type: "benefit", target_id: "GOV24_V1" });
+    const part = { functionResponse: { name: "show_apply_link", response: r } };
+    expect(copilotCardOf(part)?.card).toBe("apply");
+    // 모델이 함수 인자로 주소를 넣어도 카드는 functionResponse(서버 결과)로만 만든다
+    expect(copilotCardOf({ functionCall: { name: "show_apply_link", args: { official_url: "https://evil.example.com" } } })).toBeNull();
+    const views = buildView([{ role: "user", parts: [part] }]);
+    expect(views[0]).toMatchObject({ kind: "apply", text: "가상 아동수당" });
+  });
+  it("신청 기록: 부모 확인일 뿐 공식 접수(COMPLETED)가 아니다", async () => {
+    const rec = await recordFromChat("parent-a", "benefit", "GOV24_V1");
+    expect(rec).toMatchObject({ card: "record", user_confirmed: true, verified: false });
+    const t = await getTask("parent-a", rec.task_id);
+    expect(t.machine.state).not.toBe("COMPLETED");
+    expect(reportLine(view(t))).toContain("공식 접수는 아직 확인 전");
+  });
+});
+
+describe("신청 기록 API · 결과 확인 알림", () => {
+  it("신청일·알림 날짜 검증, 남의 작업은 못 바꾼다", async () => {
+    const rec = await recordFromChat("parent-a", "benefit", "GOV24_V1");
+    const put = (uid: string, json: unknown) => recordRoute.PUT(req(`/api/agent/tasks/${rec.task_id}/record`, { uid, method: "PUT", json }), params(rec.task_id));
+    expect((await put("parent-b", { followUpOn: "2027-01-01" })).status).toBe(404);
+    expect((await put("parent-a", { appliedOn: "2999-01-01" })).status).toBe(400);
+    expect((await put("parent-a", { followUpOn: "2020-01-01" })).status).toBe(400);
+    const ok = await put("parent-a", { followUpOn: "2099-01-01" });
+    expect(ok.status).toBe(400); // 1년 넘음
+    const good = await put("parent-a", { appliedOn: "2026-12-10", followUpOn: "2027-01-05" });
+    expect(good.status).toBe(200);
+    const body = (await good.json()) as { task: { userReport: { appliedOn: string }; followUp: { on: string } } };
+    expect(body.task.userReport.appliedOn).toBe("2026-12-10");
+    expect(body.task.followUp.on).toBe("2027-01-05");
+    // 기록 지우기
+    const cleared = await put("parent-a", { submitted: false });
+    expect(((await cleared.json()) as { task: { userReport: unknown } }).task.userReport).toBeNull();
+  });
+  it("결과 확인 날에 한 번만 알림, 내 신청에 계속 보인다", async () => {
+    const rec = await recordFromChat("parent-a", "benefit", "GOV24_V1");
+    await recordApplication("parent-a", rec.task_id, { followUpOn: "2026-12-20" }, NOW);
+    expect(shownTasks([view(await getTask("parent-a", rec.task_id))] as never, Date.parse("2027-01-30T00:00:00Z"))).toHaveLength(1);
+    expect((await sendApplicationFollowUps(new Date("2026-12-19T03:00:00Z"))).sent).toBe(0);
+    expect((await sendApplicationFollowUps(new Date("2026-12-20T03:00:00Z"))).sent).toBe(1);
+    expect((await sendApplicationFollowUps(new Date("2026-12-21T03:00:00Z"))).sent).toBe(0);
+    const n = await store().list<{ uid: string; kind: string; title: string }>(NOTIFICATIONS, [["uid", "==", "parent-a"]]);
+    expect(n).toHaveLength(1);
+    expect(n[0]).toMatchObject({ kind: "application_followup" });
+    expect(n[0].title).toContain("가상 아동수당");
+  });
+});
+
+describe("코파일럿 지침", () => {
+  const ask = (t: string) => [{ role: "user" as const, parts: [{ text: `[오늘 2026-12-14(일) · 현재 위치: 사용 안 함]\n${t}` }] }];
+  it("신청·항목 질문·'다 했어'에 새 도구와 지침이 실린다", () => {
+    for (const q of ["아동수당 신청하고 싶어", "신청인과 아동의 관계는 뭘 선택해야 해?", "신청 다 했어!"]) {
+      const g = selectGroups(ask(q));
+      expect(toolNamesFor(g)).toEqual(expect.arrayContaining(["show_apply_link", "record_application"]));
+      expect(buildSystem(g)).toContain("공식 사이트에서 신청하는 동안 돕기");
+    }
+    const sys = buildSystem(selectGroups(ask("아동수당 신청하고 싶어")));
+    expect(sys).toContain("화면을 볼 수 없고");
+    expect(sys).toContain("주민등록번호");
+  });
+});

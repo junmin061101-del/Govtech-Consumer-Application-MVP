@@ -14,7 +14,7 @@ export interface NotificationAction {
 
 export interface AppNotification {
   uid: string;
-  kind: "vacancy" | "vacancy_followup" | "alert_expiring" | "community_reply" | "system";
+  kind: "vacancy" | "vacancy_followup" | "alert_expiring" | "community_reply" | "application_followup" | "system";
   title: string;
   body: string;
   /** 원탭 응답 버튼 (빈자리 후속 질문 등) */

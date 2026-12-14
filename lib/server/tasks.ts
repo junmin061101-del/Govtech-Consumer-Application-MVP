@@ -37,6 +37,10 @@ export interface AgentTask {
   /** 감사 기록: 누가(사람/시스템)·무엇을·언제 (값 없음) */
   audit: { at: string; actor: "parent" | "server" | "extension" | "app"; event: string; ok: boolean }[];
   b2gLogged: boolean;
+  /** Agent 2.0: 부모가 '신청 완료'라고 확인한 기록 (공식 접수 증거와 다르다 — COMPLETED 는 접수 증거가 있을 때만) */
+  userReport?: { status: "SUBMITTED"; confirmedAt: string; appliedOn: string | null } | null;
+  /** 결과 확인 알림 (부모가 정한 날, 매일 작업이 알림함·푸시로 보낸다) */
+  followUp?: { on: string; sentAt: string | null } | null;
   createdAt: string;
   updatedAt: string;
   [k: string]: unknown;
@@ -263,3 +267,72 @@ async function reportB2G(t: AgentTask, now: Date) {
 }
 
 export type { TaskState };
+
+// --- Agent 2.0 코파일럿: 신청 기록·결과 확인 알림 (상태 머신 전이는 바꾸지 않는다) ---
+
+/**
+ * 부모가 공식 사이트에서 직접 신청을 마쳤다고 확인한 기록. 접수 증거가 아니므로 COMPLETED 로 바꾸지 않는다.
+ * - submitted: true → 기록(신청일 기본 오늘), false → 기록 지움(잘못 눌렀을 때)
+ * - appliedOn: 신청일(오늘 이전) · followUpOn: 결과 확인 알림 날짜(오늘~1년, null 이면 끔)
+ */
+export async function recordApplication(
+  uid: string,
+  id: string,
+  patch: { submitted?: boolean; appliedOn?: string | null; followUpOn?: string | null },
+  now = new Date(),
+): Promise<AgentTask> {
+  const { isYmd } = await import("@/lib/applySites");
+  const t = await getTask(uid, id);
+  const today = new Date(now.getTime() + 9 * 3_600_000).toISOString().slice(0, 10); // 한국 날짜
+  const at = now.toISOString();
+  let userReport = t.userReport ?? null;
+  let followUp = t.followUp ?? null;
+  if (patch.submitted === false) {
+    userReport = null;
+    followUp = null;
+  } else if (patch.submitted === true && !userReport) {
+    userReport = { status: "SUBMITTED", confirmedAt: at, appliedOn: today };
+  }
+  if (patch.appliedOn !== undefined) {
+    if (!userReport) throw new HttpError(409, "신청 완료를 먼저 기록해 주세요");
+    if (patch.appliedOn !== null && (!isYmd(patch.appliedOn) || patch.appliedOn > today || patch.appliedOn < "2020-01-01")) throw new HttpError(400, "신청일이 올바르지 않아요");
+    userReport = { ...userReport, appliedOn: patch.appliedOn };
+  }
+  if (patch.followUpOn !== undefined) {
+    if (!userReport) throw new HttpError(409, "신청 완료를 먼저 기록해 주세요");
+    if (patch.followUpOn === null) followUp = null;
+    else {
+      const max = new Date(now.getTime() + 366 * 86_400_000).toISOString().slice(0, 10);
+      if (!isYmd(patch.followUpOn) || patch.followUpOn < today || patch.followUpOn > max) throw new HttpError(400, "알림 날짜는 오늘부터 1년 안으로 골라 주세요");
+      followUp = { on: patch.followUpOn, sentAt: null };
+    }
+  }
+  const next: AgentTask = {
+    ...t,
+    userReport,
+    followUp,
+    updatedAt: at,
+    audit: [...t.audit, { at, actor: "parent" as const, event: patch.submitted === false ? "USER_REPORT_CLEARED" : "USER_REPORT", ok: true }].slice(-200),
+  };
+  await store().set(AGENT_TASKS, t.id, next as unknown as Record<string, unknown>);
+  return next;
+}
+
+/** 매일 작업: 결과 확인 날이 된 신청 기록에 알림 (한 번만). 알림에는 공개 정책·시설 이름만 넣는다 */
+export async function sendApplicationFollowUps(now = new Date()): Promise<{ sent: number }> {
+  const { notify } = await import("./notify");
+  const today = new Date(now.getTime() + 9 * 3_600_000).toISOString().slice(0, 10);
+  const due = (await store().list<AgentTask>(AGENT_TASKS)).filter((t) => t.followUp && !t.followUp.sentAt && t.followUp.on <= today && t.userReport);
+  let sent = 0;
+  for (const t of due) {
+    await notify(
+      t.owner,
+      "application_followup",
+      { title: `${t.target.name.slice(0, 40)} 결과를 확인해 보세요`, body: `${SITE_LABEL[t.target.site]} 신청현황에서 접수·결과를 확인할 수 있어요. 결과가 나오면 AI 상담에서 알려 주세요.`, link: "/agent", tag: `task:${t.id}` },
+      { ref: `task:${t.id}` },
+    );
+    await store().set(AGENT_TASKS, t.id, { ...t, followUp: { ...t.followUp!, sentAt: now.toISOString() } } as unknown as Record<string, unknown>);
+    sent++;
+  }
+  return { sent };
+}

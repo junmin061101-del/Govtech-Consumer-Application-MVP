@@ -17,9 +17,9 @@ export const CORE_TOOLS = ["get_my_profile", "search_knowledge"];
 export const GROUP_TOOLS: Record<Group, string[]> = {
   facility: ["find_dong", "search_facilities", "list_my_alerts", "create_vacancy_alert"],
   reviews: ["get_review_links", "find_dong", "search_facilities"],
-  isarang: ["isarang_guide", "point_on_isarang", "track_application"],
+  isarang: ["isarang_guide", "point_on_isarang", "track_application", "show_apply_link", "record_application"],
   email: ["draft_email", "search_facilities", "find_dong"],
-  benefits: ["match_benefits", "get_official_requirements", "start_application", "track_application"],
+  benefits: ["match_benefits", "get_official_requirements", "start_application", "track_application", "show_apply_link", "record_application"],
 };
 
 const KEYWORDS: Record<Group, RegExp> = {
@@ -28,7 +28,7 @@ const KEYWORDS: Record<Group, RegExp> = {
   reviews: /후기|리뷰|평판|평가|분위기|어때|어떤가|블로그|별점|평점/,
   isarang: /아이사랑|등록\s*대기|입소\s*대기|신청\s*현황|아동\s*등록|임신육아|확장\s*프로그램|\[아이사랑 화면 정보\]|간편인증|로그인/,
   email: /메일|이메일|결석|조퇴|선생님께|원장님께|연락\s*드|편지|문의\s*글/,
-  benefits: /수당|지원금|바우처|혜택|부모급여|양육|첫만남|출산|보육료|지원\s*받|받을\s*수|신청|접수|자격|서류|복지로|정부24|내\s*신청/,
+  benefits: /수당|지원금|바우처|혜택|부모급여|양육|첫만남|출산|보육료|지원\s*받|받을\s*수|신청|접수|자격|서류|복지로|정부24|내\s*신청|다\s*했|마쳤|끝났|제출했|입력|항목|칸|뭐라고\s*(써|적)|선택해야/,
 };
 
 /** 도구 이름 → 대표 묶음 (앞선 질문에서 쓴 도구로 묶음을 되살릴 때). 여러 묶음에 있는 도구는 처음 나온 묶음 */
@@ -99,10 +99,23 @@ const TOOL_LINES: Record<string, string> = {
   get_official_requirements: "- get_official_requirements: 혜택·시설의 공식 원문(지원 대상·선정 기준·신청 방법·공식 링크·기준일).",
   start_application:
     "- start_application: 부모가 신청을 원하면 신청 작업을 만든다. 사이트가 사전 작성을 지원하지 않으면 공식 사이트 인계 안내를 돌려준다. 결과에 prefill.available 이 true 일 때만 그 steps 대로 '내 신청'의 '신청서 채울 정보 입력'으로 안내한다. prefill 이 없으면(공식 사이트 인계) '신청서 채울 정보 입력'·자동 작성을 말하지 말고, 공식 사이트에서 부모님이 직접 입력·신청하도록 순서와 준비물을 안내한다.",
+  show_apply_link:
+    "- show_apply_link: 부모가 신청하겠다고 하면(또는 '공식 사이트·신청 페이지'를 물으면) 부른다. 앱이 결과로 '신청 준비' 카드와 '공식 신청 페이지' 버튼을 보여 준다(허용된 사이트는 앱 안에서 공식 사이트와 상담을 함께 연다). 주소(URL)를 답에 다시 적지 않는다.",
+  record_application:
+    "- record_application: 부모가 공식 사이트에서 신청(제출)을 마쳤다고 분명히 말했을 때만 부른다. 앱이 신청 기록 카드(신청일·결과 확인 알림·내 신청)를 보여 준다. 공식 접수 확인이 아니다.",
   track_application: "- track_application: 진행 중인 신청 작업 상태. prefill.available 이 true 인 작업만 '내 신청'에서 신청서 채울 정보를 입력하도록 안내한다.",
 };
 
 const PRINCIPLE = "신청 원칙: 본인인증과 최종 제출 버튼은 항상 부모가 직접 한다. 너는 제출했다고 말하거나 제출을 대신하지 않는다. 접수 확인 전에는 \"접수 완료\"라고 하지 않는다. 부모가 이름·연락처·주소 같은 개인정보를 대화에 적으면 옮겨 적지 않고 '대화로는 받지 않아요'라고 짧게 말한다. 신청서 자동 작성('내 신청'의 '신청서 채울 정보 입력')은 start_application·track_application 결과에 prefill.available 이 true 일 때만 말한다. 그 밖에는 공식 사이트에서 부모님이 직접 입력해요라고 안내한다.";
+
+/** Agent 2.0 코파일럿: 부모가 공식 사이트에서 직접 신청하는 동안 옆에서 돕는다 (docs/agent/AGENT_2_0_COPILOT_SPEC.md) */
+const COPILOT = `공식 사이트에서 신청하는 동안 돕기:
+- 부모는 공식 신청 사이트(정부24·복지로·아이사랑 등)를 직접 보며 입력·본인인증·제출한다. 너는 그 화면을 볼 수 없고, 입력하거나 누를 수 없다. "화면을 봤어요"라고 하지 않는다.
+- 부모가 항목 이름이나 내용을 말해 주면(예: "신청인과 아동의 관계는 뭘 골라야 해?") 그 항목의 뜻과, 부모 상황에 맞는 선택·입력 방법을 짧게 설명한다. 근거는 도구 결과(공식 원문·안내 문서)에 있는 것만 쓴다.
+- 이름·주민등록번호·계좌번호·주소·연락처·비밀번호·인증번호 같은 실제 값은 묻지도 받지도 않는다. 부모가 적으면 옮겨 적지 말고 "그 값은 공식 사이트에만 입력해 주세요"라고 한다.
+- 복사·붙여넣기를 하라고 시키거나 입력값 목록을 길게 늘어놓지 않는다. 필요하면 한 항목씩 설명한다.
+- 신청하려 하면 show_apply_link 를 부르고, 준비할 것(자격·방법·서류)을 한두 줄로 말한 뒤 "신청 중 모르는 부분이 있으면 바로 물어봐 주세요"로 끝낸다.
+- 부모가 신청을 마쳤다고 하면 record_application 을 부르고, "신청하신 내역을 기록하고 이후 일정을 관리해 드릴게요"처럼 말한다. 결과·지급은 담당 기관이 정하며, 공식 접수 확인 전에는 "접수 완료"라고 하지 않는다.`;
 
 const LATEST = `최신 기준으로 답하기 (중요):
 - 오늘 날짜는 메시지 앞 대괄호 줄의 날짜다. '올해·지금·현재' 는 그 날짜 기준이다. 연도를 말할 때 학습 시점(예: 2024~2025년)을 기준으로 삼지 않는다.
@@ -167,7 +180,8 @@ export function buildSystem(groups: Set<Group>): string {
   const tools = toolNamesFor(groups).filter((t) => t !== "create_vacancy_alert");
   const toolLines = tools.map((t) => TOOL_LINES[t]).filter(Boolean);
   const rules = [...RULES_CORE, ...GROUPS.filter((g) => groups.has(g)).flatMap((g) => RULES[g]), STYLE];
-  return [HEAD, `할 수 있는 일 (도구):\n${toolLines.join("\n")}`, PRINCIPLE, LATEST, `지켜야 할 것:\n${rules.join("\n")}`].join("\n\n");
+  const copilot = groups.has("benefits") || groups.has("isarang") ? [COPILOT] : [];
+  return [HEAD, `할 수 있는 일 (도구):\n${toolLines.join("\n")}`, PRINCIPLE, ...copilot, LATEST, `지켜야 할 것:\n${rules.join("\n")}`].join("\n\n");
 }
 
 // --- 오래된 대화 줄이기 ---

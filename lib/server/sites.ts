@@ -3,6 +3,7 @@
 // 기본은 모두 L2: 허용 범위·어댑터 검증 전에는 사전 작성을 하지 않는다. 올리는 것은 Remote Config `site_levels`(JSON) 로.
 import { adminRemoteConfig } from "@/lib/firebaseAdmin";
 import type { SupportLevel } from "@/agent/stateMachine";
+import { parseSiteEmbed, type ApplySite, type EmbedPolicy } from "@/lib/applySites";
 import { isDeployed } from "./env";
 
 export const SITES = ["isarang", "bokjiro", "gov24"] as const;
@@ -64,4 +65,20 @@ export async function siteLevelFor(uid: string, site: Site): Promise<SupportLeve
   const testers = (process.env.SITE_TESTER_UIDS ?? "").split(",").map((x) => x.trim()).filter(Boolean);
   if (site !== "other" && testers.includes(uid)) return "L4";
   return (await siteLevels())[site];
+}
+
+// --- Agent 2.0 코파일럿: 공식 사이트를 앱 안 WebView 로 보여도 되는가 (사이트별, docs/agent/AGENT_2_0_COPILOT_SPEC.md §4) ---
+// 기본은 모두 외부 브라우저. 기관·법률 확인을 마친 사이트만 Remote Config `site_embed`(JSON, 예: {"gov24":"allowed"})로 연다.
+let embedCache: { at: number; v: Record<ApplySite, EmbedPolicy> } | null = null;
+export async function siteEmbed(now = Date.now()): Promise<Record<ApplySite, EmbedPolicy>> {
+  if (!isDeployed()) return parseSiteEmbed(process.env.SITE_EMBED);
+  if (embedCache && now - embedCache.at < 60_000) return embedCache.v;
+  try {
+    const t = await adminRemoteConfig().getTemplate();
+    const v = (t.parameters.site_embed?.defaultValue as { value?: string } | undefined)?.value;
+    embedCache = { at: now, v: parseSiteEmbed(v ?? process.env.SITE_EMBED) };
+  } catch {
+    embedCache = { at: now, v: embedCache?.v ?? parseSiteEmbed(process.env.SITE_EMBED) };
+  }
+  return embedCache.v;
 }

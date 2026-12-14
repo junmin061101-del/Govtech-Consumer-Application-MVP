@@ -2,6 +2,7 @@
 // 대화 기록은 기기(웹 탭·앱 메모리)에만 두고 서버는 저장하지 않는다. 매 요청에 기록 전체를 다시 보내고, 기록은 덧붙이기만 한다
 // (Gemini 응답의 thoughtSignature 가 앞선 대화와 이어져 있어 중간을 고치면 안 된다).
 import type { AgentTopic } from "./benefits";
+import { isApplyCard, isRecordCard, type ApplyCard, type RecordCard } from "./applySites";
 import { reviewLinks } from "./reviewLinks";
 
 /** 질문 하나에서 도구 단계를 반복하는 최대 횟수 */
@@ -61,6 +62,12 @@ export const TOOL_LABELS: Record<string, string> = {
   draft_email: "메일 초안 쓰기",
   isarang_guide: "아이사랑 안내 준비",
   create_vacancy_alert: "빈자리 알림 등록",
+  match_benefits: "받을 수 있는 혜택 찾기",
+  get_official_requirements: "공식 신청 조건 확인",
+  start_application: "신청 준비",
+  show_apply_link: "공식 신청 페이지 준비",
+  record_application: "신청 기록",
+  track_application: "신청 상태 확인",
 };
 
 export type ReviewLinkView = { label: string; url: string };
@@ -74,10 +81,20 @@ export function reviewLinksOf(p: Part): { facility: string; address: string; lin
   return { facility: name, address, links: reviewLinks({ name, address }) };
 }
 
+/** show_apply_link·record_application 도구 결과 → 카드 (서버가 만든 값만. 모델이 쓴 주소는 쓰지 않는다) */
+export function copilotCardOf(p: Part): ApplyCard | RecordCard | null {
+  const fr = p.functionResponse as { name?: string; response?: unknown } | undefined;
+  if (fr?.name === "show_apply_link" && isApplyCard(fr.response)) return fr.response;
+  if (fr?.name === "record_application" && isRecordCard(fr.response)) return fr.response;
+  return null;
+}
+
 /** 화면에 보이는 것: 사용자 질문, AI 의 글, 도구 사용 표시·카드. 도구 결과·사고 내용은 숨긴다 */
 export type View = {
   key: string;
-  kind: "user" | "assistant" | "tool" | "links" | "email" | "isarang" | "point";
+  kind: "user" | "assistant" | "tool" | "links" | "email" | "isarang" | "point" | "apply" | "record";
+  apply?: ApplyCard;
+  record?: RecordCard;
   pageInfo?: boolean;
   text: string;
   image?: { mimeType: string; data: string };
@@ -93,7 +110,11 @@ export function buildView(messages: Msg[]): View[] {
       // 후기 링크 도구의 결과는 버튼으로 바로 보여 준다 (AI 가 주소를 다시 쓰지 않게)
       const linkViews = m.parts.flatMap((p, j): View[] => {
         const links = reviewLinksOf(p);
-        return links ? [{ key: `l${i}-${j}`, kind: "links", text: links.facility, links: links.links, address: links.address }] : [];
+        if (links) return [{ key: `l${i}-${j}`, kind: "links", text: links.facility, links: links.links, address: links.address }];
+        const card = copilotCardOf(p);
+        if (card?.card === "apply") return [{ key: `c${i}-${j}`, kind: "apply", text: card.target.name, apply: card }];
+        if (card?.card === "record") return [{ key: `r${i}-${j}`, kind: "record", text: card.name, record: card }];
+        return [];
       });
       if (linkViews.length) return linkViews;
       const info = m.parts.some((p) => p.text && PAGE_INFO_RE.test(p.text));

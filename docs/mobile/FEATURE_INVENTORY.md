@@ -60,7 +60,7 @@
 | M-11 | 시설 상세: 리뷰(별점·글, 내 리뷰) · 블로그 후기 · 후기 링크 | `Reviews.tsx`, `BlogPosts.tsx`, `lib/reviewLinks.ts`, `/api/reviews/blog` | N (리뷰는 Firestore 직접 → 같은 규칙) | F2 | ✅ 리뷰 Firestore(같은 규칙) · 블로그 · 후기 링크 |
 | M-12 | 시설 비교 (최대 개수, 담기·비우기·비교 시트) | `CompareSheet.tsx`, `lib/facilityFacts.ts` | N | F2 | ✅ |
 | M-13 | 빈자리 알림 받기 (시설·조건, 알림 받을 동) | `AlertSheet.tsx`, `/api/alerts` | N | F2 | ✅ |
-| M-14 | 'AI와 함께 신청하기' → AI 상담 핸드오프 (대상 정보) | `agentHref` | N | F2/F4 | 🟡 AI 상담 탭으로 대상 전달 · 받는 화면은 F4 |
+| M-14 | 'AI와 함께 신청하기' → AI 상담 핸드오프 (대상 정보) | `agentHref` | N | F2/F4 | 🟡 대상 넘김 ✅ · 상담 탭 받는 화면 기기 확인 전 |
 | M-15 | 지도 홈 '우리 가족 맞춤 혜택' 요약 | `HomeBenefits.tsx` | N | F3 | ✅ |
 | M-16 | 검색·넓히기·결과 없음 수요 이벤트 | `lib/events.ts`, `/api/events` | N | F2 | ✅ |
 
@@ -77,50 +77,50 @@
 ## 4. AI 상담 (`/agent`)
 | ID | 기능 | 웹 출처 | 방식 | 단계 | 상태 |
 |---|---|---|---|---|---|
-| G-01 | 대화 (질문 하나 = turnId, 도구 단계 반복, 기록은 이 기기에만) | `AgentChat.tsx`, `/api/agent` | N | F4 | ⬜ |
-| G-02 | 핸드오프 대상 ('〈대상〉에 대해 대화하기', 대상 지우기) | `AgentChat.tsx` | N | F4 | ⬜ |
-| G-03 | 첫 화면 안내·예시 질문 | `AgentChat.tsx` | N | F4 | ⬜ |
-| G-04 | 음성 입력 (받아쓰기, 이어 듣기, 미리 쓴 글 유지) | `useSpeechInput.ts` | **N (네이티브 음성 인식)** | F4 | ⬜ |
-| G-05 | 사진·파일 첨부 (대화당 3개) | `AgentChat.tsx`, `lib/capture.ts` | N (사진 선택·카메라) | F4 | ⬜ |
-| G-06 | 도구 사용 표시·카드: 시설 결과·후기 링크 버튼·메일 카드·아이사랑 안내 카드 | `AgentChat.tsx`, `IsarangGuideCard.tsx` | N | F4 | ⬜ |
-| G-07 | 메일 보내기: Gmail(로그인 창) · 네이버(앱 비밀번호) · 메일 앱(mailto) | `EmailCompose.tsx`, `lib/gmail.ts`, `/api/mail/naver` | N (Gmail은 시스템 인증 세션) | F4 | ⬜ |
-| G-08 | 45초 초과 대응 (짧은 답 재시도·'다시 시도'·지연 안내) | `AgentChat.tsx` | N (같은 규칙) | F4 | ⬜ |
-| G-09 | 내 신청 패널: 단계·할 일·공식 링크·진행 버튼(제출 결과 모름·제출 안 함·신청현황·그만두기) | `TaskPanel.tsx`, `/api/agent/tasks*` | N | F4 | ⬜ |
-| G-10 | 준비 체크리스트 (8단계, 원문/일반 구분) | `PlanList`, `/plan` | N | F4 | ⬜ |
-| G-11 | 신청서 채울 정보 1회 입력 (기기 메모리) | `FamilyOnce` | N | F4 | ⬜ |
-| G-12 | **Agent Browser** (공식 사이트 + Agent 패널, 미리보기·승인 입력·다음·서류·검토·제출 감지·접수 확인·복구) | — (PC는 확장 프로그램) | N + 공식 사이트 WebView | F4/F6 | 🟡 합성 환경 (M0~M2) · 에뮬레이터에서 본인인증 단계 감지 확인 · 실제 사이트는 다른 방법으로 대체 예정(보류) |
+| G-01 | 대화 (질문 하나 = turnId, 도구 단계 반복, 기록은 이 기기에만) | `AgentChat.tsx`, `/api/agent` | N | F4 | 🟡 코드·테스트 완료 · 기기 확인 전 |
+| G-02 | 핸드오프 대상 ('〈대상〉에 대해 대화하기', 대상 지우기) | `AgentChat.tsx` | N | F4 | 🟡 코드·테스트 완료 · 기기 확인 전 |
+| G-03 | 첫 화면 안내·예시 질문 | `AgentChat.tsx` | N | F4 | 🟡 코드·테스트 완료 · 기기 확인 전 |
+| G-04 | 음성 입력 (받아쓰기, 이어 듣기, 미리 쓴 글 유지) | `useSpeechInput.ts` | **N (네이티브 음성 인식)** | F4 | 🟡 코드·테스트 완료 · 기기 확인 전 |
+| G-05 | 사진·파일 첨부 (대화당 3개) | `AgentChat.tsx`, `lib/capture.ts` | N (사진 선택·카메라) | F4 | 🟡 코드·테스트 완료 · 기기 확인 전 |
+| G-06 | 도구 사용 표시·카드: 시설 결과·후기 링크 버튼·메일 카드·아이사랑 안내 카드 | `AgentChat.tsx`, `IsarangGuideCard.tsx` | N | F4 | 🟡 코드·테스트 완료 · 기기 확인 전 |
+| G-07 | 메일 보내기: Gmail(로그인 창) · 네이버(앱 비밀번호) · 메일 앱(mailto) | `EmailCompose.tsx`, `lib/gmail.ts`, `/api/mail/naver` | N (Gmail은 시스템 인증 세션) | F4 | 🟡 네이버·메일 앱 · Gmail 은 앱용 Google 로그인 설정 전이라 '준비 중' · 기기 확인 전 |
+| G-08 | 45초 초과 대응 (짧은 답 재시도·'다시 시도'·지연 안내) | `AgentChat.tsx` | N (같은 규칙) | F4 | 🟡 코드·테스트 완료 · 기기 확인 전 |
+| G-09 | 내 신청 패널: 단계·할 일·공식 링크·진행 버튼(제출 결과 모름·제출 안 함·신청현황·그만두기) | `TaskPanel.tsx`, `/api/agent/tasks*` | N | F4 | 🟡 코드·테스트 완료 · 기기 확인 전 |
+| G-10 | 준비 체크리스트 (8단계, 원문/일반 구분) | `PlanList`, `/plan` | N | F4 | 🟡 코드·테스트 완료 · 기기 확인 전 |
+| G-11 | 신청서 채울 정보 1회 입력 (기기 메모리) | `FamilyOnce` | N | F4 | ➡ Agent 2.0 범위로 이동 (2026-12-14) |
+| G-12 | **Agent Browser** (공식 사이트 + Agent 패널, 미리보기·승인 입력·다음·서류·검토·제출 감지·접수 확인·복구) | — (PC는 확장 프로그램) | N + 공식 사이트 WebView | F4/F6 | ➡ Agent 2.0 범위로 이동 · M0~M2 합성 결과 유지 |
 | G-13 | 아이사랑 화면 정보 첨부 · 버튼 표시 (PC 확장 프로그램 연동) | `AgentChat.tsx`, `point_on_isarang` | — (모바일은 Agent Browser가 대신) | — | — |
 | G-14 | 떠 있는 작은 상담 창 (PC Document PiP) | `FloatingAgent.tsx` | — (모바일은 Agent Browser 패널) | — | — |
 
 ## 5. 커뮤니티 (`/community`)
 | ID | 기능 | 웹 출처 | 방식 | 단계 | 상태 |
 |---|---|---|---|---|---|
-| K-01 | 동네 선택·글 목록 (분류·최신) | `app/community`, `/api/community/posts` | N | F5 | ⬜ |
-| K-02 | 글쓰기 (분류·제목·내용, 필요한 돌봄 시간·나이 → 수요 통계) · 개인정보 차단 안내 | `app/community` | N | F5 | ⬜ |
-| K-03 | 링크·연락처 글 검토 대기 (나에게만 보임) | `lib/moderation.ts` | N | F5 | ⬜ |
-| K-04 | 글 보기·공감·신고·내 글 삭제 | `/api/community/posts/[id]`, `/like` | N | F5 | ⬜ |
-| K-05 | 댓글·답글·삭제(답글 있으면 자리만)·신고 | `/api/community/posts/[id]/comments`, `/comments/[id]` | N | F5 | ⬜ |
-| K-06 | 관리자 게시판 검토 | `app/admin/community` | B (관리자 웹) | F5 | ⬜ |
+| K-01 | 동네 선택·글 목록 (분류·최신) | `app/community`, `/api/community/posts` | N | F5 | 🟡 코드·테스트 완료 · 기기 확인 전 |
+| K-02 | 글쓰기 (분류·제목·내용, 필요한 돌봄 시간·나이 → 수요 통계) · 개인정보 차단 안내 | `app/community` | N | F5 | 🟡 코드·테스트 완료 · 기기 확인 전 |
+| K-03 | 링크·연락처 글 검토 대기 (나에게만 보임) | `lib/moderation.ts` | N | F5 | 🟡 코드·테스트 완료 · 기기 확인 전 |
+| K-04 | 글 보기·공감·신고·내 글 삭제 | `/api/community/posts/[id]`, `/like` | N | F5 | 🟡 코드·테스트 완료 · 기기 확인 전 |
+| K-05 | 댓글·답글·삭제(답글 있으면 자리만)·신고 | `/api/community/posts/[id]/comments`, `/comments/[id]` | N | F5 | 🟡 코드·테스트 완료 · 기기 확인 전 |
+| K-06 | 관리자 게시판 검토 | `app/admin/community` | B (관리자 웹) | F5 | 🟡 관리자 웹 화면을 앱 안 브라우저로 연다 |
 
 ## 6. 내 정보 (`/me`)
 | ID | 기능 | 웹 출처 | 방식 | 단계 | 상태 |
 |---|---|---|---|---|---|
-| P-01 | 프로필 카드: 프로필 사진(작게 줄임)·닉네임 바꾸기·아이·관심 지역 | `me/ProfileCard.tsx`, `/api/me` | N | F5 | ⬜ |
-| P-02 | 아이·관심 지역·알림 설정 (휴대폰 번호·알림톡 동의) | `app/me/profile`, `me/sections.tsx` | N | F5 | ⬜ |
-| P-03 | 빈자리 알림 목록·삭제·연장 | `app/me/alerts`, `/api/alerts/[id]` | N | F5 | ⬜ |
-| P-04 | 알림함 (읽음·원탭 응답 버튼) | `app/me/inbox`, `/api/notifications*` | N | F5 | ⬜ |
-| P-05 | 약관·동의 (AI 대화 수집 동의 끄기 등) | `app/me/consents` | N | F5 | ⬜ |
-| P-06 | 계정·비밀번호 (로그인 이메일 변경·비밀번호 변경, noreply 링크) | `app/me/account` | N | F5 | ⬜ |
-| P-07 | 로그아웃 · 탈퇴 (즉시 삭제) | `me/sections.tsx`, `DELETE /api/me` | N (+ 기기 토큰·저장소 삭제) | F5 | ⬜ |
-| P-08 | 이용약관·개인정보 처리방침 | `app/terms`, `app/privacy` | B | F5 | ⬜ |
+| P-01 | 프로필 카드: 프로필 사진(작게 줄임)·닉네임 바꾸기·아이·관심 지역 | `me/ProfileCard.tsx`, `/api/me` | N | F5 | 🟡 코드·테스트 완료 · 기기 확인 전 |
+| P-02 | 아이·관심 지역·알림 설정 (휴대폰 번호·알림톡 동의) | `app/me/profile`, `me/sections.tsx` | N | F5 | 🟡 코드·테스트 완료 · 기기 확인 전 |
+| P-03 | 빈자리 알림 목록·삭제·연장 | `app/me/alerts`, `/api/alerts/[id]` | N | F5 | 🟡 코드·테스트 완료 · 기기 확인 전 |
+| P-04 | 알림함 (읽음·원탭 응답 버튼) | `app/me/inbox`, `/api/notifications*` | N | F5 | 🟡 코드·테스트 완료 · 기기 확인 전 |
+| P-05 | 약관·동의 (AI 대화 수집 동의 끄기 등) | `app/me/consents` | N | F5 | 🟡 코드·테스트 완료 · 기기 확인 전 |
+| P-06 | 계정·비밀번호 (로그인 이메일 변경·비밀번호 변경, noreply 링크) | `app/me/account` | N | F5 | 🟡 코드·테스트 완료 · 기기 확인 전 |
+| P-07 | 로그아웃 · 탈퇴 (즉시 삭제) | `me/sections.tsx`, `DELETE /api/me` | N (+ 기기 토큰·저장소 삭제) | F5 | 🟡 코드·테스트 완료 · 기기 확인 전 |
+| P-08 | 이용약관·개인정보 처리방침 | `app/terms`, `app/privacy` | B | F5 | 🟡 웹 문서를 앱 안 브라우저로 · 기기 확인 전 |
 | P-09 | PC 확장 프로그램 안내 | `app/extension` | — (PC 전용, 앱에서는 숨김) | — | — |
 
 ## 7. 알림 (모바일에서 확장)
 | ID | 기능 | 현재 | 방식 | 단계 | 상태 |
 |---|---|---|---|---|---|
-| N-01 | 앱 알림함 (현재 채널 `inapp`) | 운영 | N | F5 | ⬜ |
-| N-02 | **푸시** (빈자리·빈자리 후속·알림 만료 + 혜택 신청 기한·신청 진행 상태·커뮤니티 댓글) | 서버 채널 `push` 자리만 있음 | FCM/APNs | F5 | ⬜ · 운영 발송 🔒 |
-| N-03 | 기기 토큰 등록·사용자별 설정·수신 동의·중복 방지·로그아웃/탈퇴 시 토큰 삭제 | 없음 | 서버 + 앱 | F5 | ⬜ |
+| N-01 | 앱 알림함 (현재 채널 `inapp`) | 운영 | N | F5 | 🟡 코드·테스트 완료 · 기기 확인 전 |
+| N-02 | **푸시** (빈자리·빈자리 후속·알림 만료 + 혜택 신청 기한·신청 진행 상태·커뮤니티 댓글) | 서버 채널 `push` 자리만 있음 | FCM/APNs | F5 | 🟡 서버 FCM 채널·종류별 설정·합치기 ✅(테스트) · 운영 발송 🔒 · 토큰 발급은 Firebase Android 앱 등록 필요 |
+| N-03 | 기기 토큰 등록·사용자별 설정·수신 동의·중복 방지·로그아웃/탈퇴 시 토큰 삭제 | 없음 | 서버 + 앱 | F5 | 🟡 토큰 등록·이동·해제·탈퇴 삭제 ✅(테스트) · 기기 확인 전 |
 | N-04 | 알림톡 | 사업자 미정 (503) | 서버 | — | 🔒 |
 
 ## 8. 모바일 앱에서만 생기는 것

@@ -29,6 +29,7 @@ import {
   type OnceAnswers,
   writeOnceAnswers,
 } from "@/lib/benefits";
+import { isHomeUrl } from "@/lib/applySites";
 import { ageText } from "@/lib/profile";
 import { sidoGroups, sigunguShortName } from "@/lib/regions";
 import { api, badge, card, cardList, chip, inset, primaryBtn, sectLabel, select } from "@/lib/ui";
@@ -336,7 +337,7 @@ function DetailSheet({ id, answers, onClose }: { id: string; answers: OnceAnswer
               )}
               {d.onlineUrl && d.onlineUrl !== d.sourceUrl && (
                 <a href={d.onlineUrl} target="_blank" rel="noreferrer" className="inline-flex h-9 items-center gap-1.5 rounded-[12px] bg-stone-100 px-3.5 text-[13px] font-semibold text-stone-700 hover:bg-stone-200">
-                  <LinkIcon className="h-4 w-4" /> 온라인 신청 페이지
+                  <LinkIcon className="h-4 w-4" /> {isHomeUrl(d.onlineUrl) ? "기관 누리집 열기" : "온라인 신청 페이지"}
                 </a>
               )}
             </div>

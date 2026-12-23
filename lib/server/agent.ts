@@ -17,15 +17,16 @@ import { availability } from "@/lib/status";
 import type { Day, Facility, FacilityKind, Filters } from "@/lib/types";
 import { createAlert, describeTarget, listAlerts, type AlertTarget } from "./alerts";
 import { logDemandEvent } from "./events";
-import { FACILITIES, facilitiesInBounds, facilityById } from "./facilities";
+import { facilitiesInBounds } from "./facilities";
+import { lookupFacility } from "./facilityLookup";
 import { aiGenerate } from "./aiGateway";
-import { recordFromChat, runContract, showApplyLink, startApplication } from "./agentContracts";
+import { benefitByName, facilityByName, recordFromChat, runContract, showApplyLink, startApplication } from "./agentContracts";
 import { buildSystem, compactHistory, GROUPS, selectGroups, toolNamesFor } from "./agentPrompt";
+import { resolveQuestion, targetLine, type QuestionTarget } from "./agentTarget";
 import { GEMINI_MODEL, LITE_MODEL } from "./gemini";
 import { HttpError } from "./http";
 import { searchKnowledge } from "./knowledge";
 import { dongByCode, isKnownDong, regionsPayload } from "./regions";
-import { store } from "./store";
 import { getProfile } from "./users";
 
 /** 브라우저가 보내는 기록의 최대 크기. 넘으면 새 대화를 시작하게 한다 */
@@ -47,8 +48,22 @@ const HHMM = "^([01]\\d|2[0-3]):[0-5]\\d$";
 
 export const TOOLS: FunctionDeclaration[] = [
   {
+    name: "find_benefit",
+    description:
+      "혜택 이름으로 공개 혜택 전체에서 찾는다(추천 순위·가족 조건과 무관, 띄어쓰기 달라도 됨). 하나로 정해지면 공식 원문 요약까지 돌려준다. status: FOUND | AMBIGUOUS(후보 여러 개) | NOT_FOUND | INDEX_NOT_READY | ERROR.",
+    parametersJsonSchema: {
+      type: "object",
+      properties: {
+        name: { type: "string", description: "부모가 말한 혜택 이름 그대로 (예: '부모 급여', '유아학비', '부모급여(바우처)')" },
+        region: { type: "string", description: "부모가 지역을 말했을 때만 (예: '강남구')" },
+      },
+      required: ["name"],
+      additionalProperties: false,
+    },
+  },
+  {
     name: "match_benefits",
-    description: "가족 정보로 고른 공공 혜택 1차 후보(id·이름·상태·확인할 것).",
+    description: "가족 정보로 고른 공공 혜택 추천 앞 8개(id·이름·상태·확인할 것). 이름을 아는 혜택은 find_benefit.",
     parametersJsonSchema: { type: "object", properties: { status: { type: "string", enum: ["ALL", "ELIGIBLE", "CHECK"] } }, additionalProperties: false },
   },
   {
@@ -130,6 +145,20 @@ export const TOOLS: FunctionDeclaration[] = [
         walk_min: { type: "integer", minimum: 5, maximum: 30, description: "도보 범위(분). 기본 15" },
       },
       required: ["day", "start", "end"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "find_facility",
+    description:
+      "시설 이름으로 찾는다(시간·나이·거리 조건 없음). 하나면 주소·전화·정원·상태를 돌려준다. 같은 이름이 여러 곳이면 AMBIGUOUS 와 후보를 돌려준다.",
+    parametersJsonSchema: {
+      type: "object",
+      properties: {
+        name: { type: "string", description: "시설 이름 (예: 햇살어린이집)" },
+        place: { type: "string", description: "부모가 말한 동네·구 (예: '상도동', '강남구')" },
+        facility_id: { type: "string", description: "앞 결과의 id 를 알 때" },
+      },
       additionalProperties: false,
     },
   },
@@ -242,6 +271,8 @@ export const TOOL_LABELS: Record<string, string> = {
   isarang_guide: "아이사랑 안내 준비",
   point_on_isarang: "아이사랑 화면에 표시",
   create_vacancy_alert: "빈자리 알림 등록",
+  find_benefit: "혜택 이름으로 찾기",
+  find_facility: "시설 이름으로 찾기",
   match_benefits: "받을 수 있는 혜택 찾기",
   get_official_requirements: "공식 신청 조건 확인",
   start_application: "신청 준비",
@@ -269,7 +300,7 @@ function boundsAround(c: { lat: number; lng: number }, radiusM: number) {
   return { swLat: c.lat - dLat, swLng: c.lng - dLng, neLat: c.lat + dLat, neLng: c.lng + dLng };
 }
 
-const facilitySummary = (f: Facility, distanceM: number | null, hoursLabel?: string) => {
+export const facilitySummary = (f: Facility, distanceM: number | null, hoursLabel?: string) => {
   const a = availability(f);
   return {
     id: f.id,
@@ -383,8 +414,17 @@ async function dongCenter(d: { emd_code: string; center: { lat: number; lng: num
   return { lat: inside.reduce((a, f) => a + f.lat, 0) / inside.length, lng: inside.reduce((a, f) => a + f.lng, 0) / inside.length };
 }
 
-export async function runTool(uid: string, name: string, input: ToolInput): Promise<unknown> {
+/** target: 이번 질문의 대상 (신청 의사가 없으면 신청 작업을 만들지 않는다). 없으면 부모가 신청을 원한 것으로 본다 */
+export async function runTool(uid: string, name: string, input: ToolInput, target: Pick<QuestionTarget, "wantsToApply"> | null = null): Promise<unknown> {
   switch (name) {
+    case "find_facility":
+      return facilityByName(uid, { id: String(input.facility_id ?? ""), name: String(input.name ?? ""), place: String(input.place ?? "") });
+    case "find_benefit": {
+      const q = String(input.name ?? "").trim().slice(0, 80);
+      if (!q) return { status: "NOT_FOUND", note: "찾을 혜택 이름을 부모에게 물어본다" };
+      return benefitByName(uid, q, String(input.region ?? "").trim().slice(0, 40));
+    }
+
     case "get_my_profile": {
       const p = await getProfile(uid);
       if (!p) return { error: "회원 프로필이 없어요" };
@@ -508,13 +548,12 @@ export async function runTool(uid: string, name: string, input: ToolInput): Prom
     }
 
     case "get_review_links": {
+      // 이름만 주면 수집한 시설에서 찾아, 하나뿐이면 그 주소(구)로 검색을 좁힌다. 같은 이름이 여러 곳이면 고르지 않고 되묻는다
       const id = String(input.facility_id ?? "").slice(0, 120);
-      let f = id ? await facilityById(id) : null;
-      if (!f && input.name) {
-        // 이름만 주면 수집한 시설에서 같은 이름을 찾아, 하나뿐이면 그 주소(구)로 검색을 좁힌다
-        const same = await store().list<Facility & Record<string, unknown>>(FACILITIES, [["name", "==", String(input.name).trim().slice(0, 60)]]);
-        if (same.length === 1) f = same[0];
-      }
+      const r = id || input.name ? await lookupFacility(uid, { id, name: String(input.name ?? "") }, findDongs) : null;
+      if (r?.status === "AMBIGUOUS" && r.match === "exact")
+        return { status: "AMBIGUOUS", candidates: r.facilities.map((x) => ({ id: x.id, name: x.name, address: x.address })), total: r.total, note: "같은 이름의 시설이 여러 곳이다. 어느 지역인지 물어본 뒤 facility_id 로 다시 부른다. 버튼은 아직 보이지 않는다." };
+      const f = r?.status === "FOUND" ? r.facilities[0] : null;
       const name = (f?.name ?? String(input.name ?? "")).trim().slice(0, 60);
       if (!name) return { error: "facility_id 또는 name 이 필요해요" };
       // URL 은 모델에 주지 않는다 (모델이 긴 주소를 옮겨 적다 멈추는 일이 있었다). 앱이 이름·주소로 같은 링크를 만들어 버튼으로 보여 준다.
@@ -557,25 +596,26 @@ export async function runTool(uid: string, name: string, input: ToolInput): Prom
     }
   }
   // CareOS 2.0 실행 계약 (4단계 검증은 runContract 안에서)
-  const target = (): ["benefit" | "facility", string] => [input.target_type === "facility" ? "facility" : "benefit", String(input.target_id ?? "")];
+  const targetOf = (): ["benefit" | "facility", string] => [input.target_type === "facility" ? "facility" : "benefit", String(input.target_id ?? "")];
   try {
     switch (name) {
       case "match_benefits":
         return await runContract(uid, "match_benefits", { status: input.status === "ELIGIBLE" || input.status === "CHECK" ? input.status : "ALL", limit: 8 });
       case "get_official_requirements": {
-        const [t, id] = target();
+        const [t, id] = targetOf();
         return await runContract(uid, "get_official_requirements", { targetType: t, targetId: id });
       }
       case "start_application": {
-        const [t, id] = target();
+        const [t, id] = targetOf();
+        if (target && !target.wantsToApply) return { started: false, note: "부모가 아직 신청하겠다고 하지 않았다. 신청 작업을 만들지 않았다. 물어본 것에 답하고, 원하면 신청을 도와주겠다고 한 줄만 덧붙인다." };
         return await startApplication(uid, t, id);
       }
       case "show_apply_link": {
-        const [t, id] = target();
-        return await showApplyLink(uid, t, id);
+        const [t, id] = targetOf();
+        return await showApplyLink(uid, t, id, { createTask: !target || target.wantsToApply });
       }
       case "record_application": {
-        const [t, id] = target();
+        const [t, id] = targetOf();
         return await recordFromChat(uid, t, id);
       }
       case "track_application": {
@@ -681,17 +721,19 @@ export function routeModel(groups: Set<string>): string {
   return lite.size && groups.size && [...groups].every((g) => lite.has(g)) ? LITE_MODEL() : GEMINI_MODEL();
 }
 
-export function prepareCall(history: Content[], profile: string | null = null) {
+export function prepareCall(history: Content[], profile: string | null = null, target: QuestionTarget | null = null) {
   const contents = compactHistory(history);
-  const groups = selectGroups(contents);
+  const groups = selectGroups(contents, target);
   const names = new Set(toolNamesFor(groups));
-  const system = buildSystem(groups);
-  return { contents, groups, model: routeModel(groups), systemInstruction: profile ? `${system}\n\n${profile}` : system, tools: TOOLS.filter((t) => names.has(t.name!)) };
+  const system = [buildSystem(groups), profile, target && targetLine(target)].filter(Boolean).join("\n\n");
+  return { contents, groups, model: routeModel(groups), systemInstruction: system, tools: TOOLS.filter((t) => names.has(t.name!)) };
 }
 
 /** model: 평가 모드에서만 지정 (그 밖에는 묶음별 라우팅) */
 export async function agentStep(uid: string, history: Content[], opts: { model?: string; retry?: boolean } = {}): Promise<StepResult> {
-  const call = prepareCall(history, await profileLine(uid).catch(() => null));
+  // 질문의 대상은 코드로 먼저 확인한다 (모델 호출 없음). 한 질문 안의 여러 단계에서는 같은 값이 나온다
+  const [profile, target] = await Promise.all([profileLine(uid).catch(() => null), resolveQuestion(uid, history).catch(() => null)]);
+  const call = prepareCall(history, profile, target);
   // 시간 초과 뒤 다시 시도: 답 길이 상한을 낮추고 짧게 답하라는 지시를 덧붙인다 (같은 도구·같은 기록)
   const systemInstruction = opts.retry ? `${call.systemInstruction}\n\n(앞선 시도가 시간 초과됐다. 도구는 꼭 필요한 것만 쓰고, 핵심만 5줄 안으로 짧게 답한다.)` : call.systemInstruction;
   // 비용·한도는 aiGateway 가 본다 (호출 문맥: 상담 라우트의 withAiContext)
@@ -733,7 +775,7 @@ export async function agentStep(uid: string, history: Content[], opts: { model?:
       try {
         // 이번 호출에 선언한 도구만 실행한다
         out = call.tools.some((t) => t.name === fc.name)
-          ? await runTool(uid, fc.name!, (fc.args ?? {}) as ToolInput)
+          ? await runTool(uid, fc.name!, (fc.args ?? {}) as ToolInput, target)
           : { error: `지금은 쓸 수 없는 도구: ${fc.name}` };
       } catch (e) {
         console.error("agent tool failed", fc.name, e);

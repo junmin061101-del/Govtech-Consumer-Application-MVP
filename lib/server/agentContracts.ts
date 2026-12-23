@@ -5,7 +5,11 @@
 //   prepare_application 은 값을 받지 않는다: 부모 브라우저 안의 채우기 흐름('내 신청' 1회 입력 → 확장 프로그램 미리보기·승인)을 안내하고 칸 이름만 다룬다.
 import { z } from "zod";
 import { isAllowedAction, reviewMatches, type TaskState } from "@/agent/stateMachine";
-import { listBenefits } from "./benefits";
+import { excerpt } from "@/lib/sourceExcerpt";
+import { listBenefits, loadBenefitIndex } from "./benefits";
+import { benefitLink } from "./benefitLink";
+import { lookupBenefit } from "./benefitLookup";
+import { logLookup } from "./agentDiag";
 import { HttpError } from "./http";
 import { SERVICES } from "./services";
 import { siteLevels, SITE_LABEL } from "./sites";
@@ -130,11 +134,18 @@ const handlers: { [N in ContractName]: Handler<N> } = {
   async match_benefits(uid, input) {
     const r = await listBenefits(uid);
     const items = r.items.filter((i) => input.status === "ALL" || i.status === (input.status === "ELIGIBLE" ? "ELIGIBLE" : "CHECK"));
+    // 색인이 없거나 일부만 읽혔으면 '받을 혜택이 없다'가 아니라 '아직 불러오지 못했다'
+    const ready = (await loadBenefitIndex()).complete;
+    logLookup("match_benefits", { status: ready ? "OK" : "INDEX_NOT_READY", count: items.length });
     return {
+      status: ready ? "OK" : "INDEX_NOT_READY",
       as_of: r.asOf,
       counts: r.counts,
       used: { regionCodes: r.used.regionCodes, childMonths: r.used.childMonths },
       benefits: items.slice(0, input.limit).map((i) => ({ id: i.id, name: i.name, agency: i.agency, status: i.status, checks: i.checks, scope: i.scope, summary: i.summary })),
+      shown: Math.min(items.length, input.limit),
+      total: items.length,
+      scope: "가족 조건으로 고른 추천 앞부분. 여기에 없는 혜택도 있을 수 있다 → 이름을 아는 혜택은 find_benefit",
       notice: "1차 후보예요. 최종 자격은 담당 기관이 정해요.",
     };
   },
@@ -144,17 +155,27 @@ const handlers: { [N in ContractName]: Handler<N> } = {
     if (input.targetType === "benefit") {
       const s = await store().get<{ name: string; source: string; target: string; criteria: string; content: string; howToApply: string; citation?: { sourceUrl?: string; lastModYmd?: string }; onlineUrl?: string | null }>(SERVICES, input.targetId);
       if (!s) throw new HttpError(404, "혜택을 찾을 수 없어요");
-      const site = s.source === "GOV24" ? "gov24" : "bokjiro";
-      const clip = (t: string) => (t ?? "").replace(/\s+/g, " ").trim().slice(0, 600);
+      const link = benefitLink(s);
+      // 길면 앞에서 자르지 않고 금액·나이·기한이 있는 문장을 남긴다
+      const part = { target: excerpt(s.target, 600), criteria: excerpt(s.criteria, 600), support_content: excerpt(s.content, 800), how_to_apply: excerpt(s.howToApply, 600) };
+      const LABEL = { target: "지원 대상", criteria: "선정 기준", support_content: "지원 내용", how_to_apply: "신청 방법" } as const;
+      const keys = Object.keys(part) as (keyof typeof part)[];
       return {
+        id: input.targetId,
         name: s.name,
-        target: clip(s.target),
-        criteria: clip(s.criteria),
-        how_to_apply: clip(s.howToApply),
-        official_url: s.onlineUrl || s.citation?.sourceUrl || "",
+        target: part.target.text,
+        criteria: part.criteria.text,
+        support_content: part.support_content.text,
+        how_to_apply: part.how_to_apply.text,
+        // 원문에 없는 항목 / 일부만 담은 항목 (없는 내용을 지어내지 않게)
+        missing: keys.filter((k) => !part[k].text).map((k) => LABEL[k]),
+        clipped: keys.filter((k) => part[k].clipped).map((k) => LABEL[k]),
+        source: s.source === "GOV24" ? "정부24(보조금24)" : "복지로",
+        official_url: link.url,
+        link_kind: link.kind,
         as_of: s.citation?.lastModYmd ?? "",
-        site: SITE_LABEL[site],
-        support_level: levels[site],
+        site: SITE_LABEL[link.site],
+        support_level: levels[link.site],
         // 2단계 판정(규칙 엔진, 모델 호출 없음): 조건별 충족·불충족·확인 필요 + 근거·질문·구비서류·신청 경로
         eligibility: await (async () => {
           const { eligibilityFor } = await import("./benefits");
@@ -181,6 +202,7 @@ const handlers: { [N in ContractName]: Handler<N> } = {
       name: f.name,
       how_to_apply: isDaycare ? "아이사랑(임신육아종합포털)에서 입소대기 신청 — 보호자 로그인·본인인증 후 희망 어린이집·입소 희망일·우선순위 서류를 정해 신청" : "시설 또는 기관 누리집에 문의해 신청",
       official_url: isDaycare ? "https://www.childcare.go.kr/?menuno=175" : f.homepage || "",
+      link_kind: isDaycare ? "apply" : f.homepage ? "home" : "none",
       site: isDaycare ? SITE_LABEL.isarang : SITE_LABEL.other,
       support_level: isDaycare ? levels.isarang : "L2",
       documents_hint: "우선순위(맞벌이·다자녀 등)에 따라 재직·가족관계 증빙이 필요할 수 있어요 — search_knowledge 로 최신 안내를 확인",
@@ -260,27 +282,94 @@ export async function contractAuditFor(uid: string) {
 
 export { AGENT_TASKS };
 
+// --- 이름으로 찾기 (읽기 전용: 신청 작업을 만들지 않는다) ---
+
+const LOOKUP_NOTE = {
+  AMBIGUOUS: "후보가 여러 개다. 하나로 짐작하지 말고 narrow_by 에 맞춰 한 가지만 묻는다. 정해지면 그 id 로 get_official_requirements.",
+  NOT_FOUND: "scope 범위에서 이 이름을 찾지 못했다. 이름이 다르거나 범위 밖일 수 있다. '없는 혜택·신청 불가'라고 말하지 않는다.",
+  INDEX_NOT_READY: "혜택 자료가 아직 준비되지 않았거나 일부만 읽혔다. 있는지 없는지 알 수 없다. 잠시 뒤 다시 물어봐 달라고 한다.",
+  ERROR: "조회 중 오류가 났다. 있는지 없는지 알 수 없다. 잠시 뒤 다시 물어봐 달라고 한다.",
+} as const;
+
+/** 상담 도구 find_benefit: 이름 → 하나면 공식 원문까지. 받을 수 있는지(eligibility)는 찾은 다음 따로 판정한다 */
+export async function benefitByName(uid: string, name: string, region = "") {
+  const r = await lookupBenefit(uid, name, region);
+  const scope = r.scope.items ? `CareOS 가 모은 영유아 가정 공공 혜택 ${r.scope.items.toLocaleString("ko-KR")}건 (${r.scope.built_at.slice(0, 10)} 갱신)` : "";
+  if (r.status !== "FOUND") {
+    logLookup("find_benefit", { status: r.status, match: r.match, count: r.total });
+    return { status: r.status, match: r.match, narrow_by: r.narrow_by, total: r.total, candidates: r.candidates, other_regions: r.other_regions, scope, note: LOOKUP_NOTE[r.status] };
+  }
+  const c = r.candidates[0];
+  const detail = (await runContract(uid, "get_official_requirements", { targetType: "benefit", targetId: c.id }).catch(() => null)) as Record<string, unknown> | null;
+  logLookup("find_benefit", { status: "FOUND", match: r.match, count: 1, link: detail?.link_kind as string | undefined, error: detail ? undefined : "DETAIL" });
+  return {
+    status: "FOUND" as const,
+    match: r.match,
+    benefit: c,
+    detail,
+    other_regions: r.other_regions,
+    scope,
+    note: [
+      r.match === "partial" ? "이름이 정확히 같지는 않다. 찾은 이름을 먼저 말한다." : "",
+      c.for_my_region ? "" : "다른 지역 사업이다. 어느 지역 사업인지 먼저 말한다.",
+      detail ? "금액·대상·기한은 detail 에 있는 것만 말한다." : "혜택은 찾았지만 상세를 읽지 못했다. summary 까지만 말하고 잠시 뒤 다시 물어봐 달라고 한다.",
+    ].filter(Boolean).join(" "),
+  };
+}
+
+/** 상담 도구 find_facility: 이름(+지역) 또는 ID → 하나면 정보, 여러 곳이면 후보 */
+export async function facilityByName(uid: string, input: { id?: string; name?: string; place?: string }) {
+  const { facilitySummary, findDongs } = await import("./agent");
+  const { lookupFacility } = await import("./facilityLookup");
+  const r = await lookupFacility(uid, input, findDongs);
+  logLookup("find_facility", { status: r.status, match: r.match, count: r.total });
+  if (r.status === "FOUND")
+    return { status: r.status, match: r.match, facility: facilitySummary(r.facilities[0], null), note: r.match === "partial" ? "이름이 정확히 같지는 않다. 찾은 이름을 먼저 말한다." : "빈자리는 정원−현원 추정치다." };
+  return {
+    status: r.status,
+    match: r.match,
+    total: r.total,
+    candidates: r.facilities.map((f) => ({ id: f.id, name: f.name, address: f.address, type: f.type })),
+    scope: r.scope,
+    note:
+      r.status === "AMBIGUOUS"
+        ? "여러 곳이다. 하나로 짐작하지 말고 어느 지역인지 묻는다."
+        : r.status === "NOT_FOUND"
+          ? "scope 범위에서 찾지 못했다. 지역이나 정확한 이름을 묻는다. '없는 시설'이라고 하지 않는다."
+          : LOOKUP_NOTE.ERROR,
+  };
+}
+
 // --- Agent 2.0 코파일럿 도구 (docs/agent/AGENT_2_0_COPILOT_SPEC.md) ---
 
 /**
  * 상담 도구 show_apply_link: 신청 작업을 만들거나 이어서, 공식 신청 페이지 링크·사이트·WebView 허용 여부·준비 항목을 돌려준다.
  * 화면은 이 결과(서버가 만든 주소)로만 '공식 신청 페이지' 버튼을 만든다 — 모델이 쓴 주소는 쓰지 않는다.
  */
-export async function showApplyLink(uid: string, type: "facility" | "benefit", id: string): Promise<ApplyCard> {
+export async function showApplyLink(uid: string, type: "facility" | "benefit", id: string, opts: { createTask?: boolean } = {}): Promise<ApplyCard> {
   const { siteEmbed } = await import("./sites");
-  const { listTasks } = await import("./tasks");
+  const { listTasks, resolveTarget } = await import("./tasks");
   // 같은 대상으로 공식 사이트에 넘긴 작업(아직 신청 기록 없음, 30일 안)이 있으면 이어 쓴다 — 내 신청에 같은 항목이 쌓이지 않게
   const recent = (await listTasks(uid)).find(
     (x) => x.target.type === type && x.target.id === id && x.machine.state === "HANDED_OFF" && !x.userReport && Date.now() - Date.parse(x.updatedAt) < 30 * 86_400_000,
   );
-  const t = recent ?? (await getTask(uid, (await startApplication(uid, type, id)).task_id));
+  // 부모가 신청하겠다고 하지 않았으면(주소만 물음) 신청 작업을 만들지 않고 카드만 보여 준다
+  const t = recent ?? (opts.createTask === false ? null : await getTask(uid, (await startApplication(uid, type, id)).task_id));
+  // 링크는 늘 지금 자료로 다시 만든다 (예전 작업에 남은 주소·종류를 쓰지 않는다)
+  const target = await resolveTarget(type, id);
   const embed = await siteEmbed();
-  const site = t.target.site as ApplySite;
-  const url = /^https?:\/\//.test(t.target.officialUrl) ? t.target.officialUrl : "";
+  const site = target.site as ApplySite;
+  const url = /^https?:\/\//.test(target.officialUrl) ? target.officialUrl : "";
+  const kind = url ? (target.linkKind ?? "home") : "none";
+  let how: string | null = null;
   let prep: ApplyCard["prep"];
   if (type === "benefit") {
     const { eligibilityFor } = await import("./benefits");
     const v = await eligibilityFor(uid, id).catch(() => null);
+    if (kind !== "apply") {
+      const s = await store().get<{ howToApply?: string }>(SERVICES, id);
+      how = excerpt(s?.howToApply, 160).text || null;
+    }
     prep = [
       { label: "지원 대상 확인", status: v?.verdict === "ELIGIBLE" ? "ok" : "check" },
       { label: "신청 방법 확인", status: v?.channel?.note ? "ok" : "check" },
@@ -295,11 +384,13 @@ export async function showApplyLink(uid: string, type: "facility" | "benefit", i
   }
   return {
     card: "apply",
-    task_id: t.id,
-    target: { type, id, name: t.target.name },
+    task_id: t?.id ?? null,
+    target: { type, id, name: target.name },
     site,
-    site_label: SITE_LABEL[t.target.site],
+    site_label: SITE_LABEL[target.site],
     official_url: url,
+    link_kind: kind,
+    how,
     // 기본은 앱 안 '신청 진행 중' 화면 (https 주소, 서버 설정으로 브라우저 열기로 돌린 사이트 제외)
     embeddable: /^https:\/\//i.test(url) && embed[site] !== "external",
     prep,

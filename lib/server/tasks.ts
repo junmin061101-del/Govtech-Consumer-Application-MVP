@@ -8,7 +8,9 @@ import { logB2G } from "./b2g";
 import { facilityById } from "./facilities";
 import { HttpError } from "./http";
 import { SERVICES } from "./services";
-import { siteLevelFor, SITE_HOME, SITE_LABEL, type Site } from "./sites";
+import { isHomeUrl, type LinkKind } from "@/lib/applySites";
+import { benefitLink, cleanUrl } from "./benefitLink";
+import { siteLevelFor, SITE_LABEL, type Site } from "./sites";
 import { newId, store } from "./store";
 import { getProfile } from "./users";
 
@@ -26,6 +28,8 @@ export interface TaskTarget {
   /** 시군구 (B2G 집계용, 공개 정보) */
   sigunguCode: string | null;
   officialUrl: string;
+  /** 주소의 종류 (신청 페이지 · 안내 페이지 · 기관 첫 화면 · 없음). 예전 작업에는 없다 */
+  linkKind?: LinkKind;
 }
 
 export interface AgentTask {
@@ -51,24 +55,30 @@ export function view(t: AgentTask) {
   const { owner: _o, audit: _a, ...rest } = t;
   void _o;
   void _a;
-  return { ...rest, siteLabel: SITE_LABEL[t.target.site] };
+  // 예전 작업(종류 기록 없음)은 첫 화면인지만 알 수 있다 → 신청 페이지라고 단정하지 않는다
+  const linkKind = t.target.linkKind ?? (!t.target.officialUrl ? "none" : isHomeUrl(t.target.officialUrl) ? "home" : undefined);
+  return { ...rest, target: { ...t.target, linkKind }, siteLabel: SITE_LABEL[t.target.site] };
 }
 
 const ID = /^[\w:-]{1,80}$/;
 
-async function resolveTarget(type: TargetType, id: string): Promise<TaskTarget> {
+export async function resolveTarget(type: TargetType, id: string): Promise<TaskTarget> {
   if (!ID.test(id)) throw new HttpError(400, "대상이 올바르지 않아요");
   if (type === "facility") {
     const f = await facilityById(id);
     if (!f) throw new HttpError(404, "시설을 찾을 수 없어요");
     // 어린이집 입소대기는 아이사랑, 그 밖(유치원 처음학교로·돌봄센터 등)은 아직 기관 누리집 안내
     const site: Site = f.kind === "daycare" ? "isarang" : "other";
-    return { type, id, name: f.name, site, sigunguCode: f.sigunguCode ?? null, officialUrl: site === "isarang" ? "https://www.childcare.go.kr/?menuno=175" : (f.homepage || f.detailUrl || "") };
+    if (site === "isarang") return { type, id, name: f.name, site, sigunguCode: f.sigunguCode ?? null, officialUrl: "https://www.childcare.go.kr/?menuno=175", linkKind: "apply" };
+    // 유치원·센터: 누리집은 신청 페이지가 아니다
+    const home = cleanUrl(f.homepage);
+    const page = cleanUrl(f.detailUrl);
+    return { type, id, name: f.name, site, sigunguCode: f.sigunguCode ?? null, officialUrl: home || page, linkKind: home ? "home" : page ? "detail" : "none" };
   }
   const s = await store().get<{ name: string; source: string; citation?: { sourceUrl?: string }; onlineUrl?: string | null; regionCodes?: string[] }>(SERVICES, id);
   if (!s) throw new HttpError(404, "혜택을 찾을 수 없어요");
-  const site: Site = s.source === "GOV24" ? "gov24" : s.source.startsWith("BOKJIRO") ? "bokjiro" : "other";
-  return { type, id, name: s.name, site, sigunguCode: s.regionCodes?.length === 1 ? s.regionCodes[0] : null, officialUrl: s.onlineUrl || s.citation?.sourceUrl || SITE_HOME[site] };
+  const link = benefitLink(s);
+  return { type, id, name: s.name, site: link.site, sigunguCode: s.regionCodes?.length === 1 ? s.regionCodes[0] : null, officialUrl: link.url, linkKind: link.kind };
 }
 
 export async function createTask(uid: string, type: TargetType, targetId: string, now = new Date()): Promise<AgentTask> {

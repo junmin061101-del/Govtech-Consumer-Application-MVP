@@ -3,7 +3,8 @@
 // 원칙: 본인인증·최종 제출은 부모 직접, 접수 확인 전에는 완료 아님, 원문에 없는 서류·조건을 지어내지 않는다(일반 안내는 '일반' 표시).
 import { isarangGuide } from "@/lib/isarang";
 import { HttpError } from "./http";
-import { SITE_LABEL, type Site } from "./sites";
+import { benefitLink } from "./benefitLink";
+import { SITE_LABEL } from "./sites";
 
 export type PlanStepKind = "CHECK" | "DOCS" | "INPUTS" | "CHANNEL" | "AUTH" | "REVIEW" | "SUBMIT" | "VERIFY";
 export interface PlanStep {
@@ -43,8 +44,9 @@ export async function buildPlan(uid: string, type: "facility" | "benefit", id: s
     const s = await store().get<{ name: string; source: string; content: string; howToApply: string; onlineUrl?: string | null; citation?: { sourceUrl?: string } }>("services", id);
     if (!s) throw new HttpError(404, "혜택을 찾을 수 없어요");
     const v = await eligibilityFor(uid, id).catch(() => null);
-    const site: Site = s.source === "GOV24" ? "gov24" : s.source.startsWith("BOKJIRO") ? "bokjiro" : "other";
-    const online = v?.channel.online ?? Boolean(s.onlineUrl);
+    const link = benefitLink(s);
+    const site = link.site;
+    const online = v?.channel.online ?? link.kind === "apply";
     const statusWhere = site === "gov24" ? "정부24 '나의 정부24 > 신청내역'" : site === "bokjiro" ? "복지로 '마이페이지 > 신청내역'" : "신청한 기관";
     const steps: PlanStep[] = [
       {
@@ -63,7 +65,7 @@ export async function buildPlan(uid: string, type: "facility" | "benefit", id: s
         ? { kind: "DOCS", title: "준비 서류 (원문)", items: v.requiredDocs, by: "parent", fromSource: true }
         : { kind: "DOCS", title: "준비 서류", items: ["원문에 구비서류가 따로 적혀 있지 않아요. 신청 화면이나 담당 기관에서 확인해요"], by: "parent", fromSource: false },
       { kind: "INPUTS", title: "입력할 정보 (일반)", items: commonInputs(`${s.name} ${s.content} ${s.howToApply}`), by: "parent", fromSource: false },
-      { kind: "CHANNEL", title: "신청 경로", items: [v?.channel.note ?? (online ? "온라인" : "담당 기관 문의"), ...(s.onlineUrl ? [`온라인 신청: ${SITE_LABEL[site]}`] : [])], by: "parent", fromSource: Boolean(v) },
+      { kind: "CHANNEL", title: "신청 경로", items: [v?.channel.note ?? (online ? "온라인" : "담당 기관 문의"), ...(link.kind === "apply" ? [`온라인 신청: ${SITE_LABEL[site]}`] : [])], by: "parent", fromSource: Boolean(v) },
       ...(online ? [{ kind: "AUTH" as const, title: "본인인증", items: ["공식 사이트에서 간편인증·인증서로 부모님이 직접"], by: "parent" as const, fromSource: false }] : []),
       { kind: "REVIEW", title: "입력 내용 확인", items: ["제출 전에 입력한 내용을 함께 확인해요"], by: "both", fromSource: false },
       { kind: "SUBMIT", title: "제출", items: ["공식 사이트의 제출 버튼은 부모님이 직접 눌러요"], by: "parent", fromSource: false },
@@ -72,7 +74,7 @@ export async function buildPlan(uid: string, type: "facility" | "benefit", id: s
     return {
       target: { type, id, name: s.name },
       site: SITE_LABEL[site],
-      officialUrl: s.onlineUrl || s.citation?.sourceUrl || "",
+      officialUrl: link.url,
       eligibility: v ? { verdict: v.verdict, ask: v.questions } : null,
       steps,
       notice,

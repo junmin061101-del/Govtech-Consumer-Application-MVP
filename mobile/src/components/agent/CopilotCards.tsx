@@ -33,7 +33,7 @@ export function ApplyCardView({ card }: { card: AS.ApplyCard }) {
           <Pressable accessibilityRole="link" accessibilityHint={card.embeddable ? "AI 상담 안에서 공식 사이트와 상담을 함께 열어요" : "공식 사이트를 브라우저로 열어요"} onPress={() => openApply(card)} style={st.link}>
             <Icon name="globe" tint={color.primaryDark} />
             <View style={{ flex: 1 }}>
-              <Text style={st.linkTitle}>공식 신청 페이지</Text>
+              <Text style={st.linkTitle}>{AS.linkTitle(card.link_kind ?? "apply", card.site_label)}</Text>
               <Text style={st.linkSub}>
                 {card.site_label}
                 {card.embeddable ? " · 상담과 함께 열려요" : " · 브라우저로 열려요"}
@@ -42,8 +42,10 @@ export function ApplyCardView({ card }: { card: AS.ApplyCard }) {
             <Icon name="chevronRight" size={18} />
           </Pressable>
         ) : (
-          <Text style={st.linkSub}>공식 신청 페이지 주소를 찾지 못했어요. 담당 기관에 문의해 주세요.</Text>
+          <Text style={st.linkSub}>바로 여는 신청 주소가 없어요. {card.how ? "아래 방법으로 신청해 주세요." : "담당 기관에 문의해 주세요."}</Text>
         )}
+        {AS.linkHint(card.link_kind) ? <Text style={st.linkSub}>{AS.linkHint(card.link_kind)}</Text> : null}
+        {card.how ? <Text style={st.linkSub}>신청 방법: {card.how}</Text> : null}
       </View>
       <Text style={st.fine}>로그인·입력·본인인증·제출은 공식 사이트에서 직접 해 주세요. CareOS 는 공식 사이트 화면을 보거나 입력하지 않아요.</Text>
     </View>

@@ -62,6 +62,8 @@ export const TOOL_LABELS: Record<string, string> = {
   draft_email: "메일 초안 쓰기",
   isarang_guide: "아이사랑 안내 준비",
   create_vacancy_alert: "빈자리 알림 등록",
+  find_benefit: "혜택 이름으로 찾기",
+  find_facility: "시설 이름으로 찾기",
   match_benefits: "받을 수 있는 혜택 찾기",
   get_official_requirements: "공식 신청 조건 확인",
   start_application: "신청 준비",

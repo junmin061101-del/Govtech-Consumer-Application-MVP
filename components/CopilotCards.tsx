@@ -3,7 +3,7 @@
 // Agent 2.0 코파일럿 카드 (웹) — 서버 도구 결과(show_apply_link·record_application)로만 그린다. docs/agent/AGENT_2_0_COPILOT_SPEC.md
 // PC 는 공식 사이트를 새 창으로 열고(대부분 다른 사이트 안에 넣어 보여 주기를 막는다), 상담은 이 화면·작은 상담 창으로 이어 간다.
 import { useEffect, useState } from "react";
-import { addDays, FOLLOW_UP_DAYS, type ApplyCard, type RecordCard } from "@/lib/applySites";
+import { addDays, FOLLOW_UP_DAYS, linkHint, linkTitle, type ApplyCard, type RecordCard } from "@/lib/applySites";
 import { api, select } from "@/lib/ui";
 import { OPEN_PIP_EVENT } from "./IsarangGuideCard";
 
@@ -30,14 +30,16 @@ export function ApplyCardView({ card }: { card: ApplyCard }) {
           <a href={card.official_url} target="_blank" rel="noopener noreferrer" className="flex items-center gap-2.5 border-t border-stone-100 pt-2.5">
             <span aria-hidden>🌐</span>
             <span className="min-w-0 flex-1">
-              <span className="block text-[15px] font-bold text-stone-900">공식 신청 페이지</span>
+              <span className="block text-[15px] font-bold text-stone-900">{linkTitle(card.link_kind ?? "apply", card.site_label)}</span>
               <span className="block text-[12px] text-stone-500">{card.site_label} · 새 창으로 열려요</span>
             </span>
             <span aria-hidden className="text-[18px]">›</span>
           </a>
         ) : (
-          <p className="text-[12px] text-stone-500">공식 신청 페이지 주소를 찾지 못했어요. 담당 기관에 문의해 주세요.</p>
+          <p className="text-[12px] text-stone-500">바로 여는 신청 주소가 없어요. {card.how ? "아래 방법으로 신청해 주세요." : "담당 기관에 문의해 주세요."}</p>
         )}
+        {linkHint(card.link_kind) && <p className="text-[12px] text-stone-500">{linkHint(card.link_kind)}</p>}
+        {card.how && <p className="text-[12px] leading-snug text-stone-600">신청 방법: {card.how}</p>}
       </div>
       {canPip && (
         <button type="button" onClick={() => window.dispatchEvent(new CustomEvent(OPEN_PIP_EVENT))} className="inline-flex h-8 items-center rounded-full bg-stone-100 px-3 text-[12px] font-semibold text-stone-700 hover:bg-stone-200">

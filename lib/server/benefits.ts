@@ -15,6 +15,7 @@ import {
   type OnceAnswers,
 } from "@/lib/benefits";
 import { currentMonths } from "@/lib/profile";
+import { cleanUrl } from "./benefitLink";
 import { HttpError } from "./http";
 import { SERVICES, type StoredService } from "./services";
 import { store } from "./store";
@@ -114,14 +115,19 @@ export async function buildBenefitIndex(now = new Date()): Promise<{ items: numb
   return { items: items.length, chunks };
 }
 
-let cache: { at: number; items: IndexItem[]; firstSyncAt: string; builtAt: string } | null = null;
+let cache: { at: number; items: IndexItem[]; firstSyncAt: string; builtAt: string; complete: boolean } | null = null;
+export function resetBenefitIndexCacheForTests() {
+  cache = null;
+}
+/** complete=false: 색인이 아직 없거나 묶음 일부를 읽지 못함 → '찾는 이름이 없다'고 말하면 안 된다 (이때는 캐시하지 않는다) */
 export async function loadBenefitIndex(now = Date.now()) {
   if (cache && now - cache.at < 10 * 60_000) return cache;
-  const meta = await store().get<{ chunks: number; firstSyncAt: string; builtAt: string }>(INDEX, "meta");
-  if (!meta) return { at: now, items: [] as IndexItem[], firstSyncAt: "", builtAt: "" };
+  const meta = await store().get<{ chunks: number; count?: number; firstSyncAt: string; builtAt: string }>(INDEX, "meta");
+  if (!meta) return { at: now, items: [] as IndexItem[], firstSyncAt: "", builtAt: "", complete: false };
   const docs = await Promise.all(Array.from({ length: meta.chunks }, (_, i) => store().get<{ items: IndexItem[] }>(INDEX, `chunk_${i}`)));
-  cache = { at: now, items: docs.flatMap((d) => d?.items ?? []), firstSyncAt: meta.firstSyncAt, builtAt: meta.builtAt };
-  return cache;
+  const loaded = { at: now, items: docs.flatMap((d) => d?.items ?? []), firstSyncAt: meta.firstSyncAt, builtAt: meta.builtAt, complete: docs.every(Boolean) };
+  if (loaded.complete) cache = loaded;
+  return loaded;
 }
 
 // --- 판정 ---
@@ -322,6 +328,14 @@ export async function clearBenefitProfile(uid: string): Promise<void> {
 /** 관심 동네(행정동 10자리) → 시군구 5자리 */
 const sigunguOf = (dongs: string[]) => [...new Set(dongs.map((d) => d.slice(0, 5)).filter((c) => /^\d{5}$/.test(c)))];
 
+/** 부모의 지역 (혜택 탭에서 고른 시군구, 없으면 관심 동네의 시군구) */
+export async function myRegionCodes(uid: string): Promise<string[]> {
+  const member = await getProfile(uid);
+  if (!member) return [];
+  const profile = await getBenefitProfile(uid).catch(() => null);
+  return profile?.regionCode ? [profile.regionCode] : sigunguOf(member.interestDongs);
+}
+
 export async function listBenefits(uid: string, now = new Date(), answers: OnceAnswers = {}): Promise<BenefitsResponse> {
   const member = await getProfile(uid);
   if (!member) throw new HttpError(404, "회원 정보가 없어요");
@@ -392,8 +406,8 @@ export async function benefitDetail(uid: string, id: string, now = new Date(), a
     criteria: s.criteria,
     content: s.content,
     howToApply: s.howToApply,
-    sourceUrl: s.citation?.sourceUrl ?? "",
-    onlineUrl: s.onlineUrl ?? null,
+    sourceUrl: cleanUrl(s.citation?.sourceUrl),
+    onlineUrl: cleanUrl(s.onlineUrl) || null,
     notice: FINAL_NOTICE,
     eligibility: await eligibilityFor(uid, id, now, answers).catch(() => null),
   };

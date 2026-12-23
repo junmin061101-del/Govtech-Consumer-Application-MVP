@@ -16,7 +16,7 @@ import { Chip, PrimaryButton } from "../../ui";
 import { PageShell } from "../../ui/PageShell";
 import { Select } from "../../ui/Select";
 import { Sheet } from "../../ui/Sheet";
-import { benefits as B, profile as PR, regions as RG } from "../../shared";
+import { applySites as AS, benefits as B, profile as PR, regions as RG } from "../../shared";
 
 const PAGE = 30;
 const SG = SIGUNGU as Record<string, string>;
@@ -344,7 +344,7 @@ function DetailSheet({ id, answers, onClose }: { id: string; answers: B.OnceAnsw
                     openOfficial({ url: d.onlineUrl!, name: d.name });
                   }} style={[st.smallBtn, { backgroundColor: color.inset }]}>
                   <IconText icon="link" tint={color.text} textStyle={{ fontSize: 13, fontWeight: "600", color: color.text }}>
-                    온라인 신청 페이지
+                    {AS.isHomeUrl(d.onlineUrl) ? "기관 누리집 열기" : "온라인 신청 페이지"}
                   </IconText>
                 </Pressable>
               ) : null}

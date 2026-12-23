@@ -1,4 +1,6 @@
 // '내 신청' 화면 공통 규칙 (웹 components/TaskPanel · 모바일 앱 공용, 순수 값).
+import type { LinkKind } from "./applySites";
+
 // 모델을 쓰지 않는다 (AI 한도·킬스위치와 무관하게 상태 확인·복구·인계가 된다). 제출 버튼은 공식 사이트에서 부모가 누른다.
 
 export type Machine = { state: string; level: string | null; review: { invalidated: boolean } | null; evidence: { receiptNo?: string; note?: string } | null };
@@ -8,7 +10,7 @@ export type FollowUp = { on: string; sentAt: string | null };
 export type Task = {
   id: string;
   stateVersion: number;
-  target: { name: string; officialUrl: string; site: string };
+  target: { name: string; officialUrl: string; site: string; linkKind?: LinkKind };
   siteLabel: string;
   machine: Machine;
   updatedAt: string;

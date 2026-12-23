@@ -7,6 +7,7 @@ import { LinkIcon } from "@/components/icons";
 import { EXT_SITES, EXT_STATES, extSupportsSite, extVersion, FAMILY_FIELDS, linkTask, onFamilyAck, pushTaskState, sendFamily, useExtensionBridge, type FamilyValues } from "@/lib/extBridge";
 import { api, badge, card } from "@/lib/ui";
 import { canCancel, hasPlan, reportLine, shownTasks, TASK_LABEL as LABEL, taskActions, type Plan, type Task } from "@/lib/taskView";
+import { linkTitle } from "@/lib/applySites";
 
 // 상태 문구·행동 버튼은 모바일 앱과 공유 (lib/taskView)
 
@@ -167,7 +168,7 @@ export default function TaskPanel({ refreshKey = 0 }: { refreshKey?: number }) {
               <div className="mt-2 flex flex-wrap gap-1.5">
                 {t.target.officialUrl && (
                   <a href={t.target.officialUrl} target="_blank" rel="noopener noreferrer" className={btn}>
-                    <LinkIcon className="mr-1 h-3.5 w-3.5" /> {t.siteLabel}
+                    <LinkIcon className="mr-1 h-3.5 w-3.5" /> {linkTitle(t.target.linkKind, t.siteLabel)}
                   </a>
                 )}
                 {EXT_STATES.includes(s) && extSupportsSite(ext, t.target.site) && (

@@ -47,7 +47,7 @@ export function fromGov24(s: Gov24Service, now: Date): StoredService {
     criteria: s.criteria,
     content: s.content,
     howToApply: s.howToApply,
-    citation: { source: "GOV24" as const, serviceId: s.serviceId, lastModYmd: s.lastModYmd, sourceUrl: s.onlineUrl || s.detailUrl || "" },
+    citation: { source: "GOV24" as const, serviceId: s.serviceId, lastModYmd: s.lastModYmd, sourceUrl: s.detailUrl || s.onlineUrl || "" },
     source: "GOV24" as const,
     field: s.field,
     variants: s.variants,

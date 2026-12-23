@@ -77,6 +77,33 @@ export function navigationAction(_site: ApplySite, url: string, devHosts: string
   return "block";
 }
 
+/**
+ * 공식 링크의 종류 — 섞어 부르지 않는다.
+ * apply: 온라인 신청으로 바로 가는 주소 · detail: 그 제도의 공식 안내 페이지 · home: 기관 첫 화면 · none: 주소 없음
+ */
+export type LinkKind = "apply" | "detail" | "home" | "none";
+
+/** 기관 첫 화면 주소인가 (신청·안내 페이지가 아니다) */
+export function isHomeUrl(url: string): boolean {
+  const m = /^https?:\/\/[^/?#]+([^?#]*)(\?[^#]*)?/i.exec(url.trim());
+  if (!m) return false;
+  if (m[2] && m[2] !== "?") return false;
+  return /^\/?$|^\/(?:index|main|home|default)(?:\.[a-z]+)?\/?$|^\/portal\/main(?:\/nologin)?\/?$|^\/portal\/?$|^\/ssis-tbu\/?(?:index\.do)?$/i.test(m[1]);
+}
+
+/** 버튼 이름 (웹·앱 공용). 종류를 모르는 예전 기록은 신청 페이지라고 단정하지 않는다 */
+export function linkTitle(kind: LinkKind | undefined, siteLabel: string): string {
+  if (kind === "apply") return "공식 신청 페이지";
+  if (kind === "detail") return "공식 안내 보기";
+  return `${siteLabel} 열기`;
+}
+/** 버튼 아래 한 줄 (신청 페이지가 아닐 때 부모가 헷갈리지 않게) */
+export function linkHint(kind: LinkKind | undefined): string | null {
+  if (kind === "detail") return "바로 신청하는 주소는 없어요. 안내 페이지에서 신청 방법을 확인해 주세요.";
+  if (kind === "home") return "기관 첫 화면이에요. 혜택 이름으로 검색해 주세요.";
+  return null;
+}
+
 /** show_apply_link 도구 결과 (서버가 만든다) */
 export interface ApplyCard {
   card: "apply";
@@ -85,6 +112,10 @@ export interface ApplyCard {
   site: ApplySite;
   site_label: string;
   official_url: string;
+  /** 주소가 무엇인가 (신청 페이지 · 안내 페이지 · 기관 첫 화면 · 없음) */
+  link_kind?: LinkKind;
+  /** 원문에 적힌 신청 방법 (바로 신청하는 주소가 없을 때 보여 준다) */
+  how?: string | null;
   /** 앱 안 '신청 진행 중' 화면으로 여는가 (기본 예, 사이트별로 끌 수 있다) */
   embeddable: boolean;
   prep: { label: string; status: "ok" | "check" | "info" }[];

@@ -7,6 +7,7 @@
 // - 남겨 둔 기록에 나온 도구의 묶음은 항상 포함한다 (후속 질문 "거기 후기는?" 대비 + 기록 속 functionCall 과 선언을 맞춘다).
 // - 지시 문장은 바꾸지 않고 묶음별로 나눠 실었다 (기존 SYSTEM 과 같은 문장).
 import type { Content, Part } from "@google/genai";
+import type { QuestionTarget } from "./agentTarget";
 
 export type Group = "facility" | "reviews" | "isarang" | "email" | "benefits";
 export const GROUPS: Group[] = ["facility", "reviews", "isarang", "email", "benefits"];
@@ -15,25 +16,56 @@ export const GROUPS: Group[] = ["facility", "reviews", "isarang", "email", "bene
 export const CORE_TOOLS = ["get_my_profile", "search_knowledge"];
 /** 묶음별 도구 */
 export const GROUP_TOOLS: Record<Group, string[]> = {
-  facility: ["find_dong", "search_facilities", "list_my_alerts", "create_vacancy_alert"],
-  reviews: ["get_review_links", "find_dong", "search_facilities"],
-  isarang: ["isarang_guide", "point_on_isarang", "track_application", "show_apply_link", "record_application"],
-  email: ["draft_email", "search_facilities", "find_dong"],
-  benefits: ["match_benefits", "get_official_requirements", "start_application", "track_application", "show_apply_link", "record_application"],
+  facility: ["find_dong", "search_facilities", "find_facility", "list_my_alerts", "create_vacancy_alert"],
+  reviews: ["get_review_links", "find_facility", "find_dong", "search_facilities"],
+  isarang: ["isarang_guide", "point_on_isarang", "find_facility", "track_application", "show_apply_link", "record_application"],
+  email: ["draft_email", "find_facility", "search_facilities", "find_dong"],
+  benefits: ["find_benefit", "match_benefits", "get_official_requirements", "start_application", "track_application", "show_apply_link", "record_application"],
 };
 
 const KEYWORDS: Record<Group, RegExp> = {
   facility:
-    /어린이집|유치원|돌봄|시설|근처|가까운|동네|빈자리|자리\s*있|정원|대기|알림|연장|야간|주말|평일|토요일|일요일|휴일|아침|오전|낮|오후|저녁|\d+\s*시|도보|걸어|분\s*거리|역|(?:동|구|시|읍|면)(?:에서|\s|$)|에서\s|추천|보육|센터|아이돌봄|키즈|찾아|어디|만\s*\d+\s*세|\d+\s*살|\d+\s*개월/,
-  reviews: /후기|리뷰|평판|평가|분위기|어때|어떤가|블로그|별점|평점/,
+    /어린이집|유치원|돌봄|시설|근처|가까운|동네|빈자리|자리\s*있|정원|대기|연장|야간|주말|평일|토요일|일요일|휴일|아침|오전|낮|오후|저녁|\d+\s*시|도보|걸어|분\s*거리|역|보육|센터|키즈/,
+  reviews: /후기|리뷰|평판|평가|분위기|어때|어떤가|블로그|별점|평점|(?:^|\s)평(?:은|이|도|가|좀)?(?=[\s?!.]|$)/,
   isarang: /아이사랑|등록\s*대기|입소\s*대기|신청\s*현황|아동\s*등록|임신육아|확장\s*프로그램|\[아이사랑 화면 정보\]|간편인증|로그인/,
   email: /메일|이메일|결석|조퇴|선생님께|원장님께|연락\s*드|편지|문의\s*글/,
-  benefits: /수당|지원금|바우처|혜택|부모급여|양육|첫만남|출산|보육료|지원\s*받|받을\s*수|신청|접수|자격|서류|복지로|정부24|내\s*신청|다\s*했|마쳤|끝났|제출했|입력|항목|칸|뭐라고\s*(써|적)|선택해야/,
+  benefits:
+    /수당|지원금|바우처|혜택|급여|양육|첫만남|이용권|출산|보육료|학비|장려금|축하금|아이돌봄|지원\s*받|받을\s*수|받아|얼마|금액|신청|접수|자격|서류|복지로|정부24|내\s*신청|다\s*했|마쳤|끝났|제출했|입력|항목|칸|뭐라고\s*(써|적)|선택해야/,
 };
+/**
+ * 시설 질문일 수도, 혜택 질문일 수도 있는 말. 이것만 걸리면 시설로 단정하지 않고 혜택 도구도 같이 보낸다
+ * ('유아학비 어디서 받아?'가 '어디' 때문에 시설 질문이 되던 문제)
+ */
+const VAGUE_FACILITY = /(?:동|구|시|읍|면)(?:에서|\s|$)|에서\s|추천|찾아|어디|알림|만\s*\d+\s*세|\d+\s*살|\d+\s*개월/;
 
-/** 도구 이름 → 대표 묶음 (앞선 질문에서 쓴 도구로 묶음을 되살릴 때). 여러 묶음에 있는 도구는 처음 나온 묶음 */
-const TOOL_GROUP = new Map<string, Group>();
-for (const g of GROUPS) for (const t of GROUP_TOOLS[g]) if (!TOOL_GROUP.has(t)) TOOL_GROUP.set(t, g);
+/** 도구 → 그 도구가 뜻하는 일. 대상에 따라 일이 달라지는 도구(신청·원문)는 여기 없다 → 대상 종류로 정한다 */
+const TOOL_HOME: Record<string, Group> = {
+  find_dong: "facility",
+  search_facilities: "facility",
+  find_facility: "facility",
+  list_my_alerts: "facility",
+  create_vacancy_alert: "facility",
+  get_review_links: "reviews",
+  isarang_guide: "isarang",
+  point_on_isarang: "isarang",
+  draft_email: "email",
+  find_benefit: "benefits",
+  match_benefits: "benefits",
+};
+const BY_TARGET = new Set(["get_official_requirements", "start_application", "show_apply_link", "record_application", "track_application"]);
+const TARGET_GROUPS: Record<"benefit" | "facility", Group[]> = { benefit: ["benefits"], facility: ["facility", "isarang"] };
+
+/** 앞선 도구 호출·결과 조각 → 묶음. 대상 종류를 모르면 신청할 수 있는 두 묶음을 다 남긴다 (한쪽으로 짐작하지 않는다) */
+function groupsOfPart(p: Part): Group[] {
+  const name = p.functionCall?.name ?? p.functionResponse?.name ?? "";
+  if (TOOL_HOME[name]) return [TOOL_HOME[name]];
+  if (!BY_TARGET.has(name)) return [];
+  const args = (p.functionCall?.args ?? {}) as Record<string, unknown>;
+  const res = (p.functionResponse?.response ?? {}) as { target?: { type?: unknown }; tasks?: { target_type?: unknown }[] };
+  const types = [args.target_type, res.target?.type, ...(Array.isArray(res.tasks) ? res.tasks.map((t) => t?.target_type) : [])];
+  const known = types.filter((t): t is "benefit" | "facility" => t === "benefit" || t === "facility");
+  return known.length ? known.flatMap((t) => TARGET_GROUPS[t]) : p.functionCall ? [] : ["unknown" as Group];
+}
 
 const userText = (c: Content) =>
   (c.parts ?? [])
@@ -50,22 +82,37 @@ export function turnStarts(history: Content[]): number[] {
   return out;
 }
 
-/** 이번 질문에 필요한 묶음. 아무것도 안 걸리면 전부 */
-export function selectGroups(history: Content[]): Set<Group> {
+/**
+ * 이번 질문에 필요한 묶음. 아무것도 안 걸리면 전부.
+ * target: 코드로 확인한 이번 질문의 대상(agentTarget.resolveQuestion). 있으면 낱말보다 대상 종류를 먼저 본다
+ */
+export function selectGroups(history: Content[], target?: QuestionTarget | null): Set<Group> {
   const starts = turnStarts(history);
   const curAt = starts.at(-1) ?? 0;
   const cur = history[curAt];
   // 앱이 붙이는 앞머리([오늘 … · 현재 위치 …])는 판단에서 뺀다
   const text = userText(cur).replace(/^\[오늘[^\]]*\]\s*/, "");
+  // 띄어 쓴 이름도 알아본다 ('부모 급여', '첫 만남 이용권')
+  const tight = text.replace(/\s+/g, "");
   const out = new Set<Group>();
-  for (const g of GROUPS) if (KEYWORDS[g].test(text)) out.add(g);
+  // 확인된 혜택 이름 속의 말('아이돌봄서비스'의 '돌봄')로 시설 질문이라 보지 않는다
+  const names = target?.named.filter((n) => n.status === "FOUND").map((n) => n.name) ?? [];
+  const rest = names.some((n) => tight.includes(n)) ? names.reduce((t, n) => t.replaceAll(n, " "), tight) : text;
+  for (const g of GROUPS) if (KEYWORDS[g].test(g === "facility" ? rest : text) || (g === "benefits" && KEYWORDS[g].test(tight))) out.add(g);
+  if (target?.named.length) out.add("benefits");
+  // 막연한 말만 있으면: 질문에 적힌 혜택을 확인했을 때는 혜택만, 아니면 시설·혜택을 모두 연다
+  if (!out.has("facility") && VAGUE_FACILITY.test(text) && !target?.named.some((n) => n.status === "FOUND")) {
+    if (out.size === 0 || (out.size === 1 && out.has("benefits"))) out.add("benefits");
+    out.add("facility");
+  }
   if (hasAttachment(cur)) out.add("isarang"); // 캡처·문서 → 아이사랑 화면 안내 규칙 포함
+  for (const r of [target?.topic, target?.previous]) if (r) TARGET_GROUPS[r.type].forEach((g) => out.add(g));
   // 앞선 질문(남겨 둔 기록)에서 쓴 도구의 묶음. 이번 질문 안의 호출은 보지 않는다 → 한 질문 안에서는 도구 목록이 바뀌지 않는다
-  for (const c of history.slice(0, curAt))
-    for (const p of c.parts ?? []) {
-      const g = TOOL_GROUP.get(p.functionCall?.name ?? p.functionResponse?.name ?? "");
-      if (g) out.add(g);
-    }
+  let unknownTarget = false;
+  const before = new Set<Group>();
+  for (const c of history.slice(0, curAt)) for (const p of c.parts ?? []) for (const g of groupsOfPart(p)) if ((g as string) === "unknown") unknownTarget = true; else before.add(g);
+  if (unknownTarget && !before.has("benefits") && !before.has("isarang")) (["benefits", "isarang"] as Group[]).forEach((g) => before.add(g));
+  before.forEach((g) => out.add(g));
   return out.size ? out : new Set(GROUPS);
 }
 
@@ -95,12 +142,15 @@ const TOOL_LINES: Record<string, string> = {
   point_on_isarang: `- point_on_isarang: (부모가 'CareOS 신청 도우미' 확장 프로그램을 쓰는 경우) 아이사랑 화면에서 다음에 누를 버튼·링크에 테두리를 표시한다.
   표시만 하고 누르지는 않는다.`,
   draft_email: "- draft_email: 아이가 다니는(또는 다닐) 시설에 보낼 메일 초안. 앱이 편집 가능한 메일 카드로 보여 주고, 부모가 고친 뒤 직접 보낸다.",
-  match_benefits: "- match_benefits: 이 가족이 받을 수 있는 공공 혜택 1차 후보(신청 가능·확인 필요). 수당·지원금·바우처 질문이면 먼저 부른다.",
-  get_official_requirements: "- get_official_requirements: 혜택·시설의 공식 원문(지원 대상·선정 기준·신청 방법·공식 링크·기준일).",
+  find_facility: "- find_facility: 부모가 시설 이름을 말하면 부른다(전화번호·주소·정원·신청 대상 찾기). 시간·거리로 거르지 않는다. 같은 이름이 여러 곳이면 고르지 말고 지역을 묻는다.",
+  find_benefit:
+    "- find_benefit: 부모가 혜택 이름을 말하면(부모급여·유아학비·아이돌봄 등) 이것부터 부른다. 공개 혜택 전체에서 이름으로 찾고, 하나로 정해지면 공식 원문(대상·내용·신청 방법)까지 같이 돌려준다.",
+  match_benefits: "- match_benefits: 이름을 말하지 않고 '우리 집이 받을 수 있는 혜택'을 물을 때만. 가족 조건으로 고른 추천 앞 8개라, 여기에 없다고 없는 혜택이 아니다.",
+  get_official_requirements: "- get_official_requirements: ID 를 아는 혜택·시설의 공식 원문(지원 대상·선정 기준·지원 내용·신청 방법·공식 링크·기준일). find_benefit 이 원문을 이미 돌려줬으면 다시 부르지 않는다.",
   start_application:
     "- start_application: 부모가 신청을 원하면 신청 작업을 만든다. 사이트가 사전 작성을 지원하지 않으면 공식 사이트 인계 안내를 돌려준다. 결과에 prefill.available 이 true 일 때만 그 steps 대로 '내 신청'의 '신청서 채울 정보 입력'으로 안내한다. prefill 이 없으면(공식 사이트 인계) '신청서 채울 정보 입력'·자동 작성을 말하지 말고, 공식 사이트에서 부모님이 직접 입력·신청하도록 순서와 준비물을 안내한다.",
   show_apply_link:
-    "- show_apply_link: 부모가 신청하겠다고 하면(또는 '공식 사이트·신청 페이지'를 물으면) 부른다. 앱이 결과로 '신청 준비' 카드와 '공식 신청 페이지' 버튼을 보여 준다(허용된 사이트는 앱 안에서 공식 사이트와 상담을 함께 연다). 주소(URL)를 답에 다시 적지 않는다.",
+    "- show_apply_link: 부모가 신청하겠다고 하면(또는 '공식 사이트·신청 페이지'를 물으면) 부른다. 앱이 '신청 준비' 카드와 버튼을 보여 준다. 결과의 link_kind 대로만 말한다: apply=공식 신청 페이지 · detail=공식 안내 페이지(바로 신청하는 주소 아님) · home=기관 첫 화면 · none=주소 없음(how 의 신청 방법을 안내). 주소(URL)를 답에 다시 적지 않는다.",
   record_application:
     "- record_application: 부모가 공식 사이트에서 신청(제출)을 마쳤다고 분명히 말했을 때만 부른다. 앱이 신청 기록 카드(신청일·결과 확인 알림·내 신청)를 보여 준다. 공식 접수 확인이 아니다.",
   track_application: "- track_application: 진행 중인 신청 작업 상태. prefill.available 이 true 인 작업만 '내 신청'에서 신청서 채울 정보를 입력하도록 안내한다.",
@@ -117,9 +167,9 @@ const COPILOT = `공식 사이트에서 신청하는 동안 돕기:
 - 신청하려 하면 show_apply_link 를 부르고, 준비할 것(자격·방법·서류)을 한두 줄로 말한 뒤 "신청 중 모르는 부분이 있으면 바로 물어봐 주세요"로 끝낸다.
 - 부모가 신청을 마쳤다고 하면 record_application 을 부르고, "신청하신 내역을 기록하고 이후 일정을 관리해 드릴게요"처럼 말한다. 결과·지급은 담당 기관이 정하며, 공식 접수 확인 전에는 "접수 완료"라고 하지 않는다.`;
 
-const LATEST = `최신 기준으로 답하기 (중요):
+const latest = (benefits: boolean) => `최신 기준으로 답하기 (중요):
 - 오늘 날짜는 메시지 앞 대괄호 줄의 날짜다. '올해·지금·현재' 는 그 날짜 기준이다. 연도를 말할 때 학습 시점(예: 2024~2025년)을 기준으로 삼지 않는다.
-- 정책·제도·지원금·신청 일정·우선순위 기준은 해마다 바뀐다. 너의 사전 지식은 오래됐을 수 있으므로 이런 내용은 반드시 search_knowledge 를 먼저 부르고, 그 결과에 있는 내용만 말한다. 결과에 없으면 "안내 문서에 없어요"라고 하고 공식 창구(출처 링크)로 안내한다.
+- 정책·제도·지원금·신청 일정·우선순위 기준은 해마다 바뀐다. 너의 사전 지식은 오래됐을 수 있으므로 도구 결과에 있는 내용만 말한다.${benefits ? " 이름이 있는 혜택은 find_benefit·get_official_requirements 의 원문이 근거다(search_knowledge 를 또 부르지 않는다)." : ""} 입소 우선순위·신청 일정·이용 절차 같은 제도 안내는 search_knowledge 를 부른다. 결과에 없으면 "안내 문서에 없어요"라고 하고 공식 창구(출처 링크)로 안내한다.
 - 안내할 때는 출처와 기준일(as_of)을 함께 적는다. stale 이 true(기준일 1년 초과 또는 모름)이거나 reviewed 가 false(검수 전 초안)면 "기준일이 오래되었거나 검수 전이라 최신 기준과 다를 수 있어요"라고 꼭 밝힌다.
 - 시설 정보의 기준일(data_as_of)도 함께 말한다.`;
 
@@ -134,6 +184,7 @@ const RULES: Record<Group, string[]> = {
   facility: [
     "- 빈자리는 정원−현원 추정치다. 상태가 '확인 필요'면 그렇게 말하고, 자리 여부는 시설에 꼭 확인하라고 안내한다.",
     "- 빈자리 알림은 부모가 등록하겠다고 분명히 말한 뒤에만 create_vacancy_alert 를 부른다. 등록 전에 대상(시설 또는 동·요일·시간·연령)을 한 줄로 확인한다.",
+    "- 이름으로 물은 시설은 find_facility 로 찾는다. AMBIGUOUS 면 어느 지역인지 묻고, NOT_FOUND 면 찾아본 범위(scope)만 말한다. '없는 시설'이라고 하지 않는다.",
     "- 결과가 없으면 범위를 넓히거나(도보 시간, 시간대, 시설 종류) 빈자리 알림을 제안한다.",
     "- CareOS 는 전국 시설을 다룬다. 결과가 0곳이어도 '지원하지 않는 지역'이라고 말하지 않는다 (도구 결과에 그런 말이 있을 때만).",
   ],
@@ -163,6 +214,10 @@ const RULES: Record<Group, string[]> = {
   메일은 부모가 카드에서 '보내기'를 눌러야 나간다. 네가 보냈다고 말하지 말고 "아래 카드에서 확인·수정 후 보내 주세요"라고 안내한다.`,
   ],
   benefits: [
+    `- 찾은 결과(status)대로만 말한다. FOUND: 그 혜택만 답한다. AMBIGUOUS: 후보 이름을 짧게 보여 주고 narrow_by 로 한 가지만 묻는다. NOT_FOUND: "찾아본 범위에서는 그 이름을 찾지 못했어요, 정확한 이름을 알려 주세요"까지만.
+  INDEX_NOT_READY·ERROR: "지금 혜택 자료를 불러오지 못했어요. 잠시 뒤 다시 물어봐 주세요". "등록되지 않은 제도·없는 혜택·신청할 수 없다"고 추측하지 않는다. 조건이 안 맞는 것(eligibility 불충족)과 못 찾은 것을 구분한다.
+  부모가 말하지 않은 다른 혜택으로 바꿔 답하지 않는다. 원문에 금액·기한이 없으면(missing) 없다고 말하고 link_kind 의 공식 안내나 how_to_apply 를 알려 준다.`,
+    `- 묻기만 했으면(금액·대상·서류) 답만 한다. start_application·show_apply_link 는 부모가 신청하겠다고 할 때만.`,
     `- match_benefits 결과는 앱 규칙으로 본 1차 판정이다. "받을 수 있어요·대상이에요"라고 단정하지 말고 "1차 판정으로는 신청 가능해 보여요" 처럼 말하고,
   최종 지급 여부는 담당 기관이 정한다고 한 줄 덧붙인다. 금액·대상은 get_official_requirements 원문에 있는 것만 쓴다.`,
     `- get_official_requirements 의 eligibility 는 원문 조건별 판정(충족·불충족·확인 필요)과 근거 문장이다. 불충족이면 어떤 조건이 왜 안 맞는지 근거와 함께 말하고
@@ -181,7 +236,7 @@ export function buildSystem(groups: Set<Group>): string {
   const toolLines = tools.map((t) => TOOL_LINES[t]).filter(Boolean);
   const rules = [...RULES_CORE, ...GROUPS.filter((g) => groups.has(g)).flatMap((g) => RULES[g]), STYLE];
   const copilot = groups.has("benefits") || groups.has("isarang") ? [COPILOT] : [];
-  return [HEAD, `할 수 있는 일 (도구):\n${toolLines.join("\n")}`, PRINCIPLE, ...copilot, LATEST, `지켜야 할 것:\n${rules.join("\n")}`].join("\n\n");
+  return [HEAD, `할 수 있는 일 (도구):\n${toolLines.join("\n")}`, PRINCIPLE, ...copilot, latest(groups.has("benefits")), `지켜야 할 것:\n${rules.join("\n")}`].join("\n\n");
 }
 
 // --- 오래된 대화 줄이기 ---

@@ -108,6 +108,8 @@
 - Android: `bash scripts/android-dev-setup.sh`(한 번) → `bash scripts/android-build.sh`(APK) → `bash scripts/android-run.sh`.
   - 실행 스크립트는 Firebase 에뮬레이터, Android 에뮬레이터, Metro, 합성 사이트를 띄우고 앱을 연다.
   - 에뮬레이터 이미지는 Google 서비스가 없는 ATD(API 36)다. google_apis 이미지는 2코어 컨테이너에서 시스템 감시자에 죽었다.
+  - 이 이미지의 WebView는 개발용 빌드라 자체 포인터 검사에 걸리면 앱째 멈춘다(`Detected dangling raw_ptr`). 시험 전에 검사를 끈다:
+    `adb shell "echo '_ --disable-features=PartitionAllocDanglingPtr,PartitionAllocUnretainedDanglingPtr' > /data/local/tmp/webview-command-line"`
   - ATD 는 화면 그리기를 꺼 두어 캡처가 검게 나온다. `scripts/android-ui.py shot` 이 켜고 찍는다 (글자 위치만 보지 말고 실제 화면으로 확인한다).
   - 휴대폰용 APK 는 `bash scripts/android-phone-build.sh`(운영 연결) → `dist/careos-1.0.0.apk`. 끝나면 권한·백업·서버 주소를 스스로 검사한다.
   - 앱 설정값은 `process.env.EXPO_PUBLIC_이름` 으로 직접 읽는다. 변수에 담아 읽으면(`const env = process.env`) 배포용 빌드에서 값이 비어 개발용 서버에 붙는다.

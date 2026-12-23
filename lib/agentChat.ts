@@ -67,7 +67,7 @@ export const TOOL_LABELS: Record<string, string> = {
   match_benefits: "받을 수 있는 혜택 찾기",
   get_official_requirements: "공식 신청 조건 확인",
   start_application: "신청 준비",
-  show_apply_link: "공식 신청 페이지 준비",
+  show_apply_link: "공식 사이트 확인",
   record_application: "신청 기록",
   track_application: "신청 상태 확인",
 };

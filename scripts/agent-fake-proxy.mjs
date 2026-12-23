@@ -35,8 +35,14 @@ async function copilot(contents, auth) {
   if (/apply|신청하고/i.test(q)) {
     const { task } = await server("/api/agent/tasks", auth, "POST", { targetType: "benefit", targetId: TARGET_ID });
     await server(`/api/agent/tasks/${task.id}/check`, auth, "POST", {}).catch(() => {});
-    const card = { card: "apply", task_id: task.id, target: { type: "benefit", id: TARGET_ID, name: task.target.name }, site: "gov24", site_label: "정부24", official_url: SYNTHETIC, embeddable: true, prep: [{ label: "지원 대상 확인", status: "ok" }, { label: "신청 방법 확인", status: "ok" }, { label: "필요 서류 안내", status: "info" }] };
+    const card = { card: "apply", task_id: task.id, target: { type: "benefit", id: TARGET_ID, name: task.target.name }, site: "gov24", site_label: "정부24", official_url: SYNTHETIC, link_kind: "apply", how: null, embeddable: true, prep: [{ label: "지원 대상 확인", status: "ok" }, { label: "신청 방법 확인", status: "ok" }, { label: "필요 서류 안내", status: "info" }] };
     return { append: [fc("show_apply_link", { target_type: "benefit", target_id: TARGET_ID }), fr("show_apply_link", card), text("신청을 함께 진행할게요. 필요한 정보와 준비물을 먼저 확인해 주세요.\n신청 중 모르는 부분이 있으면 바로 질문해 주세요.")], done: true, toolLabels: [] };
+  }
+  // 신청 주소가 없는 혜택: 'detail'(공식 안내만 있음) · 'nolink'(주소 없음). 문의라서 신청 작업은 만들지 않는다
+  if (/detail|nolink/i.test(q)) {
+    const kind = /detail/i.test(q) ? "detail" : "none";
+    const card = { card: "apply", task_id: null, target: { type: "benefit", id: TARGET_ID, name: "(가상) 부모급여" }, site: "gov24", site_label: "정부24", official_url: kind === "detail" ? SYNTHETIC : "", link_kind: kind, how: "출생신고 때 함께 신청하거나 주민센터를 방문해 신청", embeddable: true, prep: [{ label: "지원 대상 확인", status: "ok" }, { label: "신청 방법 확인", status: "ok" }] };
+    return { append: [fc("show_apply_link", { target_type: "benefit", target_id: TARGET_ID }), fr("show_apply_link", card), text("(가상 답변) 신청 방법을 확인했어요.")], done: true, toolLabels: [] };
   }
   if (/done|다\s*했/i.test(q)) {
     const { tasks } = await server("/api/agent/tasks", auth);

@@ -4,9 +4,9 @@
 //   공식 도메인 밖이면 주소창에 표시한다. 인증·결제 앱 호출은 휴대폰이 열고, 암호화되지 않은 주소는 브라우저로 (lib/applySites)
 // - 스크립트 주입·화면 읽기·자동 입력·자동 클릭·자동 로그인 없음. 공식 사이트 내용은 앱·서버·AI 로 가지 않는다.
 //   (M0~M2 Agent Browser 실행기는 이 화면에 넣지 않는다 — 기관 허락 뒤 같은 화면에서 순서대로 켠다)
-import { router } from "expo-router";
-import { useEffect, useMemo, useRef, useState } from "react";
-import { BackHandler, Keyboard, PanResponder, Pressable, StyleSheet, Text, View, type LayoutChangeEvent } from "react-native";
+import { router, useFocusEffect } from "expo-router";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Alert, BackHandler, Keyboard, PanResponder, Pressable, StyleSheet, Text, View, type LayoutChangeEvent } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { WebView } from "react-native-webview";
 import { Icon, IconText } from "../ui/icons";
@@ -55,17 +55,30 @@ export default function ApplyScreen() {
     if (!keyboard) setPeek(false);
   }, [keyboard]);
 
-  // Android 뒤로 가기: 공식 사이트 안에서 먼저 뒤로
+  // 공식 사이트에 무언가 쓰거나(키보드) 다음 페이지로 간 뒤에는, 닫기 전에 한 번 묻는다 (쓰던 신청서가 사라진다. 화면 내용은 읽지 않는다)
+  const [touched, setTouched] = useState(false);
   useEffect(() => {
-    const sub = BackHandler.addEventListener("hardwareBackPress", () => {
-      if (canBack && mode !== "chat") {
-        web.current?.goBack();
+    if (keyboard && !chatTyping) setTouched(true);
+  }, [keyboard, chatTyping]);
+  const leave = useCallback(() => {
+    if (!touched) return router.back();
+    Alert.alert("신청 화면을 닫을까요?", "공식 사이트에 쓰던 내용이 사라질 수 있어요. 상담 내용은 남아요.", [
+      { text: "계속 신청하기", style: "cancel" },
+      { text: "닫기", style: "destructive", onPress: () => router.back() },
+    ]);
+  }, [touched]);
+
+  // Android 뒤로 가기: 공식 사이트 안에서 먼저 뒤로 (이 화면이 보일 때만 — 다른 화면이 위에 있으면 그 화면의 뒤로 가기다)
+  useFocusEffect(
+    useCallback(() => {
+      const sub = BackHandler.addEventListener("hardwareBackPress", () => {
+        if (canBack && mode !== "chat") web.current?.goBack();
+        else leave();
         return true;
-      }
-      return false;
-    });
-    return () => sub.remove();
-  }, [canBack, mode]);
+      });
+      return () => sub.remove();
+    }, [canBack, mode, leave]),
+  );
 
   const drag = useMemo(() => {
     let from = 0.55;
@@ -96,7 +109,7 @@ export default function ApplyScreen() {
     // 키보드가 떠 있으면 아래쪽 버튼 영역은 키보드가 덮으므로 여백을 두지 않는다
     <SafeAreaView style={{ flex: 1, backgroundColor: color.surface }} edges={keyboard ? ["top"] : ["top", "bottom"]}>
       <View style={st.head}>
-        <Pressable accessibilityRole="button" accessibilityLabel="뒤로" onPress={() => router.back()} style={st.icon}>
+        <Pressable accessibilityRole="button" accessibilityLabel="뒤로" onPress={leave} style={st.icon}>
           <Text style={{ fontSize: 20, color: color.text }}>‹</Text>
         </Pressable>
         <Text numberOfLines={1} style={st.title}>
@@ -155,6 +168,7 @@ export default function ApplyScreen() {
             }}
             onNavigationStateChange={(n) => {
               setCanBack(n.canGoBack);
+              if (n.canGoBack) setTouched(true);
               if (n.url) setCurrent(n.url);
             }}
           />

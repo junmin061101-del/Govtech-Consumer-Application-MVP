@@ -64,7 +64,9 @@
 - 같은 사건은 기기에서 합친다(`tag`/collapse key). 커뮤니티 댓글 알림은 같은 글에 6시간 안 한 번, 댓글 내용은 넣지 않는다.
 - 로그아웃하면 앱이 그 기기 토큰을 지우고(`DELETE /api/me/push`), 탈퇴하면 서버가 토큰·설정을 모두 지운다 (보존 전수 목록 반영).
 - **발송 스위치 `PUSH_SEND=on` 일 때만 보낸다 (기본 꺼짐).** 운영 발송 활성화와 개인정보 처리방침 개정(기기 토큰 항목)은 별도 승인.
-- 실제 기기에서 토큰을 받으려면 Android 는 Firebase 프로젝트에 Android 앱 등록(google-services.json), iOS 는 APNs 키가 필요하다 → 콘솔 작업이라 사용자 확인 후 진행. 그 전에는 '이 앱 빌드에서는 아직 푸시를 받을 수 없어요' 안내.
+- Firebase 에 Android 앱 `kr.careos.app` 을 등록했다 (2026-12-23 사용자 승인, 앱 ID `1:1017614215629:android:fe2a2033548e1af2fdfc84`).
+  - `google-services.json` 은 커밋하지 않는다 (공개 저장소). `scripts/android-phone-build.sh` 가 내려받고, 없으면 푸시만 빠진 채로 빌드된다 (`mobile/app.config.js`).
+  - iOS 는 APNs 키가 필요하다 (Apple Developer 계정 → EAS 승인과 같이).
 - 혜택 신청 기한·신청 진행 상태 알림은 Agent 2.0(신청 이력·후속 일정)에서 같은 채널로 붙인다.
 
 ### 3.5 지도 결정 방법 (F2 앞, 1~2일 한도)

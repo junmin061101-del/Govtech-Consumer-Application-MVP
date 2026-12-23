@@ -43,3 +43,7 @@ yarn-error.*
 # 네이티브 프로젝트는 app.json 에서 생성한다 (npx expo prebuild) — 커밋하지 않는다
 /android
 /ios
+
+# Firebase 앱 설정 (빌드 때 내려받는다 — 공개 저장소라 커밋하지 않는다)
+google-services.json
+GoogleService-Info.plist

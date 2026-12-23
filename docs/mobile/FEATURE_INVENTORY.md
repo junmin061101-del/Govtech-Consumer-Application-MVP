@@ -28,7 +28,7 @@
 | C-04 | API 호출 (토큰·오류 문구·코드·상태) | `lib/ui.ts api()`, `lib/firebase.ts authFetch` | N (공유 규칙) | F0 | ✅ 에뮬레이터 (lib/apiCore 공유) |
 | C-05 | 기능 플래그 (matching·vacancy·community·agent·ai) | `lib/flags.ts`, 서버 Remote Config | N | F0 | ✅ |
 | C-06 | 이용 통계 이벤트 (수요 이벤트 `/api/events`, Analytics) | `lib/logEvent.ts`, `lib/events.ts` | N (Analytics는 앱 SDK, 광고 신호 끔 유지) | F0/F7 | ⬜ |
-| C-07 | 디자인 토큰 (emerald·stone, 모서리 20, 그림자, 글꼴·숫자 글꼴), 아이콘 | `globals.css`, `lib/ui.ts`, `icons.tsx` | N (NativeWind 토큰 + 같은 아이콘 SVG) | F0 | 🟡 토큰·공통 조각 (아이콘은 탭만) |
+| C-07 | 디자인 토큰 (emerald·stone, 모서리 20, 그림자, 글꼴·숫자 글꼴), 아이콘 | `globals.css`, `lib/ui.ts`, `icons.tsx` | N (NativeWind 토큰 + 같은 아이콘 SVG) | F0 | 🟡 토큰·공통 조각 ✅ · 아이콘을 웹과 같은 선 그림으로(ui/icons, 12-23) · 앱 아이콘 CareOS 로 교체 · 기기 확인 전 |
 | C-08 | 지역 목록 (시·도 → 시·군·구 → 행정동, 전국 3,132동) | `lib/regions.ts`, `RegionPicker.tsx`, `/api/regions` | N | F1 | ✅ 에뮬레이터 |
 | C-09 | 현재 위치 (권한·오류 안내) | `useCurrentLocation.ts`, `/api/regions/locate` | N (expo-location) | F2 | ✅ expo-location, 보통 정확도 10초 → GPS 15초, 좌표 저장 안 함 (Google Play 서비스 필요 — 에뮬레이터는 careos-g) |
 | C-10 | App Check (웹 reCAPTCHA) | `lib/firebase.ts` | N (Play Integrity·App Attest) | F7 | 🔒 |
@@ -120,7 +120,7 @@
 | ID | 기능 | 현재 | 방식 | 단계 | 상태 |
 |---|---|---|---|---|---|
 | N-01 | 앱 알림함 (현재 채널 `inapp`) | 운영 | N | F5 | ✅ |
-| N-02 | **푸시** (빈자리·빈자리 후속·알림 만료 + 혜택 신청 기한·신청 진행 상태·커뮤니티 댓글) | 서버 채널 `push` 자리만 있음 | FCM/APNs | F5 | 🟡 서버 FCM 채널·종류별 설정 ✅(테스트) · 기기 권한 요청 ✅ · 토큰 발급은 Firebase Android 앱 등록 필요 · 운영 발송 🔒 |
+| N-02 | **푸시** (빈자리·빈자리 후속·알림 만료 + 혜택 신청 기한·신청 진행 상태·커뮤니티 댓글) | 서버 채널 `push` 자리만 있음 | FCM/APNs | F5 | 🟡 서버 FCM 채널·종류별 설정 ✅(테스트) · Firebase Android 앱 등록 ✅(12-23) · 토큰 발급 기기 확인 전 · 운영 발송 🔒 |
 | N-03 | 기기 토큰 등록·사용자별 설정·수신 동의·중복 방지·로그아웃/탈퇴 시 토큰 삭제 | 없음 | 서버 + 앱 | F5 | 🟡 등록·이동·해제·탈퇴 삭제 ✅(테스트·탈퇴 기기 확인) · 실제 토큰은 N-02 와 같이 |
 | N-04 | 알림톡 | 사업자 미정 (503) | 서버 | — | 🔒 |
 

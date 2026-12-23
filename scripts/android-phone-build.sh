@@ -2,7 +2,8 @@
 # 휴대폰에 설치하는 CareOS 앱 (Android APK, 혼자 실행됨 — PC·Metro 필요 없음). 먼저 scripts/android-dev-setup.sh.
 #   bash scripts/android-phone-build.sh          → 운영 서비스(careos-dev-1103174)에 붙는 앱: dist/careos-<버전>.apk
 #   bash scripts/android-phone-build.sh local    → 같은 네이티브 코드를 에뮬레이터·합성 사이트로 시험하는 앱: dist/careos-local.apk
-#   KEEP_NATIVE=1 …                              → 앞서 만든 네이티브 결과를 그대로 쓰고 화면(JS)만 다시 묶는다 (몇 분)
+#   KEEP_NATIVE=1 …                              → 앞서 만든 네이티브 결과를 그대로 쓰고 화면(JS)만 다시 묶는다 (몇 분).
+#                                                  app.json·패치·네이티브 모듈을 바꿨으면 쓰지 않는다 (prebuild 가 폴더를 새로 만들어야 반영된다)
 # 서명은 개발용 키다 (시험 설치용). 스토어에 올릴 때는 출시 키로 따로 서명한다.
 set -euo pipefail
 MODE=${1:-phone}
@@ -18,6 +19,8 @@ else
   export EXPO_PUBLIC_API_BASE=${EXPO_PUBLIC_API_BASE:-http://10.0.2.2:5002/demo-careos/asia-northeast3/api}
 fi
 cd mobile
+# 푸시(FCM)용 Firebase Android 설정 (kr.careos.app, 2026-12-23 등록). 못 받아도 빌드는 된다 (푸시만 꺼짐)
+[ -s google-services.json ] || npx firebase apps:sdkconfig ANDROID 1:1017614215629:android:fe2a2033548e1af2fdfc84 --project careos-dev-1103174 --out google-services.json --non-interactive >/dev/null 2>&1 || echo "주의: google-services.json 을 받지 못해 푸시 없이 빌드해요"
 if [ "${KEEP_NATIVE:-0}" != 1 ] || [ ! -d android ]; then
   rm -rf android
   CI=1 npx expo prebuild --platform android --no-install

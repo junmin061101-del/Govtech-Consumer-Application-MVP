@@ -109,6 +109,9 @@
   - 실행 스크립트는 Firebase 에뮬레이터, Android 에뮬레이터, Metro, 합성 사이트를 띄우고 앱을 연다.
   - 에뮬레이터 이미지는 Google 서비스가 없는 ATD(API 36)다. google_apis 이미지는 2코어 컨테이너에서 시스템 감시자에 죽었다.
   - ATD 는 화면 그리기를 꺼 두어 캡처가 검게 나온다. `scripts/android-ui.py shot` 이 켜고 찍는다 (글자 위치만 보지 말고 실제 화면으로 확인한다).
+  - 휴대폰용 APK 는 `bash scripts/android-phone-build.sh`(운영 연결) → `dist/careos-1.0.0.apk`. 끝나면 권한·백업·서버 주소를 스스로 검사한다.
+  - 앱 설정값은 `process.env.EXPO_PUBLIC_이름` 으로 직접 읽는다. 변수에 담아 읽으면(`const env = process.env`) 배포용 빌드에서 값이 비어 개발용 서버에 붙는다.
+  - Android 는 키보드가 떠도 창을 줄이지 않는다(edge-to-edge). 화면은 루트의 `KeyboardAvoidingView` 가 올리고, 따로 뜨는 `Sheet` 는 스스로 처리한다. 화면마다 또 넣지 않는다.
   - 빌드는 메모리 부족을 막으려 병렬·메모리를 낮춘다 (필요하면 4GB 스왑).
   - 큰 파일은 `/tmp/careos-android`에 둔다 (컨테이너를 새로 만들면 다시 설치).
   - 2코어·7GB 개발 컨테이너라 에뮬레이터가 느릴 수 있다. KVM 가속을 쓴다.

@@ -213,6 +213,8 @@ export function compactHistory(history: Content[]): Content[] {
     const e = k + 1 < oldStarts.length ? oldStarts[k + 1] : keepFrom;
     const q = history[s];
     // 앱이 붙인 앞머리([오늘 …])와 확장 프로그램 화면 요약 조각은 버리고 부모가 쓴 글만
+    // 앱이 붙인 앞머리는 버리되, 신청 대상(혜택·시설 ID)은 남긴다 → 신청하며 여러 번 묻고 나서도 같은 대상으로 기록할 수 있게
+    const topic = /^\[오늘[^\]]*· (대상: [^\]]+)\]/.exec(userText(q))?.[1];
     const qText = (q.parts ?? [])
       .map((p) => (typeof p.text === "string" && !p.text.startsWith("[아이사랑 화면 정보]") ? p.text : ""))
       .join("\n")
@@ -225,7 +227,7 @@ export function compactHistory(history: Content[]): Content[] {
       .flatMap((c) => (c.parts ?? []).filter((p: Part) => typeof p.text === "string" && !p.thought).map((p) => p.text as string))
       .join("\n")
       .trim();
-    out.push({ role: "user", parts: [{ text: cut(qText, OLD_Q_CHARS) + attach || "(질문)" }] }, { role: "model", parts: [{ text: cut(answers, OLD_A_CHARS) || "(답 생략)" }] });
+    out.push({ role: "user", parts: [{ text: (topic ? `[${topic}] ` : "") + cut(qText, OLD_Q_CHARS) + attach || "(질문)" }] }, { role: "model", parts: [{ text: cut(answers, OLD_A_CHARS) || "(답 생략)" }] });
   }
   return [...out, ...history.slice(keepFrom)];
 }

@@ -1,0 +1,8 @@
+<h1>신청서 작성 (합성)</h1>
+<p>이 화면의 입력값은 인증 새 창을 다녀와도 그대로 있어야 한다.</p>
+<label>메모 <input id="memo" placeholder="메모"></label>
+<p><button type="button" onclick="window.open('/gov24/?fx=popup-auth.html','auth','width=400,height=600')">새 창 본인인증</button></p>
+<p><button type="button" onclick="location.href='intent://verify#Intent;scheme=tauthlink;package=com.sktelecom.tauth;S.browser_fallback_url=http%3A%2F%2Fexample.invalid;end'">PASS 앱 인증</button></p>
+<p><button type="button" onclick="location.href='intent://10.0.2.2:4310/gov24/?fx=status.html#Intent;scheme=careos-none;S.browser_fallback_url=https%3A%2F%2Fwww.gov.kr%2F;end'">앱 없으면 대체 페이지</button></p>
+<p id="result">인증 전</p>
+<script>window.onAuthDone=function(v){document.getElementById('result').textContent='인증 완료 '+v+' · 메모='+document.getElementById('memo').value}</script>

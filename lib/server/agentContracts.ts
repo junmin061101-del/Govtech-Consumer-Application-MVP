@@ -309,7 +309,9 @@ export async function showApplyLink(uid: string, type: "facility" | "benefit", i
 /** 상담 도구 record_application: 부모가 '신청을 마쳤다'고 말했을 때 신청 기록 (공식 접수 확인 아님) */
 export async function recordFromChat(uid: string, type: "facility" | "benefit", id: string): Promise<RecordCard> {
   const { listTasks, recordApplication } = await import("./tasks");
-  const existing = (await listTasks(uid)).find((x) => x.target.type === type && x.target.id === id);
+  // 모델이 대상 ID 대신 작업 ID 를 넣는 일이 있어 둘 다 받는다 (내 작업 목록 안에서만 찾는다)
+  const mine = await listTasks(uid);
+  const existing = mine.find((x) => x.target.type === type && x.target.id === id) ?? mine.find((x) => x.id === id);
   const taskId = existing?.id ?? (await startApplication(uid, type, id)).task_id;
   const t = await recordApplication(uid, taskId, { submitted: true });
   return {

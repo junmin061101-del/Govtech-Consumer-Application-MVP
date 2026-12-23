@@ -269,7 +269,7 @@ function BenefitRow({ b, first, onOpen }: { b: B.BenefitItem; first: boolean; on
           onPress={() => toAgent({ targetType: "benefit", targetId: b.id, name: b.name, action: actionOf(b) })}
           style={[st.smallBtn, { backgroundColor: b.status === "ELIGIBLE" ? color.primary : color.ink }]}
         >
-          <Text style={{ color: "#fff", fontSize: 13, fontWeight: "700" }}>{b.status === "ELIGIBLE" ? "AI로 신청하기" : "AI로 자격 확인하기"}</Text>
+          <Text style={{ color: "#fff", fontSize: 13, fontWeight: "700" }}>{b.status === "ELIGIBLE" ? "AI와 함께 신청하기" : "AI로 자격 확인하기"}</Text>
         </Pressable>
         <Pressable accessibilityRole="button" onPress={onOpen} style={[st.smallBtn, { backgroundColor: color.inset }]}>
           <Text style={{ color: color.text, fontSize: 13, fontWeight: "600" }}>자세히</Text>
@@ -349,7 +349,7 @@ function DetailSheet({ id, answers, onClose }: { id: string; answers: B.OnceAnsw
               {d.notice}
             </Text>
             <PrimaryButton
-              label={d.status === "ELIGIBLE" ? "AI로 신청하기" : "AI로 자격 확인하기"}
+              label={d.status === "ELIGIBLE" ? "AI와 함께 신청하기" : "AI로 자격 확인하기"}
               onPress={() => {
                 onClose();
                 toAgent({ targetType: "benefit", targetId: d.id, name: d.name, action: actionOf(d) });

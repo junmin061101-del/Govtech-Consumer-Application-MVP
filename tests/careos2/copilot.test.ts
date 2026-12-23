@@ -5,7 +5,7 @@ import { isOfficialPage, isOpenableUrl, navigationAction, parseSiteEmbed, siteOf
 import { reportLine, shownTasks } from "@/lib/taskView";
 import { recordFromChat, showApplyLink } from "@/lib/server/agentContracts";
 import { runTool } from "@/lib/server/agent";
-import { buildSystem, selectGroups, toolNamesFor } from "@/lib/server/agentPrompt";
+import { buildSystem, compactHistory, selectGroups, toolNamesFor } from "@/lib/server/agentPrompt";
 import { NOTIFICATIONS } from "@/lib/server/notify";
 import { store } from "@/lib/server/store";
 import { getTask, recordApplication, sendApplicationFollowUps, view } from "@/lib/server/tasks";
@@ -30,6 +30,9 @@ afterEach(() => {
 describe("공식 사이트 규칙 (lib/applySites)", () => {
   it("사이트 판별·WebView 안 이동 제한", () => {
     expect(siteOfUrl("https://www.gov.kr/mw/x")).toBe("gov24");
+    // 아이사랑 로그인은 enter.childinfo.go.kr 로 넘어간다 → '다른 기관 페이지'로 잘못 알리지 않는다
+    expect(isOfficialPage("isarang", "https://enter.childinfo.go.kr/icms/main/IntroPage.html", "https://www.childcare.go.kr/?menuno=175")).toBe(true);
+    expect(siteOfUrl("https://childinfo.go.kr.evil.com/")).toBe("other");
     expect(siteOfUrl("https://evil.example.com/gov.kr")).toBe("other");
     expect(siteOfUrl("https://gov.kr.evil.com/")).toBe("other");
     expect(navigationAction("gov24", "https://www.gov.kr/a")).toBe("stay");
@@ -83,6 +86,24 @@ describe("show_apply_link · record_application", () => {
     const t = await getTask("parent-a", rec.task_id);
     expect(t.machine.state).not.toBe("COMPLETED");
     expect(reportLine(view(t))).toContain("공식 접수는 아직 확인 전");
+  });
+});
+
+describe("신청하며 여러 번 물은 뒤에도 같은 대상으로 기록한다 (2026-12-23 실제 AI 확인에서 찾은 문제)", () => {
+  it("앞 질문이 줄어도 대상 ID 가 남는다", () => {
+    const q = (t: string, topic = "") => ({ role: "user" as const, parts: [{ text: `[오늘 2026-12-23(수) · 현재 위치: 사용 안 함${topic}]\n${t}` }] });
+    const a = { role: "model" as const, parts: [{ text: "답" }] };
+    const h = [q("신청하고 싶어", ' · 대상: 혜택 GOV24_V1 "가상 아동수당" (신청하고 싶어함)'), a, q("관계는?"), a, q("계좌는?"), a, q("신청 다 했어!")];
+    const sent = JSON.stringify(compactHistory(h));
+    expect(sent).toContain("GOV24_V1");
+    expect(sent).not.toContain("현재 위치: 사용 안 함]\\n신청하고 싶어"); // 날짜·위치 앞머리는 그대로 버린다
+  });
+  it("상태 조회가 대상 ID 를 돌려주고, 작업 ID 로 불러도 내 작업이면 기록한다 (남의 작업은 안 됨)", async () => {
+    const c = await showApplyLink("parent-a", "benefit", "GOV24_V1");
+    const t = (await runTool("parent-a", "track_application", {})) as { tasks: Record<string, unknown>[] };
+    expect(t.tasks[0]).toMatchObject({ task_id: c.task_id, target_type: "benefit", target_id: "GOV24_V1" });
+    expect(await runTool("parent-a", "record_application", { target_type: "benefit", target_id: c.task_id })).toMatchObject({ card: "record", task_id: c.task_id, name: "가상 아동수당" });
+    expect(await runTool("parent-b", "record_application", { target_type: "benefit", target_id: c.task_id })).toHaveProperty("error");
   });
 });
 

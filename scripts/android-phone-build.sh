@@ -1,0 +1,42 @@
+#!/usr/bin/env bash
+# 휴대폰에 설치하는 CareOS 앱 (Android APK, 혼자 실행됨 — PC·Metro 필요 없음). 먼저 scripts/android-dev-setup.sh.
+#   bash scripts/android-phone-build.sh          → 운영 서비스(careos-dev-1103174)에 붙는 앱: dist/careos-<버전>.apk
+#   bash scripts/android-phone-build.sh local    → 같은 네이티브 코드를 에뮬레이터·합성 사이트로 시험하는 앱: dist/careos-local.apk
+#   KEEP_NATIVE=1 …                              → 앞서 만든 네이티브 결과를 그대로 쓰고 화면(JS)만 다시 묶는다 (몇 분)
+# 서명은 개발용 키다 (시험 설치용). 스토어에 올릴 때는 출시 키로 따로 서명한다.
+set -euo pipefail
+MODE=${1:-phone}
+cd "$(dirname "$0")/.." && source scripts/android-env.sh
+val() { grep "^$1=" .env.production.local | head -1 | cut -d= -f2- | tr -d '\r"'; }
+if [ "$MODE" = phone ]; then
+  export EXPO_PUBLIC_USE_EMULATORS=false
+  for k in API_KEY AUTH_DOMAIN PROJECT_ID APP_ID; do export "EXPO_PUBLIC_FIREBASE_$k=$(val "NEXT_PUBLIC_FIREBASE_$k")"; done
+  [ -n "$EXPO_PUBLIC_FIREBASE_API_KEY" ] || { echo ".env.production.local 에 NEXT_PUBLIC_FIREBASE_* 가 없어요"; exit 1; }
+else
+  export EXPO_PUBLIC_USE_EMULATORS=true
+fi
+cd mobile
+if [ "${KEEP_NATIVE:-0}" != 1 ] || [ ! -d android ]; then
+  rm -rf android
+  CI=1 npx expo prebuild --platform android --no-install
+  printf '\n' >> android/gradle.properties   # 생성된 파일 끝에 줄바꿈이 없다
+  cat >> android/gradle.properties <<'P'
+org.gradle.jvmargs=-Xmx2048m -XX:MaxMetaspaceSize=640m
+org.gradle.workers.max=2
+kotlin.daemon.jvmargs=-Xmx1024m
+org.gradle.parallel=false
+reactNativeArchitectures=arm64-v8a,x86_64
+P
+fi
+# 암호화되지 않은 http 는 시험용(local)에서만 허용한다 (에뮬레이터 → 내 PC). 휴대폰용은 https 만
+M=android/app/src/main/AndroidManifest.xml
+sed -i 's/ android:usesCleartextTraffic="true"//' "$M"
+[ "$MODE" = phone ] || sed -i 's/<application /<application android:usesCleartextTraffic="true" /' "$M"
+# 서버 주소 등은 묶을 때 들어가므로 화면 묶음은 늘 새로 만든다 (Gradle 은 환경변수가 바뀐 것을 모른다)
+rm -rf android/app/build/generated/assets android/app/build/intermediates/assets "${TMPDIR:-/tmp}"/metro-*
+(cd android && ./gradlew :app:createBundleReleaseJsAndAssets --rerun assembleRelease --no-daemon --console=plain)
+mkdir -p ../dist
+V=$(node -p "require('./app.json').expo.version")
+OUT=../dist/careos-$([ "$MODE" = phone ] && echo "$V" || echo local).apk
+cp android/app/build/outputs/apk/release/app-release.apk "$OUT"
+echo "APK: dist/$(basename "$OUT") ($(du -h "$OUT" | cut -f1))"

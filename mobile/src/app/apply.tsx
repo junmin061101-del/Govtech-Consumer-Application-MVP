@@ -4,13 +4,14 @@
 //   공식 도메인 밖이면 주소창에 표시한다. 인증·결제 앱 호출은 휴대폰이 열고, 암호화되지 않은 주소는 브라우저로 (lib/applySites)
 // - 스크립트 주입·화면 읽기·자동 입력·자동 클릭·자동 로그인 없음. 공식 사이트 내용은 앱·서버·AI 로 가지 않는다.
 //   (M0~M2 Agent Browser 실행기는 이 화면에 넣지 않는다 — 기관 허락 뒤 같은 화면에서 순서대로 켠다)
-import { router, useLocalSearchParams } from "expo-router";
+import { router } from "expo-router";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { BackHandler, Linking, PanResponder, Pressable, StyleSheet, Text, View, type LayoutChangeEvent } from "react-native";
+import { BackHandler, PanResponder, Pressable, StyleSheet, Text, View, type LayoutChangeEvent } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { WebView } from "react-native-webview";
 import { AgentChatView } from "../components/agent/AgentChatView";
-import { DEV_HOSTS } from "../lib/openOfficial";
+import { openExternalApp } from "../lib/openExternalApp";
+import { applyTarget, DEV_HOSTS } from "../lib/openOfficial";
 import { openWeb } from "../lib/openWeb";
 import { color, shadow } from "../lib/theme";
 import { applySites as AS } from "../shared";
@@ -19,19 +20,19 @@ const PANEL_HEADER = 48;
 type Mode = "split" | "site" | "chat";
 
 export default function ApplyScreen() {
-  const p = useLocalSearchParams<{ url?: string; site?: string; name?: string }>();
-  const site = (AS.APPLY_SITES as readonly string[]).includes(p.site ?? "") ? (p.site as AS.ApplySite) : "other";
-  const start = String(p.url ?? "");
-  // https 주소만 앱 안에서 연다 (아니면 브라우저로)
-  const valid = AS.isOpenableUrl(start, DEV_HOSTS);
+  // 주소는 앱 안 버튼(openOfficial)이 메모리로 넘긴 것만 쓴다. 외부 링크로 바로 들어오면 열 것이 없어 상담으로 돌려보낸다
+  const [target] = useState(applyTarget);
+  const site = target?.site ?? "other";
+  const start = target?.url ?? "";
   useEffect(() => {
-    if (!valid && start) {
-      void openWeb(start);
-      router.back();
-    }
-  }, [valid, start]);
+    if (!target) router.replace("/agent");
+  }, [target]);
 
   const web = useRef<WebView<object>>(null);
+  // 보여 줄 주소 (인증 앱이 없을 때 사이트가 준 대체 페이지로 옮길 때만 바뀐다)
+  const [uri, setUri] = useState(start);
+  // 휴대폰이 메모리를 비워 화면이 꺼지면(인증 앱에 다녀올 때 등) 다시 띄운다
+  const [viewKey, setViewKey] = useState(0);
   const [canBack, setCanBack] = useState(false);
   const [current, setCurrent] = useState(start);
   const [mode, setMode] = useState<Mode>("split");
@@ -77,7 +78,7 @@ export default function ApplyScreen() {
   // 위 높이: 상담 전체 = 0, 사이트 전체 = 패널 머리만 남김, 접힘 = 패널 머리만
   const topH = chatFull ? 0 : siteFull || collapsed ? Math.max(0, areaH - PANEL_HEADER) : Math.round(areaH * ratio);
 
-  if (!valid) return <View style={{ flex: 1, backgroundColor: color.surface }} />;
+  if (!target) return <View style={{ flex: 1, backgroundColor: color.surface }} />;
 
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: color.surface }} edges={["top", "bottom"]}>
@@ -86,7 +87,7 @@ export default function ApplyScreen() {
           <Text style={{ fontSize: 20, color: color.text }}>‹</Text>
         </Pressable>
         <Text numberOfLines={1} style={st.title}>
-          신청 진행 중{p.name ? ` · ${String(p.name).slice(0, 20)}` : ""}
+          신청 진행 중{target.name ? ` · ${target.name.slice(0, 20)}` : ""}
         </Text>
         <Pressable
           accessibilityRole="button"
@@ -108,21 +109,34 @@ export default function ApplyScreen() {
             </Text>
           </View>
           <WebView
+            key={viewKey}
             ref={web}
-            source={{ uri: start }}
+            source={{ uri }}
             style={{ flex: 1 }}
             javaScriptEnabled
             domStorageEnabled
             thirdPartyCookiesEnabled
             sharedCookiesEnabled
-            setSupportMultipleWindows={false}
+            // 새 창으로 뜨는 본인인증(신청 화면을 그대로 두고 위에 뜬다, patches/react-native-webview). 누르지 않은 광고 창은 막힌다
+            setSupportMultipleWindows
+            onRenderProcessGone={() => setViewKey((n) => n + 1)}
+            onContentProcessDidTerminate={() => web.current?.reload()}
+            renderError={() => (
+              <View style={st.fail}>
+                <Text style={{ fontSize: 15, fontWeight: "700", color: color.ink }}>공식 사이트를 열지 못했어요</Text>
+                <Text style={{ fontSize: 13, color: color.muted }}>인터넷 연결을 확인하고 다시 시도해 주세요.</Text>
+                <Pressable accessibilityRole="button" onPress={() => web.current?.reload()} style={st.retry}>
+                  <Text style={{ fontSize: 13, fontWeight: "700", color: "#fff" }}>다시 시도</Text>
+                </Pressable>
+              </View>
+            )}
             allowFileAccess={false}
             allowsBackForwardNavigationGestures
             originWhitelist={["https://*", "http://*", "intent://*", "*"]}
             onShouldStartLoadWithRequest={(r) => {
               const a = AS.navigationAction(site, r.url, DEV_HOSTS);
               if (a === "stay") return true;
-              if (a === "app") void Linking.openURL(r.url).catch(() => {});
+              if (a === "app") void openExternalApp(r.url, setUri);
               if (a === "external") void openWeb(r.url);
               return false;
             }}
@@ -181,6 +195,8 @@ const st = StyleSheet.create({
   title: { flex: 1, fontSize: 17, fontWeight: "700", color: color.ink },
   urlBar: { height: 28, alignItems: "center", justifyContent: "center", backgroundColor: color.inset, borderTopLeftRadius: 12, borderTopRightRadius: 12, marginHorizontal: 8 },
   url: { fontSize: 12, color: color.sub },
+  fail: { ...StyleSheet.absoluteFill, alignItems: "center", justifyContent: "center", gap: 8, padding: 24, backgroundColor: color.surface },
+  retry: { marginTop: 8, borderRadius: 12, backgroundColor: color.ink, paddingHorizontal: 16, paddingVertical: 10 },
   handle: { height: 18, alignItems: "center", justifyContent: "center", backgroundColor: color.surface },
   handleBar: { width: 44, height: 5, borderRadius: 999, backgroundColor: "#d6d3d1" },
   panel: { backgroundColor: color.surface, borderTopLeftRadius: 18, borderTopRightRadius: 18, ...shadow.float },

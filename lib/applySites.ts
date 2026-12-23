@@ -9,7 +9,8 @@ export type ApplySite = (typeof APPLY_SITES)[number] | "other";
 
 /** 공식 도메인 (하위 도메인 포함). 본인인증·전자서명 단계에서 거치는 공공 인증 도메인도 같은 사이트로 본다 */
 export const SITE_DOMAINS: Record<ApplySite, string[]> = {
-  isarang: ["childcare.go.kr"],
+  // 아이사랑 로그인·본인인증은 enter.childinfo.go.kr 로 넘어간다 (2026-12-23 공개 로그인 링크로 확인)
+  isarang: ["childcare.go.kr", "childinfo.go.kr"],
   bokjiro: ["bokjiro.go.kr", "ssis.go.kr"],
   gov24: ["gov.kr"],
   other: [],

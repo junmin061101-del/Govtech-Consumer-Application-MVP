@@ -584,6 +584,9 @@ export async function runTool(uid: string, name: string, input: ToolInput): Prom
         return {
           tasks: (await listTasks(uid)).slice(0, 5).map((x) => ({
             task_id: x.id,
+            // 신청 기록·공식 페이지 도구에 그대로 넣을 값 (앞 질문이 줄어 대상 정보가 사라져도 다시 찾을 수 있게)
+            target_type: x.target.type,
+            target_id: x.target.id,
             target: x.target.name,
             state: x.machine.state,
             site: view(x).siteLabel,

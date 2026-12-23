@@ -1,0 +1,174 @@
+diff --git a/node_modules/react-native-webview/android/src/main/java/com/reactnativecommunity/webview/CareOSPopupWindow.java b/node_modules/react-native-webview/android/src/main/java/com/reactnativecommunity/webview/CareOSPopupWindow.java
+new file mode 100644
+index 0000000..404da17
+--- /dev/null
++++ b/node_modules/react-native-webview/android/src/main/java/com/reactnativecommunity/webview/CareOSPopupWindow.java
+@@ -0,0 +1,153 @@
++package com.reactnativecommunity.webview;
++
++import android.app.Activity;
++import android.app.Dialog;
++import android.content.ActivityNotFoundException;
++import android.content.Intent;
++import android.graphics.Bitmap;
++import android.graphics.Color;
++import android.net.Uri;
++import android.os.Message;
++import android.view.Gravity;
++import android.view.ViewGroup;
++import android.view.Window;
++import android.view.WindowManager;
++import android.webkit.CookieManager;
++import android.webkit.RenderProcessGoneDetail;
++import android.webkit.WebChromeClient;
++import android.webkit.WebResourceRequest;
++import android.webkit.WebSettings;
++import android.webkit.WebView;
++import android.webkit.WebViewClient;
++import android.widget.Button;
++import android.widget.LinearLayout;
++import android.widget.TextView;
++
++import androidx.core.graphics.Insets;
++import androidx.core.view.ViewCompat;
++import androidx.core.view.WindowInsetsCompat;
++
++/**
++ * CareOS: 공식 사이트가 window.open 으로 띄우는 새 창(본인인증·공동인증서 안내 등)을 신청 화면 위에 띄운다.
++ * 원래 신청 화면이 그대로 남고 opener 로 이어져 있어, 인증이 끝나면 사이트가 스스로 창을 닫고 신청을 이어 간다.
++ * 보여 주기만 한다: 스크립트 주입·화면 읽기·앱과의 메시지 연결 없음.
++ */
++final class CareOSPopupWindow {
++    private CareOSPopupWindow() {}
++
++    static boolean open(final Activity activity, Message resultMsg) {
++        if (activity == null || activity.isFinishing()) return false;
++
++        final Dialog dialog = new Dialog(activity, android.R.style.Theme_DeviceDefault_Light_NoActionBar);
++        dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
++        final float dp = activity.getResources().getDisplayMetrics().density;
++
++        final LinearLayout root = new LinearLayout(activity);
++        root.setOrientation(LinearLayout.VERTICAL);
++        root.setBackgroundColor(Color.WHITE);
++
++        final LinearLayout bar = new LinearLayout(activity);
++        bar.setGravity(Gravity.CENTER_VERTICAL);
++        bar.setPadding((int) (16 * dp), 0, (int) (4 * dp), 0);
++        final TextView host = new TextView(activity);
++        host.setTextColor(Color.rgb(87, 83, 78));
++        host.setTextSize(13);
++        host.setSingleLine(true);
++        bar.addView(host, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
++        final Button close = new Button(activity, null, android.R.attr.borderlessButtonStyle);
++        close.setText("닫기");
++        close.setTextColor(Color.rgb(28, 25, 23));
++        bar.addView(close);
++        root.addView(bar, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (int) (48 * dp)));
++
++        final WebView web = new WebView(activity);
++        final WebSettings st = web.getSettings();
++        st.setJavaScriptEnabled(true);
++        st.setDomStorageEnabled(true);
++        st.setAllowFileAccess(false);
++        st.setAllowContentAccess(false);
++        st.setUseWideViewPort(true);
++        st.setLoadWithOverviewMode(true);
++        CookieManager.getInstance().setAcceptThirdPartyCookies(web, true);
++        root.addView(web, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
++
++        web.setWebViewClient(new WebViewClient() {
++            @Override
++            public void onPageStarted(WebView v, String url, Bitmap favicon) {
++                final Uri u = Uri.parse(url == null ? "" : url);
++                host.setText(u.getHost() == null ? "" : ("https".equals(u.getScheme()) ? "\uD83D\uDD12 " : "\u26A0 ") + u.getHost());
++            }
++
++            @Override
++            public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest request) {
++                final Uri u = request.getUrl();
++                final String scheme = u.getScheme() == null ? "" : u.getScheme().toLowerCase();
++                if (scheme.equals("https") || scheme.equals("http") || scheme.equals("about") || scheme.equals("data") || scheme.equals("blob")) return false;
++                openApp(activity, v, u.toString());
++                return true;
++            }
++
++            @Override
++            public boolean onRenderProcessGone(WebView v, RenderProcessGoneDetail detail) {
++                dialog.dismiss();
++                return true;
++            }
++        });
++        web.setWebChromeClient(new WebChromeClient() {
++            @Override
++            public void onCloseWindow(WebView v) {
++                dialog.dismiss();
++            }
++        });
++
++        close.setOnClickListener(v -> dialog.dismiss());
++        dialog.setOnKeyListener((d, code, e) -> {
++            if (code == android.view.KeyEvent.KEYCODE_BACK && e.getAction() == android.view.KeyEvent.ACTION_UP && web.canGoBack()) {
++                web.goBack();
++                return true;
++            }
++            return false;
++        });
++        dialog.setOnDismissListener(d -> {
++            root.removeView(web);
++            web.destroy();
++        });
++        ViewCompat.setOnApplyWindowInsetsListener(root, (v, insets) -> {
++            final Insets i = insets.getInsets(WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.ime());
++            v.setPadding(i.left, i.top, i.right, i.bottom);
++            return WindowInsetsCompat.CONSUMED;
++        });
++
++        dialog.setContentView(root);
++        final Window w = dialog.getWindow();
++        if (w != null) {
++            w.setLayout(WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT);
++            w.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
++        }
++        dialog.show();
++
++        ((WebView.WebViewTransport) resultMsg.obj).setWebView(web);
++        resultMsg.sendToTarget();
++        return true;
++    }
++
++    /** 인증 앱 열기: intent:// 는 웹 표준대로 해석하고, 앱이 없으면 사이트가 준 대체 페이지 → 스토어 */
++    private static void openApp(Activity activity, WebView web, String url) {
++        try {
++            final Intent intent = url.startsWith("intent:") ? Intent.parseUri(url, Intent.URI_INTENT_SCHEME) : new Intent(Intent.ACTION_VIEW, Uri.parse(url));
++            // 웹 페이지가 앱 안쪽 화면을 직접 지목하지 못하게 한다
++            intent.addCategory(Intent.CATEGORY_BROWSABLE);
++            intent.setComponent(null);
++            intent.setSelector(null);
++            try {
++                activity.startActivity(intent);
++            } catch (ActivityNotFoundException notInstalled) {
++                final String fallback = intent.getStringExtra("browser_fallback_url");
++                if (fallback != null && fallback.startsWith("https://")) web.loadUrl(fallback);
++                else if (intent.getPackage() != null) activity.startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=" + intent.getPackage())));
++            }
++        } catch (Exception ignored) {
++            // 잘못된 주소면 아무것도 하지 않는다
++        }
++    }
++}
+diff --git a/node_modules/react-native-webview/android/src/main/java/com/reactnativecommunity/webview/RNCWebChromeClient.java b/node_modules/react-native-webview/android/src/main/java/com/reactnativecommunity/webview/RNCWebChromeClient.java
+index 1b5c4c9..9adab23 100644
+--- a/node_modules/react-native-webview/android/src/main/java/com/reactnativecommunity/webview/RNCWebChromeClient.java
++++ b/node_modules/react-native-webview/android/src/main/java/com/reactnativecommunity/webview/RNCWebChromeClient.java
+@@ -84,6 +84,10 @@ public class RNCWebChromeClient extends WebChromeClient implements LifecycleEven
+ 
+     @Override
+     public boolean onCreateWindow(WebView view, boolean isDialog, boolean isUserGesture, Message resultMsg) {
++        // CareOS: 앱이 새 창을 따로 처리하지 않으면 원래 화면(opener)을 그대로 둔 채 위에 창을 띄운다 (본인인증 새 창)
++        if (!mHasOnOpenWindowEvent) {
++            return isUserGesture && CareOSPopupWindow.open(mWebView.getThemedReactContext().getCurrentActivity(), resultMsg);
++        }
+ 
+         final WebView newWebView = new WebView(view.getContext());
+ 

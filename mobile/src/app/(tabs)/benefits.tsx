@@ -288,7 +288,7 @@ function DetailSheet({ id, answers, onClose }: { id: string; answers: B.OnceAnsw
       .then((r) => setD(r.benefit))
       .catch((e: Error) => setError(e.message));
   }, [id, answers]);
-  const ymd = d?.asOf && /^\d{8}$/.test(d.asOf) ? `${d.asOf.slice(0, 4)}.${d.asOf.slice(4, 6)}.${d.asOf.slice(6)}` : "";
+  const ymd = B.asOfText(d?.asOf);
 
   return (
     <Sheet onClose={onClose} label="혜택 자세히">

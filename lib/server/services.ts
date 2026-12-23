@@ -29,6 +29,10 @@ export type StoredService = CandidateService & {
   [k: string]: unknown;
 };
 
+/** 화면·상담에 말하는 기준일: YYYYMMDD, 복지로 중앙부처는 기준연도 YYYY (목록의 날짜는 최초 등록일이라 쓰지 않는다). 모르면 "" */
+export const sourceAsOf = (s: { source: string; citation?: { lastModYmd?: string; refYear?: string } | null }): string =>
+  (s.source === "BOKJIRO_CENTRAL" ? s.citation?.refYear : s.citation?.lastModYmd) ?? "";
+
 const hashOf = (v: unknown) => createHash("sha1").update(JSON.stringify(v)).digest("hex").slice(0, 16);
 
 /** 보조금24 정규화 결과 → 저장 형식 */
@@ -88,7 +92,7 @@ export function fromBokjiro(api: "central" | "local", item: BokjiroListItem, det
     content: detail?.alwServCn || item.servDgst,
     howToApply: detail?.applyMethod || item.aplyMtdNm || "",
     // 기준일은 목록의 수정일을 먼저 (다음 날 바뀌었는지 같은 값끼리 비교)
-    citation: { source, serviceId: item.servId, lastModYmd: item.lastModYmd || detail?.lastModYmd || "", sourceUrl: item.servDtlLink || detail?.servDtlLink || "" },
+    citation: { source, serviceId: item.servId, lastModYmd: item.lastModYmd || detail?.lastModYmd || "", sourceUrl: item.servDtlLink || detail?.servDtlLink || "", ...(detail?.refYear ? { refYear: detail.refYear } : {}) },
     source,
     field: [...item.lifeArray, ...item.intrsThemaArray].join(", "),
     variants: [],
@@ -108,6 +112,7 @@ export function refreshFromList(api: "central" | "local", item: BokjiroListItem,
     criteria: old.criteria || fresh.criteria,
     content: old.content || fresh.content,
     howToApply: old.howToApply || fresh.howToApply,
+    citation: { ...fresh.citation, ...(old.citation?.refYear ? { refYear: old.citation.refYear } : {}) },
   };
   void _h;
   void _c;
@@ -203,8 +208,8 @@ export async function syncServices(now = new Date(), deps: { fetch?: typeof fetc
             seen.add(it.servId);
             const docId = `${api === "central" ? "BOKJIRO_CENTRAL" : "BOKJIRO_LOCAL"}_${it.servId}`;
             const old = known.get(docId);
-            // 상세: 처음 보거나 수정일이 바뀐 것만 (중앙 목록은 수정일이 없어 7일마다)
-            const needDetail = !old || (it.lastModYmd && old.citation?.lastModYmd !== it.lastModYmd) || (api === "central" && Date.parse(old.collectedAt) < now.getTime() - 7 * 86_400_000);
+            // 상세: 처음 보거나 수정일이 바뀐 것만 (중앙 목록은 수정일이 없어 7일마다, 기준연도를 아직 모르면 바로)
+            const needDetail = !old || (it.lastModYmd && old.citation?.lastModYmd !== it.lastModYmd) || (api === "central" && (!old.citation?.refYear || Date.parse(old.collectedAt) < now.getTime() - 7 * 86_400_000));
             if (needDetail && budget[api] > 0) {
               budget[api]--;
               jobs.push({ api, it, old });

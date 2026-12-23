@@ -127,7 +127,7 @@ export interface BenefitItem {
   /** 확인이 더 필요한 항목 (예: "소득 구간") */
   checks: string[];
   isNew: boolean;
-  /** 원문 기준일 YYYYMMDD */
+  /** 원문 기준일 YYYYMMDD. 복지로 중앙부처는 기준연도 YYYY (asOfText 로 보여 준다) */
   asOf: string;
   /** CHECK 의 원인 */
   checkCause?: CheckCause | null;
@@ -174,6 +174,10 @@ export interface BenefitsResponse {
   /** 마지막 수집 시각 */
   asOf: string | null;
 }
+
+/** 기준일 표시: 20260220 → 2026.02.20, 2026 → 2026년. 모르면 빈 글자 */
+export const asOfText = (v: string | null | undefined): string =>
+  /^\d{8}$/.test(v ?? "") ? `${v!.slice(0, 4)}.${v!.slice(4, 6)}.${v!.slice(6)}` : /^\d{4}$/.test(v ?? "") ? `${v}년` : "";
 
 export const SCOPE_LABEL: Record<BenefitItem["scope"], string> = { SIGUNGU: "우리 동네", SIDO: "우리 시·도", NATIONAL: "전국" };
 

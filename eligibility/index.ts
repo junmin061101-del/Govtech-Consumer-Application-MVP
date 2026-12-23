@@ -20,6 +20,8 @@ export interface Citation {
   source: "GOV24" | "BOKJIRO_CENTRAL" | "BOKJIRO_LOCAL";
   serviceId: string; // gov24: svcId / 복지로: servId
   lastModYmd: string; // YYYYMMDD
+  /** 복지로 중앙부처 상세의 기준연도 YYYY. 이 원천의 lastModYmd 는 최초 등록일이라 기준일로 쓰지 않는다 */
+  refYear?: string;
   sourceUrl: string; // 복지로 servDtlLink / gov24 온라인신청사이트URL(없으면 상세 URL)
 }
 
@@ -146,7 +148,7 @@ export function finalize(raw: unknown, services: CandidateService[], now = new D
     const source = squash([s.target, s.criteria, s.content, s.howToApply].join(" "));
     const quoted = r.evidenceQuote.trim().length >= 4 && source.includes(squash(r.evidenceQuote));
     const downgraded = r.verdict !== "NEEDS_CONFIRMATION" && !quoted;
-    const mod = s.citation ? ymdToDate(s.citation.lastModYmd) : null;
+    const mod = s.citation ? ymdToDate(s.citation.refYear ? `${s.citation.refYear}0101` : s.citation.lastModYmd) : null;
     return {
       ...r,
       verdict: downgraded || !s.citation ? "NEEDS_CONFIRMATION" : r.verdict,

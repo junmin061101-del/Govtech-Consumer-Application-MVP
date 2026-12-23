@@ -72,6 +72,26 @@ describe("혜택 1차 판정 (가상 데이터)", () => {
     expect(classify(item({ name: "가상 초등 돌봄교실" }), ctx({}, { childMonths: [80] }))).not.toBeNull();
   });
 
+  it("연령이 만 18세 이상으로 적힌 출산·육아 사업은 부모 나이다: 아이 나이로 빼지 않는다 (첫만남이용권·출산축하금)", () => {
+    const adult = { ageMin: 216, ageMax: 539 };
+    const baby = ctx({}, { childMonths: [5] });
+    expect(classify(item({ ...adult, name: "첫만남이용권 지원", field: "임신·출산" }), baby)).not.toBeNull();
+    expect(classify(item({ ...adult, name: "가상 육아휴직급여" }), baby)).not.toBeNull();
+    expect(classify(item({ ...adult, name: "첫만남이용권 지원", field: "임신·출산" }), ctx({ pregnant: false }, { childMonths: [40] }))).toBeNull(); // 24개월이 지난 아이뿐이면 출산 사업은 뺀다
+    for (const name of ["가상 직업훈련 지원", "다자녀(세 자녀 이상) 국가장학금"]) expect(classify(item({ ...adult, name }), baby), name).toBeNull();
+  });
+
+  it("정렬: 국적만 확인하면 되는 보편 혜택은 앞으로, 해당 가구인지 모르는 사업은 뒤로", () => {
+    const rules = { conds: [{ kind: "CITIZEN", label: "대한민국 국적", evidence: "대한민국 국적 아동", strict: false, expect: true }], docs: [], uncovered: [], channel: { online: true, visit: true, note: "" } } as unknown as IndexItem["rules"];
+    const list = [
+      classify(item({ id: "foster", name: "가정위탁 아동양육보조금 지원" }), ctx())!,
+      classify(item({ id: "local", name: "가상 결식아동 급식지원", regionCodes: ["11590"] }), ctx({ household: null }))!,
+      classify(item({ id: "universal", name: "부모급여 지원", rules }), ctx())!,
+    ];
+    expect(list.find((x) => x.id === "universal")).toMatchObject({ status: "CHECK", checks: ["대한민국 국적"] });
+    expect(rank(list)[0].id).toBe("universal");
+  });
+
   it("연령: 아이 개월 수가 범위 밖이면 제외", () => {
     expect(classify(item({ ageMin: 0, ageMax: 23 }), ctx())).toBeNull();
     expect(classify(item({ ageMin: 24, ageMax: 71 }), ctx())).toMatchObject({ status: "ELIGIBLE" });

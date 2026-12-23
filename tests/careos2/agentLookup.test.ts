@@ -91,6 +91,52 @@ describe("이름으로 찾기는 추천 순위와 무관하다", () => {
   });
 });
 
+describe("실제 자료에서 찾은 문제 (2026-12-23 운영 확인)", () => {
+  const central = (year: string) => ({ citation: { source: "BOKJIRO_CENTRAL", serviceId: "x", lastModYmd: "20210903", refYear: year, sourceUrl: bok.citation.sourceUrl } });
+
+  it("같은 제도의 두 공식 자료가 다르면 둘 다 넘긴다 (아동수당 만 8세 / 만 9세)", async () => {
+    await seed([
+      svc("GOV24_2", "아동수당", { target: "만 8세 미만 모든 아동", content: "매달 10만 원 지급" }),
+      svc("BOKJIRO_CENTRAL_2", "아동수당 지급", { target: "만 9세 미만 아동에게 지급", content: "아동 1인당 월 10~13만 원이 지급됩니다.", ...central("2026") }),
+    ]);
+    const r = await find("아동수당");
+    expect(r.detail).toMatchObject({ id: "GOV24_2", other_official: { id: "BOKJIRO_CENTRAL_2", source: "복지로", as_of: "2026년" } });
+    const other = r.detail.other_official as { target: string; support_content: string; note: string };
+    expect(other.target).toContain("만 9세 미만");
+    expect(other.support_content).toContain("10~13만 원");
+    expect(other.note).toContain("둘 다");
+    // 반대쪽을 골라도 같다. 한 원천에만 있으면 붙이지 않는다
+    const back = (await runTool(UID, "get_official_requirements", { target_type: "benefit", target_id: "BOKJIRO_CENTRAL_2" })) as Record<string, unknown>;
+    expect(back).toMatchObject({ as_of: "2026년", other_official: { id: "GOV24_2" } });
+    expect((await find("부모급여")).detail).not.toHaveProperty("other_official");
+  });
+
+  it("복지로 중앙부처의 최초 등록일을 기준일로 말하지 않는다", async () => {
+    await seed([svc("BOKJIRO_CENTRAL_20", "가상 영아 이용권", { citation: { source: "BOKJIRO_CENTRAL", serviceId: "x", lastModYmd: "20220103", sourceUrl: "" } })]);
+    const r = await find("가상 영아 이용권");
+    expect(r.detail.as_of).toBe("");
+    expect(JSON.stringify(r)).not.toMatch(/2022/);
+  });
+
+  it("다른 지역 사업뿐이면 그중에서 고르라고 묻지 않는다 (유아학비)", async () => {
+    await store().delete("services", "GOV24_4");
+    await store().delete("services", "BOKJIRO_CENTRAL_4");
+    await seed([
+      svc("GOV24_41", "저소득층 유아학비 추가 지원", { agency: "대구광역시교육청", regionCodes: ["27110"] }),
+      svc("GOV24_42", "외국인 유아학비 지원", { agency: "경상북도교육청", regionCodes: ["47110"] }),
+    ]);
+    await store().delete("services", "GOV24_4");
+    await store().delete("services", "BOKJIRO_CENTRAL_4");
+    await buildBenefitIndex();
+    const r = (await find("유아학비")) as unknown as Record<string, unknown>;
+    expect(r).toMatchObject({ status: "OTHER_REGIONS_ONLY", total: 2 });
+    expect(r).not.toHaveProperty("candidates");
+    expect(r.note).toContain("고르라고 묻지 않는다");
+    // 지역을 말하면 그 지역 사업을 찾는다
+    expect(await find("유아학비", "대구")).toMatchObject({ status: "FOUND", benefit: { id: "GOV24_41" } });
+  });
+});
+
 describe("같은 이름·비슷한 이름", () => {
   it("괄호의 현금·바우처를 합치지 않고, 무엇으로 좁힐지 알려 준다", async () => {
     await store().delete("services", "GOV24_1");
@@ -160,7 +206,7 @@ describe("근거와 신청 경로", () => {
   it("상세에 지원 내용·출처·기준일·빠진 항목이 있다", async () => {
     const d = (await find("부모급여")).detail;
     expect(d.support_content).toContain("CONTENT-MARK");
-    expect(d).toMatchObject({ source: expect.stringContaining("정부24"), as_of: "20261201", missing: ["선정 기준"], clipped: [] });
+    expect(d).toMatchObject({ source: expect.stringContaining("정부24"), as_of: "2026.12.01", missing: ["선정 기준"], clipped: [] });
   });
 
   it("긴 원문은 금액·나이·기한 문장을 남기고 일부임을 표시한다", () => {

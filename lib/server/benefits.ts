@@ -17,7 +17,7 @@ import {
 import { currentMonths } from "@/lib/profile";
 import { cleanUrl } from "./benefitLink";
 import { HttpError } from "./http";
-import { SERVICES, type StoredService } from "./services";
+import { SERVICES, sourceAsOf, type StoredService } from "./services";
 import { store } from "./store";
 import { getProfile } from "./users";
 import { serverVault, userScope } from "./vault";
@@ -91,7 +91,7 @@ export function toIndexItem(s: StoredService & { id?: string; firstSeenAt?: stri
     ageMax: s.ageMaxMonths,
     householdTags: effectiveHousehold(s.householdTags),
     incomeBrackets: effectiveIncome(s.incomeBrackets),
-    asOf: s.citation?.lastModYmd ?? "",
+    asOf: sourceAsOf(s),
     registeredYmd: s.registeredYmd ?? "",
     firstSeenAt: s.firstSeenAt ?? s.collectedAt,
     rules: compactRules(compilePolicy({ name: s.name, target: s.target, criteria: s.criteria, content: s.content, howToApply: s.howToApply, onlineUrl: s.onlineUrl ?? null }, regionDict())),
@@ -157,6 +157,8 @@ const NAMED_TARGETS: [RegExp, string][] = [
 const SPECIAL_TARGET = /위탁|학대|보호대상|요보호|아동보호|보호비|시설아동|쉼터|자립|입양|보호종료/;
 /** 이름만 봐도 영유아 가정 혜택인 것 */
 const CHILD_NAME = /아동|영유아|영아|유아|보육|양육|육아|출산|임신|아이|어린이|부모급여|첫만남|다자녀|돌봄|산모|신생아/;
+/** 부모가 신청하는 육아 사업 이름 */
+const PARENTING_NAME = /육아|양육|한부모|출산|임신/;
 /** 돈·서비스 혜택 말 */
 const BENEFIT_NAME = /수당|급여|지원금|바우처|보육료|감면|할인|이용권|장려금|지원/;
 /** 견학·행사·공모처럼 혜택보다 프로그램에 가까운 것 */
@@ -197,8 +199,10 @@ export function classify(it: IndexItem, ctx: MatchContext): BenefitItem | null {
   // 학령기(초등·학생) 사업은 만 6세(72개월) 이상 아이가 있을 때만
   if (SCHOOL.test(it.name) && childMonths.length > 0 && !childMonths.some((m) => m >= 72)) return null;
 
-  // 연령 (개월)
-  if (it.ageMin !== null) {
+  // 연령 (개월). 보조금24 의 만 18세 이상 표시는 아이가 아니라 신청하는 부모의 나이다 (출산지원금·첫만남이용권·육아휴직급여).
+  // 임신·출산·육아 사업이면 아이 나이로 거르지 않는다. 그 밖(장학금·직업훈련 등)은 지금처럼 뺀다
+  const parentAge = it.ageMin !== null && it.ageMin >= 216 && !/장학|대학|학점/.test(it.name) && (PREGNANCY.test(`${it.name} ${it.field}`) || PARENTING_NAME.test(it.name));
+  if (it.ageMin !== null && !parentAge) {
     const fits = childMonths.some((m) => it.ageMin! <= m && m <= (it.ageMax ?? Infinity));
     if (!fits && !(p.pregnant && it.ageMin === 0)) {
       if (childMonths.length > 0 || p.pregnant === false) return null;
@@ -297,6 +301,10 @@ export function rank(items: BenefitItem[]): BenefitItem[] {
     (BENEFIT_NAME.test(b.name) ? 2 : 0) -
     (PROGRAM_NAME.test(b.name) ? 6 : 0) +
     (b.scope === "SIGUNGU" ? 3 : b.scope === "SIDO" ? 1 : 0) +
+    // 국적만 확인하면 되는 보편 혜택(부모급여·아동수당)은 '신청 가능' 바로 다음
+    (b.status === "CHECK" && CHILD_NAME.test(b.name) && b.checks.length > 0 && b.checks.every((c) => c === "대한민국 국적") ? 7 : 0) -
+    // 특정 가구·위탁 아동 등 해당 여부를 모르는 사업은 뒤로 (목록에서 빼지는 않는다)
+    (b.checks.some((c) => c === "대상 가구" || c === "대상 조건") ? 7 : 0) +
     (b.isNew ? 2 : 0);
   // 같은 점수면 보조금24(상세·온라인 신청 정보가 더 많다)를 먼저 → 중복 제거 때 남는다
   const src = (b: BenefitItem) => (b.source === "GOV24" ? 0 : 1);
@@ -389,7 +397,7 @@ export async function eligibilityFor(uid: string, id: string, now = new Date(), 
   const inRegion = (codes: string[]) => codes.some((c) => myRegions.includes(c));
   const inServiceRegion = regions.length ? inRegion(regions) || inRegion(variantRegions) : null;
   const v = evaluateRules(rules, familyContext({ regionCodes: myRegions, childMonths: member.children.map((c) => currentMonths(c, now)), profile, now, answers }, inServiceRegion));
-  return { ...v, name: s.name, asOf: s.citation?.lastModYmd ?? "" };
+  return { ...v, name: s.name, asOf: sourceAsOf(s) };
 }
 
 export async function benefitDetail(uid: string, id: string, now = new Date(), answers: OnceAnswers = {}): Promise<BenefitDetail> {
@@ -414,5 +422,5 @@ export async function benefitDetail(uid: string, id: string, now = new Date(), a
 }
 
 function toBenefitFallback(s: StoredService, id: string): BenefitItem {
-  return { id, source: s.source, name: s.name, agency: s.agency, summary: clip(s.content || s.target, 110), local: false, scope: "NATIONAL", status: "CHECK", checks: ["자격 조건"], isNew: false, asOf: s.citation?.lastModYmd ?? "" };
+  return { id, source: s.source, name: s.name, agency: s.agency, summary: clip(s.content || s.target, 110), local: false, scope: "NATIONAL", status: "CHECK", checks: ["자격 조건"], isNew: false, asOf: sourceAsOf(s) };
 }

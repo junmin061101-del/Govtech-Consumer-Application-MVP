@@ -43,7 +43,7 @@ describe("실행 계약 9개", () => {
   });
 
   it("공식 원문 요약·링크·기준일·지원 수준 (혜택·시설)", async () => {
-    expect(await runContract("parent-a", "get_official_requirements", { targetType: "benefit", targetId: "GOV24_V1" })).toMatchObject({ name: "가상 양육 지원", official_url: "https://www.gov.kr/x", as_of: "20261201", support_level: "L2" });
+    expect(await runContract("parent-a", "get_official_requirements", { targetType: "benefit", targetId: "GOV24_V1" })).toMatchObject({ name: "가상 양육 지원", official_url: "https://www.gov.kr/x", as_of: "2026.12.01", support_level: "L2" });
     expect(await runContract("parent-a", "get_official_requirements", { targetType: "facility", targetId: DAYCARE.id })).toMatchObject({ official_url: "https://www.childcare.go.kr/?menuno=175", site: "아이사랑" });
   });
 

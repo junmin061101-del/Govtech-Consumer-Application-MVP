@@ -28,6 +28,7 @@ import {
   type HouseholdId,
   type OnceAnswers,
   writeOnceAnswers,
+  asOfText,
 } from "@/lib/benefits";
 import { isHomeUrl } from "@/lib/applySites";
 import { ageText } from "@/lib/profile";
@@ -289,7 +290,7 @@ function DetailSheet({ id, answers, onClose }: { id: string; answers: OnceAnswer
       .then((r) => setD(r.benefit))
       .catch((e: Error) => setError(e.message));
   }, [id, answerKey]);
-  const ymd = d?.asOf && /^\d{8}$/.test(d.asOf) ? `${d.asOf.slice(0, 4)}.${d.asOf.slice(4, 6)}.${d.asOf.slice(6)}` : "";
+  const ymd = asOfText(d?.asOf);
 
   return (
     <Sheet onClose={onClose} label="혜택 자세히" height="85dvh">

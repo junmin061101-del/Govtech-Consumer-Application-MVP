@@ -125,7 +125,8 @@ function uniqueGuInside(agency: string, table: SigunguTable): string | null {
   for (const [k, code] of Object.entries(table)) {
     const gu = k.split(" ").slice(1).join("");
     for (const name of [gu, gu.replace(/(시|군|구)$/, "")]) {
-      if (name.length >= 2 && !/^(중|동|서|남|북)$/.test(name)) byName.set(name, (byName.get(name) ?? new Set()).add(code));
+      // '제주'·'세종'은 시도 줄임말이기도 하다 → 시군구로 보지 않는다 ("(재)제주…진흥원" = 제주도 전체)
+      if (name.length >= 2 && !SIDO[name]) byName.set(name, (byName.get(name) ?? new Set()).add(code));
     }
   }
   const hits = [...byName.entries()].filter(([gu, codes]) => codes.size === 1 && agency.includes(gu)).sort((a, b) => b[0].length - a[0].length);
@@ -150,11 +151,16 @@ export function normalizeRegion(r: Gov24Row, table: SigunguTable = DEFAULT_SIGUN
   if (local && !sido) {
     // "서울특별시교육청" 처럼 시도 이름이 붙어 있으면 시도 사업
     const bare = agency.replace(/\s/g, "").replace(/^(재단법인|사단법인|\(재\)|\(사\))/, "");
-    // "재단법인영등포구미래교육재단"·"(재)달성교육재단" 처럼 시군구 이름이 들어 있고 전국에 하나뿐이면 그 시군구
-    const code = uniqueGuInside(bare, table);
+    // 시도 정식 이름으로 시작하면 그 뒤에서, 그 시도 안의 시군구만 찾는다 ("경상북도안동의료원" → 안동시).
+    // 전체에서 찾으면 "전남광주통합특별시교육청"의 '광주'가 경기도 광주시로 잡힌다
+    const full = SIDO_FULL.find((k) => bare.startsWith(k));
+    const code = full
+      ? uniqueGuInside(bare.slice(full.length), Object.fromEntries(Object.entries(table).filter(([, c]) => c.startsWith(SIDO[full]))))
+      : // "재단법인영등포구미래교육재단"·"(재)달성교육재단" 처럼 시군구 이름이 들어 있고 전국에 하나뿐이면 그 시군구
+        uniqueGuInside(bare, table);
     if (code) return { regionCodes: [code], regionLabel: agency, local: true };
     // "서울특별시교육청"·"(재)인천인재평생교육진흥원" 처럼 시도 이름(줄임말 포함)으로 시작하면 시도 사업
-    const glued = SIDO_FULL.find((k) => bare.startsWith(k)) ?? SIDO_SHORT.find((k) => bare.startsWith(k));
+    const glued = full ?? SIDO_SHORT.find((k) => bare.startsWith(k));
     if (glued) return { regionCodes: sidoCodes(SIDO[glued], table), regionLabel: agency, local: true };
   }
   if (!local || !sido) return { regionCodes: [], regionLabel: local ? agency || null : null, local };

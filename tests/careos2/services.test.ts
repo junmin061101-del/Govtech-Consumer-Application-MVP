@@ -82,4 +82,21 @@ describe("복지로 상세를 다시 안 부른 날", () => {
     expect(next.registeredYmd).toBe(it0.lastModYmd);
     expect(next.hash).not.toBe(old.hash);
   });
+
+  it("중앙부처 기준일은 상세의 기준연도(crtrYr)다. 등록일로 대신하지 않고, 상세를 다시 안 부른 날에도 남는다", async () => {
+    const { parseDetail, parseList } = await import("@/sources/bokjiro");
+    const { fromBokjiro, refreshFromList, sourceAsOf } = await import("@/lib/server/services");
+    const { asOfText } = await import("@/lib/benefits");
+    const it0 = parseList(fx("bokjiro-central-list.xml")).items[0];
+    const det = parseDetail(fx("bokjiro-central-detail.xml"));
+    const now = new Date("2026-12-08T00:00:00Z");
+    expect(det.refYear).toBe("2026");
+    expect(JSON.stringify(det)).not.toMatch(/&(#13|lsquo|rsquo);/); // 원문 기호가 화면에 글자로 나오지 않게
+    const full = fromBokjiro("central", it0, det, now);
+    expect(sourceAsOf(full)).toBe("2026");
+    expect(asOfText(sourceAsOf(full))).toBe("2026년");
+    expect(sourceAsOf(refreshFromList("central", it0, full, now))).toBe("2026");
+    expect(sourceAsOf(fromBokjiro("central", it0, null, now))).toBe("");
+    expect(asOfText("20260220")).toBe("2026.02.20");
+  });
 });

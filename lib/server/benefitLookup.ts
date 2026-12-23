@@ -2,6 +2,7 @@
 // - 가족 조건·정렬·8개 제한을 적용하기 전의 공개 혜택 색인 전체에서 이름으로 찾는다. 받을 수 있는지는 찾은 다음 따로 판정한다.
 // - 이름이 같아도 지급 방식(괄호)·지역·기관이 다르면 합치지 않고 후보로 돌려준다. 하나로 정해졌을 때만 FOUND.
 // - 못 찾은 이유를 나눈다: NOT_FOUND(색인은 멀쩡한데 이름이 없음) · INDEX_NOT_READY(색인이 없거나 일부만 읽힘) · ERROR(조회 실패).
+import { asOfText } from "@/lib/benefits";
 import { loadBenefitIndex, myRegionCodes, type IndexItem } from "./benefits";
 import { regionsPayload } from "./regions";
 
@@ -34,6 +35,8 @@ export interface BenefitLookup {
   narrow_by: "type" | "region" | "agency" | "name" | null;
   /** 이름은 같지만 다른 지역 사업이라 뺀 개수 */
   other_regions: number;
+  /** 우리 지역·전국 사업에는 없고 다른 지역 사업만 나왔는가 */
+  only_other_regions: boolean;
   /** 찾아본 범위 (0건일 때 이 범위만 말한다) */
   scope: { items: number; built_at: string };
 }
@@ -191,6 +194,15 @@ function mergeSources(list: Entry[]): { main: Entry; same: Entry[] }[] {
   return out;
 }
 
+/** 이 혜택과 같은 제도인데 다른 원천(정부24·복지로)에 있는 것. 두 자료의 나이·금액이 다를 수 있어 상세에서 함께 본다 */
+export function otherSourceOf(id: string, items: IndexItem[]): IndexItem | null {
+  const all = entriesOf(items);
+  const me = all.find((e) => e.it.id === id);
+  if (!me) return null;
+  const g = mergeSources(all.filter((e) => e.core === me.core)).find((x) => x.main === me || x.same.includes(me));
+  return [g!.main, ...g!.same].find((e) => e !== me)?.it ?? null;
+}
+
 export const MAX_CANDIDATES = 6;
 
 /** 색인에서 이름으로 찾기 (순수 함수) */
@@ -206,7 +218,7 @@ export function findBenefits(rawName: string, items: IndexItem[], opts: { region
   const all = entriesOf(items);
   const full = normName(parsed.name);
   const core = coreName(parsed.name);
-  const none = { status: "NOT_FOUND" as const, match: null, query: parsed.name, candidates: [], total: 0, narrow_by: null, other_regions: 0 };
+  const none = { status: "NOT_FOUND" as const, match: null, query: parsed.name, candidates: [], total: 0, narrow_by: null, other_regions: 0, only_other_regions: false };
   if (core.length < 2) return none;
 
   const byCore = (c: string) => all.filter((e) => e.core === c || e.full === c);
@@ -250,19 +262,20 @@ export function findBenefits(rawName: string, items: IndexItem[], opts: { region
       source: SOURCE_LABEL[main.it.source],
       region: regionLabel(main.it),
       for_my_region: inRegions(main.it, regions),
-      as_of: main.it.asOf,
+      as_of: asOfText(main.it.asOf),
       summary: main.it.summary,
       ...(same.length ? { same_as: same.map((s) => ({ id: s.it.id, name: s.it.name, source: SOURCE_LABEL[s.it.source] })) } : {}),
     })),
     total: pool.length,
     narrow_by: pool.length === 1 ? null : diff((e) => e.core) ? "name" : diff((e) => e.it.regionCodes.join()) ? "region" : diff((e) => e.qualifier) ? "type" : diff((e) => normName(e.it.agency)) ? "agency" : "name",
     other_regions: mine.length ? others : 0,
+    only_other_regions: !mine.length && regions.length > 0,
   };
 }
 
 /** 이름(과 지역)으로 혜택 찾기. 저장소 오류·색인 미준비를 '없음'과 구분한다 */
 export async function lookupBenefit(uid: string, rawName: string, rawRegion = "", now = Date.now()): Promise<BenefitLookup> {
-  const empty = { match: null, query: rawName.trim(), candidates: [], total: 0, narrow_by: null, other_regions: 0, scope: { items: 0, built_at: "" } };
+  const empty = { match: null, query: rawName.trim(), candidates: [], total: 0, narrow_by: null, other_regions: 0, only_other_regions: false, scope: { items: 0, built_at: "" } };
   try {
     const idx = await loadBenefitIndex(now);
     if (!idx.items.length) return { ...empty, status: "INDEX_NOT_READY" };

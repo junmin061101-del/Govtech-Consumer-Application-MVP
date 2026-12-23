@@ -70,6 +70,16 @@ describe("sources/gov24 (보조금24)", () => {
     expect(reg("(재)달성교육재단", "지방출자_출연기관")).toEqual(["27710"]);
     expect(reg("재단법인전북특별자치도평생교육장학진흥원", "지방출자_출연기관")[0]).toMatch(/^52/);
     expect(reg("전남광주통합특별시 남구")).toEqual(["12270"]);
+    // 시도 이름이 붙은 기관: 이름 속 '광주'·'제주'를 경기도 광주시·제주시로 잡지 않는다
+    const gj = reg("전남광주통합특별시교육청", "교육청");
+    expect(gj.length).toBeGreaterThan(5);
+    expect(gj.every((c) => c.startsWith("12"))).toBe(true);
+    expect(reg("재단법인전남광주통합특별시사회서비스원", "지방출자_출연기관")).toEqual(gj);
+    expect(reg("제주특별자치도교육청", "교육청")).toEqual(["50110", "50130"]);
+    expect(reg("(재)제주평생교육장학진흥원", "지방출자_출연기관")).toEqual(["50110", "50130"]);
+    expect(reg("제주특별자치도서귀포의료원", "지방출자_출연기관")).toEqual(["50130"]);
+    expect(reg("경상북도안동의료원", "지방출자_출연기관")).toEqual(["47170"]);
+    expect(reg("경기도 광주시")).toEqual(["41610"]);
     expect(reg("보건복지부", "중앙행정기관")).toEqual([]);
   });
 

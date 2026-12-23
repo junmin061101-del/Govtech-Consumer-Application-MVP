@@ -6,12 +6,13 @@
 import { z } from "zod";
 import { isAllowedAction, reviewMatches, type TaskState } from "@/agent/stateMachine";
 import { excerpt } from "@/lib/sourceExcerpt";
-import { listBenefits, loadBenefitIndex } from "./benefits";
+import { asOfText } from "@/lib/benefits";
+import { eligibilityFor, listBenefits, loadBenefitIndex } from "./benefits";
 import { benefitLink } from "./benefitLink";
-import { lookupBenefit } from "./benefitLookup";
+import { lookupBenefit, otherSourceOf } from "./benefitLookup";
 import { logLookup } from "./agentDiag";
 import { HttpError } from "./http";
-import { SERVICES } from "./services";
+import { SERVICES, sourceAsOf, type StoredService } from "./services";
 import { siteLevels, SITE_LABEL } from "./sites";
 import { store } from "./store";
 import { AGENT_TASKS, applyClientEvent, createTask, getTask, runCheck, view, type AgentTask } from "./tasks";
@@ -153,7 +154,7 @@ const handlers: { [N in ContractName]: Handler<N> } = {
   async get_official_requirements(uid, input) {
     const levels = await siteLevels();
     if (input.targetType === "benefit") {
-      const s = await store().get<{ name: string; source: string; target: string; criteria: string; content: string; howToApply: string; citation?: { sourceUrl?: string; lastModYmd?: string }; onlineUrl?: string | null }>(SERVICES, input.targetId);
+      const s = await store().get<{ name: string; source: string; target: string; criteria: string; content: string; howToApply: string; citation?: { sourceUrl?: string; lastModYmd?: string; refYear?: string }; onlineUrl?: string | null }>(SERVICES, input.targetId);
       if (!s) throw new HttpError(404, "혜택을 찾을 수 없어요");
       const link = benefitLink(s);
       // 길면 앞에서 자르지 않고 금액·나이·기한이 있는 문장을 남긴다
@@ -173,12 +174,13 @@ const handlers: { [N in ContractName]: Handler<N> } = {
         source: s.source === "GOV24" ? "정부24(보조금24)" : "복지로",
         official_url: link.url,
         link_kind: link.kind,
-        as_of: s.citation?.lastModYmd ?? "",
+        as_of: asOfText(sourceAsOf(s)),
+        // 같은 제도의 다른 공식 자료. 한쪽이 옛 내용일 수 있어(2026년 아동수당 나이·금액) 둘 다 본다
+        ...(await otherOfficial(uid, input.targetId)),
         site: SITE_LABEL[link.site],
         support_level: levels[link.site],
         // 2단계 판정(규칙 엔진, 모델 호출 없음): 조건별 충족·불충족·확인 필요 + 근거·질문·구비서류·신청 경로
         eligibility: await (async () => {
-          const { eligibilityFor } = await import("./benefits");
           const v = await eligibilityFor(uid, input.targetId).catch(() => null);
           if (!v) return null;
           return {
@@ -284,8 +286,32 @@ export { AGENT_TASKS };
 
 // --- 이름으로 찾기 (읽기 전용: 신청 작업을 만들지 않는다) ---
 
+/** 같은 제도를 다른 공식 원천이 어떻게 적었는지 (나이·금액·기한 문장만 짧게). 없거나 못 읽으면 빈 값 */
+async function otherOfficial(uid: string, id: string) {
+  try {
+    const other = otherSourceOf(id, (await loadBenefitIndex()).items);
+    const s = other && (await store().get<StoredService>(SERVICES, other.id));
+    if (!s) return {};
+    const v = await eligibilityFor(uid, other.id).catch(() => null);
+    return {
+      other_official: {
+        id: other.id,
+        source: s.source === "GOV24" ? "정부24(보조금24)" : "복지로",
+        as_of: asOfText(sourceAsOf(s)),
+        target: excerpt([s.target, s.criteria].filter(Boolean).join("\n"), 260).text,
+        support_content: excerpt(s.content, 320).text,
+        verdict: v?.verdict ?? null,
+        note: "같은 제도의 다른 공식 자료다. 나이·금액·기한이 위와 다르면 한쪽만 말하지 말고 둘 다 출처와 함께 말한 뒤, 담당 기관이나 복지로(129)에서 확인하라고 한다. 같으면 언급하지 않는다.",
+      },
+    };
+  } catch {
+    return {};
+  }
+}
+
 const LOOKUP_NOTE = {
   AMBIGUOUS: "후보가 여러 개다. 하나로 짐작하지 말고 narrow_by 에 맞춰 한 가지만 묻는다. 정해지면 그 id 로 get_official_requirements.",
+  OTHER_REGIONS_ONLY: "전국 사업과 부모 지역 사업에서는 이 이름을 찾지 못했고, 다른 지역 사업만 있다. 그 사업들 중에서 고르라고 묻지 않는다. '모아 둔 자료에서 전국이나 우리 지역의 이 혜택은 찾지 못했다'고 말하고, 제도 자체가 없다고 하지 않는다. 복지로(129)나 담당 기관에서 확인하도록 안내한다.",
   NOT_FOUND: "scope 범위에서 이 이름을 찾지 못했다. 이름이 다르거나 범위 밖일 수 있다. '없는 혜택·신청 불가'라고 말하지 않는다.",
   INDEX_NOT_READY: "혜택 자료가 아직 준비되지 않았거나 일부만 읽혔다. 있는지 없는지 알 수 없다. 잠시 뒤 다시 물어봐 달라고 한다.",
   ERROR: "조회 중 오류가 났다. 있는지 없는지 알 수 없다. 잠시 뒤 다시 물어봐 달라고 한다.",
@@ -295,6 +321,11 @@ const LOOKUP_NOTE = {
 export async function benefitByName(uid: string, name: string, region = "") {
   const r = await lookupBenefit(uid, name, region);
   const scope = r.scope.items ? `CareOS 가 모은 영유아 가정 공공 혜택 ${r.scope.items.toLocaleString("ko-KR")}건 (${r.scope.built_at.slice(0, 10)} 갱신)` : "";
+  if (r.status === "AMBIGUOUS" && r.only_other_regions) {
+    // 다른 지역 사업들 가운데 고르라고 묻지 않는다 (우리 지역 부모가 받을 수 없는 것들이다)
+    logLookup("find_benefit", { status: "OTHER_REGIONS_ONLY", match: r.match, count: r.total });
+    return { status: "OTHER_REGIONS_ONLY" as const, match: r.match, total: r.total, other_region_examples: r.candidates.slice(0, 3).map((c) => ({ name: c.name, region: c.region })), scope, note: LOOKUP_NOTE.OTHER_REGIONS_ONLY };
+  }
   if (r.status !== "FOUND") {
     logLookup("find_benefit", { status: r.status, match: r.match, count: r.total });
     return { status: r.status, match: r.match, narrow_by: r.narrow_by, total: r.total, candidates: r.candidates, other_regions: r.other_regions, scope, note: LOOKUP_NOTE[r.status] };

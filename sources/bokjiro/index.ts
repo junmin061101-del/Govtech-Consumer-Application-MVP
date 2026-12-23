@@ -58,6 +58,8 @@ export interface BokjiroDetail {
   homepages: { name: string; url: string | null }[]; // inqplHmpgReldList(020)
   servDtlLink: string;
   lastModYmd: string;
+  /** 기준연도 YYYY (중앙 상세에만) */
+  refYear: string;
   ctpvNm: string | null;
   sggNm: string | null;
 }
@@ -68,7 +70,13 @@ const parser = new XMLParser({
   trimValues: true,
   isArray: (n) => ["servList", "applmetList", "basfrmList", "baslawList", "inqplCtadrList", "inqplHmpgReldList"].includes(n),
 });
-const str = (v: unknown) => (v == null ? "" : String(v).trim());
+/** 원문에 글자 그대로 남아 오는 기호 (줄바꿈 &#13;, 따옴표 등) → 실제 글자 */
+const ENTITY: Record<string, string> = { "#13": "\n", "#xd": "\n", "#10": "\n", lsquo: "‘", rsquo: "’", ldquo: "“", rdquo: "”", middot: "·", nbsp: " ", hellip: "…", rarr: "→" };
+const str = (v: unknown) =>
+  (v == null ? "" : String(v))
+    .replace(/&(#13|#xd|#10|lsquo|rsquo|ldquo|rdquo|middot|nbsp|hellip|rarr);/gi, (_, k: string) => ENTITY[k.toLowerCase()])
+    .replace(/\n{2,}/g, "\n")
+    .trim();
 const arr = (v: unknown) =>
   str(v)
     .split(/[,|]/)
@@ -154,6 +162,7 @@ export function parseDetail(xml: string): BokjiroDetail {
     homepages: list("inqplHmpgReldList").map((x) => ({ name: x.name, url: isUrl(x.link) ? x.link : null })),
     servDtlLink: str(d.servDtlLink),
     lastModYmd: ymd(d.lastModYmd),
+    refYear: /^20\d{2}$/.test(str(d.crtrYr)) ? str(d.crtrYr) : "",
     ctpvNm: str(d.ctpvNm) || null,
     sggNm: str(d.sggNm) || null,
   };

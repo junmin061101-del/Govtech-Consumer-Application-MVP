@@ -18,3 +18,7 @@ if (!/^CAREOS_VAULT_KEY=/m.test(envHave)) {
   fs.writeFileSync(envFile, envHave + (envHave && !envHave.endsWith("\n") ? "\n" : "") + `CAREOS_VAULT_KEY=${key}\n`);
   console.log("functions/.env.local 에 에뮬레이터 전용 CAREOS_VAULT_KEY 를 만들었습니다.");
 }
+
+// 앱 푸시 화면·토큰 등록을 에뮬레이터에서 시험하도록 켠다 (운영은 승인 전까지 꺼짐). 에뮬레이터 프로젝트에는 발송 권한이 없어 실제로 나가지 않는다.
+const envNow = fs.readFileSync(envFile, "utf8");
+if (!/^PUSH_SEND=/m.test(envNow)) fs.writeFileSync(envFile, envNow + (envNow.endsWith("\n") ? "" : "\n") + "PUSH_SEND=on\n");

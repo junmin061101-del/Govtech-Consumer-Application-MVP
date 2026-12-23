@@ -44,4 +44,13 @@ mkdir -p ../dist
 V=$(node -p "require('./app.json').expo.version")
 OUT=../dist/careos-$([ "$MODE" = phone ] && echo "$V" || echo local).apk
 cp android/app/build/outputs/apk/release/app-release.apk "$OUT"
+# 만든 앱 검사: 플러그인끼리 설정이 겹쳐 권한이 빠지거나(음성 입력), 백업·시험용 http 가 켜진 채 나가지 않게
+AAPT=$(ls -d "$ANDROID_HOME"/build-tools/*/aapt2 | tail -1)
+PERMS=$("$AAPT" dump permissions "$OUT")
+MANIFEST=$("$AAPT" dump xmltree --file AndroidManifest.xml "$OUT")
+fail() { echo "앱 검사 실패: $1 ($OUT)"; exit 1; }
+for p in RECORD_AUDIO ACCESS_COARSE_LOCATION POST_NOTIFICATIONS; do grep -q "permission.$p'" <<<"$PERMS" || fail "$p 권한이 없어요"; done
+! grep -q "SYSTEM_ALERT_WINDOW" <<<"$PERMS" || fail "다른 앱 위에 표시 권한이 들어갔어요"
+grep -q "allowBackup.*=false" <<<"$MANIFEST" || fail "상담 기록·로그인 정보가 클라우드에 백업돼요 (allowBackup)"
+[ "$MODE" != phone ] || ! grep -q "usesCleartextTraffic.*=true" <<<"$MANIFEST" || fail "암호화되지 않은 http 가 허용돼 있어요"
 echo "APK: dist/$(basename "$OUT") ($(du -h "$OUT" | cut -f1))"

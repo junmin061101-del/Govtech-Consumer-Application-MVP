@@ -45,12 +45,21 @@ describe("앱 푸시", () => {
   });
 
   it("발송 스위치(PUSH_SEND)가 꺼져 있으면 보내지 않고 알림함에만 남긴다", async () => {
-    delete process.env.PUSH_SEND;
     await register("dev:a");
     await enable("dev:a");
+    delete process.env.PUSH_SEND;
     const r = await notify("dev:a", "vacancy", { title: "빈자리", body: "가상" });
     expect(r.channel).toBe("inapp");
     expect(sent).toHaveLength(0);
+  });
+
+  it("발송을 켜기 전에는 기기 토큰을 받지 않고, 앱에 준비 중이라고 알린다", async () => {
+    const available = async () => (await (await pushRoute.GET(req("/api/me/push", { uid: "dev:a" }))).json()).available;
+    expect(await available()).toBe(true);
+    delete process.env.PUSH_SEND;
+    expect(await available()).toBe(false);
+    expect((await register("dev:a")).status).toBe(503);
+    expect(await store().list(PUSH_TOKENS)).toHaveLength(0);
   });
 
   it("종류별로 끌 수 있다", async () => {

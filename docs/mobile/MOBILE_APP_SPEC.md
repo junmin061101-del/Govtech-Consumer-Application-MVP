@@ -64,6 +64,8 @@
 - 같은 사건은 기기에서 합친다(`tag`/collapse key). 커뮤니티 댓글 알림은 같은 글에 6시간 안 한 번, 댓글 내용은 넣지 않는다.
 - 로그아웃하면 앱이 그 기기 토큰을 지우고(`DELETE /api/me/push`), 탈퇴하면 서버가 토큰·설정을 모두 지운다 (보존 전수 목록 반영).
 - **발송 스위치 `PUSH_SEND=on` 일 때만 보낸다 (기본 꺼짐).** 운영 발송 활성화와 개인정보 처리방침 개정(기기 토큰 항목)은 별도 승인.
+  - 꺼져 있는 동안은 기기 토큰도 받지 않는다. 앱은 '준비 중'으로 보이고 알림 권한을 묻지 않는다 (`GET /api/me/push` 의 `available`, 등록은 503).
+  - FCM 이 앱을 켤 때 스스로 토큰을 만드는 것도 껐다 (`mobile/plugins/fcm-manual-init.js`). 사용자가 '앱 알림'을 켤 때만 만든다.
 - Firebase 에 Android 앱 `kr.careos.app` 을 등록했다 (2026-12-23 사용자 승인, 앱 ID `1:1017614215629:android:fe2a2033548e1af2fdfc84`).
   - `google-services.json` 은 커밋하지 않는다 (공개 저장소). `scripts/android-phone-build.sh` 가 내려받고, 없으면 푸시만 빠진 채로 빌드된다 (`mobile/app.config.js`).
   - iOS 는 APNs 키가 필요하다 (Apple Developer 계정 → EAS 승인과 같이).

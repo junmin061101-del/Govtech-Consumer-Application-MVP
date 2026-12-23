@@ -34,6 +34,10 @@
         "monochromeImage": "./assets/android-icon-monochrome.png"
       },
       "predictiveBackGestureEnabled": false,
+      "allowBackup": false,
+      "blockedPermissions": [
+        "android.permission.SYSTEM_ALERT_WINDOW"
+      ],
       "package": "kr.careos.app"
     },
     "web": {
@@ -54,6 +58,10 @@
         "expo-location",
         {
           "locationWhenInUsePermission": "내 위치 근처의 돌봄 시설과 동네를 찾을 때만 위치를 사용해요. 좌표는 저장하지 않아요.",
+          "locationAlwaysAndWhenInUsePermission": false,
+          "locationAlwaysPermission": false,
+          "locationFullAccuracyPermission": false,
+          "motionUsagePermission": false,
           "isAndroidBackgroundLocationEnabled": false,
           "isIosBackgroundLocationEnabled": false
         }
@@ -73,7 +81,7 @@
         {
           "photosPermission": "AI 상담에 서류·화면 사진을 첨부할 때만 사진을 사용해요.",
           "cameraPermission": "AI 상담에 서류를 찍어 첨부할 때만 카메라를 사용해요.",
-          "microphonePermission": false
+          "microphonePermission": "AI 상담에 말로 질문할 때만 마이크를 사용해요."
         }
       ],
       [
@@ -82,7 +90,8 @@
           "icon": "./assets/notification-icon.png",
           "color": "#059669"
         }
-      ]
+      ],
+      "./plugins/fcm-manual-init"
     ],
     "scheme": "careos"
   }

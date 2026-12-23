@@ -1,7 +1,7 @@
 // 앱 푸시 (FCM). 기기 토큰·사용자별 수신 설정을 관리하고 notify() 의 'push' 채널로 보낸다.
 // - 토큰 문서 ID = 토큰 해시 → 같은 기기는 하나만 (다른 계정으로 로그인하면 그 계정으로 옮겨진다 = 중복·오발송 방지)
 // - 로그아웃 때 앱이 토큰을 지우고, 탈퇴 때 서버가 그 계정의 토큰·설정을 모두 지운다
-// - 운영 발송은 PUSH_SEND=on 일 때만 (기본 꺼짐: 켜기는 별도 승인 + 개인정보 처리방침 반영 후)
+// - 운영 발송은 PUSH_SEND=on 일 때만 (기본 꺼짐: 켜기는 별도 승인 + 개인정보 처리방침 반영 후). 꺼져 있으면 토큰도 받지 않는다
 import { createHash } from "node:crypto";
 import { DEFAULT_PUSH_PREFS, pushKindOf, validatePushPrefs, type PushPlatform, type PushPrefs } from "@/lib/pushKinds";
 import { store } from "./store";

@@ -137,7 +137,7 @@ export function firestoreBokjiroCache(): BokjiroCache {
 }
 
 /** 바뀐 것만 쓴다. 이번에 받은 원천에서 사라진 문서는 그 원천을 빠짐없이 받았을 때만 지운다 */
-async function upsert(source: Citation["source"], items: StoredService[], complete: boolean) {
+async function upsert(source: Citation["source"], items: StoredService[], complete: boolean, backfill: ReadonlySet<string> = new Set()) {
   const s = store();
   const prev = new Map((await s.list<StoredService>(SERVICES, [["source", "==", source]])).map((d) => [d.id, d]));
   const docId = (x: StoredService) => `${x.source}_${x.serviceId}`;
@@ -145,7 +145,7 @@ async function upsert(source: Citation["source"], items: StoredService[], comple
     .filter((x) => prev.get(docId(x))?.hash !== x.hash)
     .map((x) => {
       const p = prev.get(docId(x));
-      return { ...x, firstSeenAt: p?.firstSeenAt ?? p?.collectedAt ?? x.collectedAt };
+      return { ...x, firstSeenAt: p?.firstSeenAt ?? p?.collectedAt ?? (backfill.has(docId(x)) ? "" : x.collectedAt) };
     });
   await s.setMany(SERVICES, changed.map((x) => [docId(x), x] as [string, StoredService]));
   let removed = 0;
@@ -162,9 +162,13 @@ export interface ServicesReport {
   gov24: { total: number; written: number; removed: number } | { error: string } | { skipped: string };
   bokjiro: { central: number; local: number; details: number; written: number; stale: boolean } | { error: string } | { skipped: string };
   lastSuccessAt: string | null;
+  /** 지금까지 받은 적이 있는 복지로 필터. 새 필터로 처음 들어온 사업은 원래 있던 것이라 '신규'로 보지 않는다 */
+  bokjiroFilters?: string[];
 }
+/** 필터 기록이 없던 때의 값 */
+const FIRST_FILTERS = ["infantCare", "pregnancy"];
 
-/** 일 1회: 보조금24 전량 + 복지로(영유아 보육·임신 출산). 키가 없으면 건너뛴다 */
+/** 일 1회: 보조금24 전량 + 복지로(영유아 보육·교육, 임신 출산). 키가 없으면 건너뛴다 */
 export async function syncServices(now = new Date(), deps: { fetch?: typeof fetch; cache?: BokjiroCache } = {}): Promise<ServicesReport> {
   const key = process.env.DATA_GO_KR_SERVICE_KEY?.trim();
   const prev = await store().get<ServicesReport & Record<string, unknown>>(RUNS, "services");
@@ -174,6 +178,7 @@ export async function syncServices(now = new Date(), deps: { fetch?: typeof fetc
     gov24: { skipped: "DATA_GO_KR_SERVICE_KEY 없음" },
     bokjiro: { skipped: "DATA_GO_KR_SERVICE_KEY 없음" },
     lastSuccessAt: prev?.lastSuccessAt ?? null,
+    bokjiroFilters: prev ? (prev.bokjiroFilters ?? FIRST_FILTERS) : [],
   };
   if (!key) return report;
   const f = deps.fetch ?? fetch;
@@ -187,7 +192,7 @@ export async function syncServices(now = new Date(), deps: { fetch?: typeof fetc
     report.gov24 = { error: e instanceof Error ? e.message : "unknown" };
   }
 
-  // 복지로: 목록은 매일(필터 2개 × 중앙·지자체), 상세는 새로 생기거나 바뀐 것만 (일일 한도 보호)
+  // 복지로: 목록은 매일(필터 3개 × 중앙·지자체), 상세는 새로 생기거나 바뀐 것만 (일일 한도 보호)
   try {
     const client = createClient({ serviceKey: key, cache: deps.cache ?? firestoreBokjiroCache(), fetch: f, now: () => now, maxAgeMs: 20 * 3_600_000 });
     const known = new Map((await store().list<StoredService>(SERVICES, [["source", "in", ["BOKJIRO_CENTRAL", "BOKJIRO_LOCAL"]]])).map((d) => [d.id, d]));
@@ -197,9 +202,11 @@ export async function syncServices(now = new Date(), deps: { fetch?: typeof fetc
     const jobs: { api: "central" | "local"; it: BokjiroListItem; old: StoredService | undefined }[] = [];
     const out: StoredService[] = [];
     const counts = { central: 0, local: 0 };
+    const backfill = new Set<string>();
     for (const api of ["central", "local"] as const) {
       const seen = new Set<string>();
-      for (const filter of Object.values(STANDARD_FILTERS)) {
+      for (const [name, filter] of Object.entries(STANDARD_FILTERS)) {
+        const newFilter = Boolean(prev) && !report.bokjiroFilters!.includes(name);
         for (let page = 1; page <= 5; page++) {
           const l = await client.list(api, filter, page, 500);
           stale ||= l.stale;
@@ -208,6 +215,7 @@ export async function syncServices(now = new Date(), deps: { fetch?: typeof fetc
             seen.add(it.servId);
             const docId = `${api === "central" ? "BOKJIRO_CENTRAL" : "BOKJIRO_LOCAL"}_${it.servId}`;
             const old = known.get(docId);
+            if (newFilter && !old) backfill.add(docId);
             // 상세: 처음 보거나 수정일이 바뀐 것만 (중앙 목록은 수정일이 없어 7일마다, 기준연도를 아직 모르면 바로)
             const needDetail = !old || (it.lastModYmd && old.citation?.lastModYmd !== it.lastModYmd) || (api === "central" && (!old.citation?.refYear || Date.parse(old.collectedAt) < now.getTime() - 7 * 86_400_000));
             if (needDetail && budget[api] > 0) {
@@ -233,9 +241,10 @@ export async function syncServices(now = new Date(), deps: { fetch?: typeof fetc
         }
       }),
     );
-    const central = await upsert("BOKJIRO_CENTRAL", out.filter((x) => x.source === "BOKJIRO_CENTRAL"), !stale);
-    const local = await upsert("BOKJIRO_LOCAL", out.filter((x) => x.source === "BOKJIRO_LOCAL"), !stale);
+    const central = await upsert("BOKJIRO_CENTRAL", out.filter((x) => x.source === "BOKJIRO_CENTRAL"), !stale, backfill);
+    const local = await upsert("BOKJIRO_LOCAL", out.filter((x) => x.source === "BOKJIRO_LOCAL"), !stale, backfill);
     report.bokjiro = { ...counts, details, written: central.written + local.written, stale };
+    if (!stale) report.bokjiroFilters = Object.keys(STANDARD_FILTERS);
   } catch (e) {
     report.bokjiro = { error: e instanceof Error ? e.message : "unknown" };
   }

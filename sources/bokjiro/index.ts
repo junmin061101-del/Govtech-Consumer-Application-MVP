@@ -18,10 +18,12 @@ export const BOKJIRO = {
 } as const;
 
 
-/** CareOS 표준 필터 */
+/** CareOS 표준 필터 (lifeArray 001 영유아·007 임신·출산, intrsThemaArray 090 보육·080 임신·출산·100 교육) */
 export const STANDARD_FILTERS = {
   infantCare: { lifeArray: "001", intrsThemaArray: "090" },
   pregnancy: { lifeArray: "007", intrsThemaArray: "080" },
+  // 유아학비(3~5세 누리과정)·유치원 교육비·입학준비금은 주제가 '교육'이라 보육만 받으면 빠진다. 보조금24 에는 전국 공통 유아학비가 없다 (2026-12-23 원천 확인)
+  infantEducation: { lifeArray: "001", intrsThemaArray: "100" },
 } as const;
 
 /** 목록 한 건. 실측(2026-12-08): 코드 배열은 코드가 아니라 이름("영유아, 청년")으로 온다 — 이름·코드 둘 다 받는다 */

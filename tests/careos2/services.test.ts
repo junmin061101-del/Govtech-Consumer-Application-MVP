@@ -57,6 +57,31 @@ describe("공공 혜택 수집 배치 (§3.5)", () => {
     expect(calls.filter((u) => u.includes("LcgvWelfaredetailed"))).toHaveLength(0);
   });
 
+  it("수집 주제를 넓혀 처음 들어온 사업은 받되 '신규'로 보지 않는다 (유아학비 = 영유아·교육)", async () => {
+    // 교육 주제에만 있는 사업 1건
+    const withEdu = (edu: boolean) => {
+      const base = fakeFetch().f as unknown as (u: string) => Promise<Response>;
+      return (async (url: string) => {
+        if (url.includes("NationalWelfarelist") && url.includes("intrsThemaArray=100"))
+          return new Response(edu ? `<wantedList><totalCount>1</totalCount><resultCode>0</resultCode><servList><servId>WLF00000969</servId><servNm>유아학비 지원(3~5세 누리과정 지원)</servNm><jurMnofNm>교육부</jurMnofNm><servDgst>유치원에 다니는 유아</servDgst><svcfrstRegTs>20210903</svcfrstRegTs><lifeArray>영유아</lifeArray><intrsThemaArray>교육</intrsThemaArray></servList></wantedList>` : `<wantedList><totalCount>0</totalCount><resultCode>0</resultCode></wantedList>`);
+        return base(url);
+      }) as unknown as typeof fetch;
+    };
+    const seen = async () => (await store().get<{ firstSeenAt: string }>(SERVICES, "BOKJIRO_CENTRAL_WLF00000969"))?.firstSeenAt;
+    // 예전 기록: 교육 주제를 받은 적이 없다
+    await syncServices(new Date("2026-12-08T20:00:00Z"), { fetch: withEdu(false), cache: memoryCache() });
+    const run = (await store().get<Record<string, unknown>>("sync_runs", "services"))!;
+    delete run.bokjiroFilters;
+    await store().set("sync_runs", "services", run);
+    const r = await syncServices(new Date("2026-12-23T20:00:00Z"), { fetch: withEdu(true), cache: memoryCache() });
+    expect(r.bokjiroFilters).toContain("infantEducation");
+    expect(await seen()).toBe("");
+    // 다음 날부터 새로 생긴 사업은 신규다
+    await store().delete(SERVICES, "BOKJIRO_CENTRAL_WLF00000969");
+    await syncServices(new Date("2026-12-24T20:00:00Z"), { fetch: withEdu(true), cache: memoryCache() });
+    expect(await seen()).toBe("2026-12-24T20:00:00.000Z");
+  });
+
   it("원천 오류면 직전 스냅샷을 지우지 않고, 마지막 성공 시각을 유지한다. 키가 없으면 건너뛴다", async () => {
     const first = await syncServices(new Date("2026-12-08T20:00:00Z"), { fetch: fakeFetch().f, cache: memoryCache() });
     const before = (await store().list(SERVICES)).length;

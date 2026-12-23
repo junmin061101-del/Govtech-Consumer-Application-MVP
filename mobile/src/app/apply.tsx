@@ -6,7 +6,7 @@
 //   (M0~M2 Agent Browser 실행기는 이 화면에 넣지 않는다 — 기관 허락 뒤 같은 화면에서 순서대로 켠다)
 import { router } from "expo-router";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { BackHandler, PanResponder, Pressable, StyleSheet, Text, View, type LayoutChangeEvent } from "react-native";
+import { BackHandler, Keyboard, PanResponder, Pressable, StyleSheet, Text, View, type LayoutChangeEvent } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { WebView } from "react-native-webview";
 import { Icon, IconText } from "../ui/icons";
@@ -15,6 +15,7 @@ import { openExternalApp } from "../lib/openExternalApp";
 import { applyTarget, DEV_HOSTS } from "../lib/openOfficial";
 import { openWeb } from "../lib/openWeb";
 import { color, shadow } from "../lib/theme";
+import { useKeyboardShown } from "../lib/useKeyboardShown";
 import { applySites as AS } from "../shared";
 
 const PANEL_HEADER = 48;
@@ -44,6 +45,15 @@ export default function ApplyScreen() {
   ratioRef.current = ratio;
   const areaRef = useRef(0);
   areaRef.current = areaH;
+
+  // 화면 키보드가 뜨면 쓰는 쪽을 넓힌다: 공식 사이트에 입력하면 상담은 머리만, 상담에 쓰면 상담을 크게
+  const keyboard = useKeyboardShown();
+  const [chatTyping, setChatTyping] = useState(false);
+  // 사이트 입력칸이 띄운 키보드는 앱이 내릴 수 없다(사이트에 스크립트를 넣지 않는다) → 그때 상담을 펼치면 키보드가 떠 있어도 보여 준다
+  const [peek, setPeek] = useState(false);
+  useEffect(() => {
+    if (!keyboard) setPeek(false);
+  }, [keyboard]);
 
   // Android 뒤로 가기: 공식 사이트 안에서 먼저 뒤로
   useEffect(() => {
@@ -76,13 +86,15 @@ export default function ApplyScreen() {
   const official = AS.isOfficialPage(site, current, start, DEV_HOSTS);
   const siteFull = mode === "site";
   const chatFull = mode === "chat";
-  // 위 높이: 상담 전체 = 0, 사이트 전체 = 패널 머리만 남김, 접힘 = 패널 머리만
-  const topH = chatFull ? 0 : siteFull || collapsed ? Math.max(0, areaH - PANEL_HEADER) : Math.round(areaH * ratio);
+  // 위 높이: 상담 전체 = 0, 사이트 전체·접힘·사이트에 입력 중 = 패널 머리만 남김, 상담에 쓰는 중 = 사이트는 30% 까지만
+  const folded = !chatFull && (siteFull || collapsed || (keyboard && !chatTyping && !peek));
+  const topH = chatFull ? 0 : folded ? Math.max(0, areaH - PANEL_HEADER) : Math.round(areaH * (keyboard ? Math.min(ratio, 0.3) : ratio));
 
   if (!target) return <View style={{ flex: 1, backgroundColor: color.surface }} />;
 
   return (
-    <SafeAreaView style={{ flex: 1, backgroundColor: color.surface }} edges={["top", "bottom"]}>
+    // 키보드가 떠 있으면 아래쪽 버튼 영역은 키보드가 덮으므로 여백을 두지 않는다
+    <SafeAreaView style={{ flex: 1, backgroundColor: color.surface }} edges={keyboard ? ["top"] : ["top", "bottom"]}>
       <View style={st.head}>
         <Pressable accessibilityRole="button" accessibilityLabel="뒤로" onPress={() => router.back()} style={st.icon}>
           <Text style={{ fontSize: 20, color: color.text }}>‹</Text>
@@ -149,7 +161,7 @@ export default function ApplyScreen() {
         </View>
 
         {/* 손잡이 (함께 보기일 때만) */}
-        {mode === "split" && !collapsed && (
+        {mode === "split" && !folded && (
           <View {...drag.panHandlers} accessibilityRole="adjustable" accessibilityLabel="공식 사이트와 상담 크기 조절" style={st.handle}>
             <View style={st.handleBar} />
           </View>
@@ -174,18 +186,22 @@ export default function ApplyScreen() {
             </Pressable>
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel={collapsed || siteFull ? "상담 펼치기" : "상담 접기"}
+              accessibilityLabel={folded ? "상담 펼치기" : "상담 접기"}
               onPress={() => {
-                if (siteFull) setMode("split");
-                else setCollapsed((v) => !v);
-                if (chatFull) setMode("split");
+                Keyboard.dismiss(); // 상담에 쓰던 중이면
+                setPeek(folded);
+                setCollapsed(!folded);
+                setMode("split");
               }}
               style={st.icon}
             >
-              <Icon name={collapsed || siteFull ? "chevronUp" : "chevronDown"} tint={color.text} />
+              <Icon name={folded ? "chevronUp" : "chevronDown"} tint={color.text} />
             </Pressable>
           </View>
-          {!collapsed && !siteFull && <AgentChatView variant="panel" />}
+          {/* 접어도 지우지 않고 숨긴다 (쓰던 질문과 받고 있던 답이 남아 있게) */}
+          <View style={{ flex: 1, display: folded ? "none" : "flex" }}>
+            <AgentChatView variant="panel" onTyping={setChatTyping} />
+          </View>
         </View>
       </View>
     </SafeAreaView>

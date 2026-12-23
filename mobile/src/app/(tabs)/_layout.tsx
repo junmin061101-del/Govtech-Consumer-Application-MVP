@@ -1,5 +1,6 @@
 // 하단 5탭 — 웹 BottomNav 와 같은 목록·이름·아이콘·플래그(lib/navTabs).
 import { Tabs } from "expo-router";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useAuth } from "../../auth/AuthProvider";
 import { color, size } from "../../lib/theme";
 import { navTabs } from "../../shared";
@@ -10,15 +11,18 @@ const ROUTE: Record<navTabs.NavTab["href"], string> = { "/": "index", "/benefits
 
 export default function TabsLayout() {
   const { flags } = useAuth();
+  const { bottom } = useSafeAreaInsets();
   const visible = new Set(navTabs.visibleTabs(flags).map((t) => t.href));
   return (
     <Tabs
       screenOptions={{
         headerShown: false,
+        tabBarHideOnKeyboard: true,
         tabBarActiveTintColor: color.ink,
         tabBarInactiveTintColor: color.faint,
         tabBarLabelStyle: { fontSize: 11, fontWeight: "600" },
-        tabBarStyle: { height: size.tabbar, borderTopColor: "rgba(28,25,23,0.06)", backgroundColor: "rgba(255,255,255,0.95)" },
+        // 휴대폰 아래쪽 버튼·제스처 영역만큼 더 높게 (높이를 고정하면 그 안에서 여백을 빼 아이콘이 눌린다)
+        tabBarStyle: { height: size.tabbar + bottom, borderTopColor: "rgba(28,25,23,0.06)", backgroundColor: "rgba(255,255,255,0.95)" },
       }}
     >
       {navTabs.NAV_TABS.map((t) => (

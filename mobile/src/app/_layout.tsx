@@ -4,7 +4,7 @@ install();
 
 import { Stack } from "expo-router";
 import { useEffect } from "react";
-import { Text, View } from "react-native";
+import { KeyboardAvoidingView, Text, View } from "react-native";
 import { StatusBar } from "expo-status-bar";
 import { AuthProvider } from "../auth/AuthProvider";
 import { useAppUpdate } from "../lib/appUpdate";
@@ -26,28 +26,31 @@ export default function RootLayout() {
   return (
     <AuthProvider>
       <StatusBar style="dark" />
-      <Stack
-        screenOptions={{
-          headerTitleStyle: { fontWeight: "700" },
-          headerShadowVisible: false,
-          headerStyle: { backgroundColor: color.surface },
-          contentStyle: { backgroundColor: color.surface },
-        }}
-      >
-        <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-        <Stack.Screen name="login" options={{ headerShown: false }} />
-        <Stack.Screen name="signup" options={{ headerShown: false }} />
-        <Stack.Screen name="find-account" options={{ headerShown: false }} />
-        {/* 내 정보 하위 화면 (화면 머리는 PageShell 이 그린다) */}
-        {["me/profile", "me/alerts", "me/inbox", "me/push", "me/account", "me/consents"].map((n) => (
-          <Stack.Screen key={n} name={n} options={{ headerShown: false }} />
-        ))}
-        {/* Agent 2.0 신청 진행 중 (공식 사이트 + AI 상담) */}
-        <Stack.Screen name="apply" options={{ headerShown: false }} />
-        <Stack.Screen name="dev" options={{ title: "개발 메뉴" }} />
-        <Stack.Screen name="spike/[site]" options={{ title: "S1 스파이크" }} />
-        <Stack.Screen name="agent-browser" options={{ title: "신청 진행 중" }} />
-      </Stack>
+      {/* 화면 키보드가 뜨면 모든 화면을 키보드 위로 줄인다. Android 도 화면을 끝까지 쓰는 설정(edge-to-edge)이라 저절로 줄지 않는다 (바텀시트는 별도 창이라 ui/Sheet 가 따로) */}
+      <KeyboardAvoidingView behavior="padding" style={{ flex: 1 }}>
+        <Stack
+          screenOptions={{
+            headerTitleStyle: { fontWeight: "700" },
+            headerShadowVisible: false,
+            headerStyle: { backgroundColor: color.surface },
+            contentStyle: { backgroundColor: color.surface },
+          }}
+        >
+          <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+          <Stack.Screen name="login" options={{ headerShown: false }} />
+          <Stack.Screen name="signup" options={{ headerShown: false }} />
+          <Stack.Screen name="find-account" options={{ headerShown: false }} />
+          {/* 내 정보 하위 화면 (화면 머리는 PageShell 이 그린다) */}
+          {["me/profile", "me/alerts", "me/inbox", "me/push", "me/account", "me/consents"].map((n) => (
+            <Stack.Screen key={n} name={n} options={{ headerShown: false }} />
+          ))}
+          {/* Agent 2.0 신청 진행 중 (공식 사이트 + AI 상담) */}
+          <Stack.Screen name="apply" options={{ headerShown: false }} />
+          <Stack.Screen name="dev" options={{ title: "개발 메뉴" }} />
+          <Stack.Screen name="spike/[site]" options={{ title: "S1 스파이크" }} />
+          <Stack.Screen name="agent-browser" options={{ title: "신청 진행 중" }} />
+        </Stack>
+      </KeyboardAvoidingView>
     </AuthProvider>
   );
 }

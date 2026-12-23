@@ -368,7 +368,7 @@ function MapApp({ profile, regions, flags }: { profile: PR.ProfileView | null; r
           <View {...grab.panHandlers} accessibilityRole="adjustable" accessibilityLabel="목록 높이" style={st.grab}>
             <View style={st.grabBar} />
           </View>
-          <ScrollView ref={listRef} style={{ flex: 1 }} contentContainerStyle={{ paddingBottom: compareItems.length > 0 ? 80 : 24 }}>
+          <ScrollView ref={listRef} style={{ flex: 1 }} keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: compareItems.length > 0 ? 80 : 24 }}>
             {error ? (
               <Text style={[st.msg, { color: color.danger }]}>{error}</Text>
             ) : !meta ? (

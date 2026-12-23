@@ -3,7 +3,7 @@
 import { FirebaseError } from "firebase/app";
 import { createUserWithEmailAndPassword, sendEmailVerification, signInWithCustomToken, signInWithEmailAndPassword } from "firebase/auth";
 import { useState } from "react";
-import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { router } from "expo-router";
 import { api } from "../lib/api";
@@ -41,66 +41,64 @@ export default function Login() {
 
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: color.surface }}>
-      <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={{ flex: 1 }}>
-        <ScrollView contentContainerStyle={st.page} keyboardShouldPersistTaps="handled">
-          <View style={{ gap: 12 }}>
-            <View style={st.logo}>
-              <Text style={st.logoText}>C</Text>
-            </View>
-            <Text style={st.h1}>{"우리 아이 맡길 곳,\nCareOS 돌봄지도"}</Text>
-            <Text style={st.lead}>아이 나이와 필요한 시간에 실제로 갈 수 있는 시설을 찾고, 자리가 나면 알려 드려요.</Text>
+      <ScrollView contentContainerStyle={st.page} keyboardShouldPersistTaps="handled">
+        <View style={{ gap: 12 }}>
+          <View style={st.logo}>
+            <Text style={st.logoText}>C</Text>
           </View>
+          <Text style={st.h1}>{"우리 아이 맡길 곳,\nCareOS 돌봄지도"}</Text>
+          <Text style={st.lead}>아이 나이와 필요한 시간에 실제로 갈 수 있는 시설을 찾고, 자리가 나면 알려 드려요.</Text>
+        </View>
 
-          <Card style={{ padding: 20, gap: 16, borderRadius: 22 }}>
-            <View style={st.seg} accessibilityRole="tablist">
-              {(
-                [
-                  ["signin", "로그인"],
-                  ["signup", "처음이에요 (회원가입)"],
-                ] as const
-              ).map(([m, label]) => (
-                <Pressable key={m} accessibilityRole="tab" accessibilityState={{ selected: mode === m }} onPress={() => setMode(m)} style={[st.segBtn, mode === m && st.segOn]}>
-                  <Text style={[st.segText, mode === m && { color: color.ink }]}>{label}</Text>
-                </Pressable>
-              ))}
-            </View>
-            <View style={{ gap: 10 }}>
-              <Input placeholder="이메일" autoCapitalize="none" autoComplete="email" keyboardType="email-address" value={email} onChangeText={setEmail} />
-              <Input
-                placeholder={mode === "signin" ? "비밀번호" : `비밀번호 (${authMessages.MIN_PASSWORD}자 이상)`}
-                secureTextEntry
-                autoComplete={mode === "signin" ? "current-password" : "new-password"}
-                value={password}
-                onChangeText={setPassword}
-              />
-              {msg && (
-                <Text style={st.msg} accessibilityRole="alert">
-                  {msg}
-                </Text>
-              )}
-              <PrimaryButton label={mode === "signin" ? "로그인" : "이메일로 가입하기"} onPress={submit} busy={busy} disabled={!email || !password} />
-            </View>
-            {mode === "signin" && (
-              <Pressable accessibilityRole="link" onPress={() => router.push("/find-account")}>
-                <Text style={st.forgot}>아이디·비밀번호를 잊었어요</Text>
+        <Card style={{ padding: 20, gap: 16, borderRadius: 22 }}>
+          <View style={st.seg} accessibilityRole="tablist">
+            {(
+              [
+                ["signin", "로그인"],
+                ["signup", "처음이에요 (회원가입)"],
+              ] as const
+            ).map(([m, label]) => (
+              <Pressable key={m} accessibilityRole="tab" accessibilityState={{ selected: mode === m }} onPress={() => setMode(m)} style={[st.segBtn, mode === m && st.segOn]}>
+                <Text style={[st.segText, mode === m && { color: color.ink }]}>{label}</Text>
               </Pressable>
+            ))}
+          </View>
+          <View style={{ gap: 10 }}>
+            <Input placeholder="이메일" autoCapitalize="none" autoComplete="email" keyboardType="email-address" value={email} onChangeText={setEmail} />
+            <Input
+              placeholder={mode === "signin" ? "비밀번호" : `비밀번호 (${authMessages.MIN_PASSWORD}자 이상)`}
+              secureTextEntry
+              autoComplete={mode === "signin" ? "current-password" : "new-password"}
+              value={password}
+              onChangeText={setPassword}
+            />
+            {msg && (
+              <Text style={st.msg} accessibilityRole="alert">
+                {msg}
+              </Text>
             )}
-          </Card>
+            <PrimaryButton label={mode === "signin" ? "로그인" : "이메일로 가입하기"} onPress={submit} busy={busy} disabled={!email || !password} />
+          </View>
+          {mode === "signin" && (
+            <Pressable accessibilityRole="link" onPress={() => router.push("/find-account")}>
+              <Text style={st.forgot}>아이디·비밀번호를 잊었어요</Text>
+            </Pressable>
+          )}
+        </Card>
 
-          <Text style={st.foot}>
-            만 14세 이상 보호자를 위한 서비스예요. 가입하면{" "}
-            <Text style={{ textDecorationLine: "underline" }} onPress={() => void openWeb("/terms")}>
-              이용약관
-            </Text>
-            과{" "}
-            <Text style={{ textDecorationLine: "underline" }} onPress={() => void openWeb("/privacy")}>
-              개인정보 처리방침
-            </Text>
-            을 확인하고 동의하는 단계로 이어져요.
+        <Text style={st.foot}>
+          만 14세 이상 보호자를 위한 서비스예요. 가입하면{" "}
+          <Text style={{ textDecorationLine: "underline" }} onPress={() => void openWeb("/terms")}>
+            이용약관
           </Text>
-          {USE_EMULATORS && <DevLogin />}
-        </ScrollView>
-      </KeyboardAvoidingView>
+          과{" "}
+          <Text style={{ textDecorationLine: "underline" }} onPress={() => void openWeb("/privacy")}>
+            개인정보 처리방침
+          </Text>
+          을 확인하고 동의하는 단계로 이어져요.
+        </Text>
+        {USE_EMULATORS && <DevLogin />}
+      </ScrollView>
     </SafeAreaView>
   );
 }

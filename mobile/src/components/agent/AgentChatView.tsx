@@ -4,7 +4,7 @@
 // 대화는 앱 메모리에만, 서버는 저장하지 않는다. 질문 하나 = turnId, 요청마다 requestId. 시간 초과면 짧은 답으로 한 번 더, 그래도 안 되면 '다시 시도'.
 import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ActivityIndicator, Image, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, type ScrollViewInstance } from "react-native";
+import { ActivityIndicator, Image, Pressable, ScrollView, StyleSheet, Text, TextInput, View, type ScrollViewInstance } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Icon, IconText } from "../../ui/icons";
 import { useAuth } from "../../auth/AuthProvider";
@@ -23,7 +23,7 @@ import { agentChat as AC, benefits as BN } from "../../shared";
 // _layout.tsx 에서 react-native-quick-crypto 를 설치해 globalThis.crypto 가 있다 (웹과 같은 crypto.randomUUID)
 const uuid = () => globalThis.crypto.randomUUID();
 
-export function AgentChatView({ variant = "page" }: { variant?: "page" | "panel" }) {
+export function AgentChatView({ variant = "page", onTyping }: { variant?: "page" | "panel"; /** 질문 입력칸에 글을 쓰는 중인지 ('신청 진행 중' 화면이 크기를 맞춘다) */ onTyping?: (on: boolean) => void }) {
   const page = variant === "page";
   const { flags, loading, profile } = useAuth();
   const aiLog = Boolean(profile?.consents.aiLog?.agreed);
@@ -169,7 +169,7 @@ export function AgentChatView({ variant = "page" }: { variant?: "page" | "panel"
       </View>
       )}
 
-      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : undefined}>
+      <View style={{ flex: 1 }}>
         <ScrollView ref={scroll} style={{ flex: 1 }} contentContainerStyle={{ gap: 12, paddingHorizontal: 16, paddingBottom: 16, paddingTop: 4 }} keyboardShouldPersistTaps="handled">
           {page && <TaskPanel refreshKey={messages.length + taskTick} />}
           {topic && !topicSent && (
@@ -354,6 +354,8 @@ export function AgentChatView({ variant = "page" }: { variant?: "page" | "panel"
                   onChangeText={setInput}
                   editable={!busy}
                   onSubmitEditing={() => void send(input)}
+                  onFocus={() => onTyping?.(true)}
+                  onBlur={() => onTyping?.(false)}
                   returnKeyType="send"
                   accessibilityLabel="질문 입력"
                 />
@@ -378,7 +380,7 @@ export function AgentChatView({ variant = "page" }: { variant?: "page" | "panel"
             {AC.chatFootnote({ speech: speech.supported, aiLog, speechBy: "휴대폰(Google·Apple)" })}
           </Text>
         </View>
-      </KeyboardAvoidingView>
+      </View>
     </>
   );
   return page ? (

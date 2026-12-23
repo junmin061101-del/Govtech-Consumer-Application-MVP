@@ -52,5 +52,10 @@ fail() { echo "앱 검사 실패: $1 ($OUT)"; exit 1; }
 for p in RECORD_AUDIO ACCESS_COARSE_LOCATION POST_NOTIFICATIONS; do grep -q "permission.$p'" <<<"$PERMS" || fail "$p 권한이 없어요"; done
 ! grep -q "SYSTEM_ALERT_WINDOW" <<<"$PERMS" || fail "다른 앱 위에 표시 권한이 들어갔어요"
 grep -q "allowBackup.*=false" <<<"$MANIFEST" || fail "상담 기록·로그인 정보가 클라우드에 백업돼요 (allowBackup)"
+# 서버 주소·Firebase 값이 실제로 들어갔는지 (안 들어가면 이름이 그대로 남고, 앱은 개발용 주소에 붙는다). 값은 찍지 않는다
+JS=$(mktemp) && unzip -p "$OUT" assets/index.android.bundle > "$JS"
+! grep -aqF "EXPO_PUBLIC_USE_EMULATORS" "$JS" || fail "서버 설정이 앱에 들어가지 않았어요 (mobile/src/lib/config.ts)"
+grep -aqF "${EXPO_PUBLIC_FIREBASE_API_KEY:-${EXPO_PUBLIC_API_BASE:-}}" "$JS" || fail "서버 주소·Firebase 값이 앱에 없어요"
+rm -f "$JS"
 [ "$MODE" != phone ] || ! grep -q "usesCleartextTraffic.*=true" <<<"$MANIFEST" || fail "암호화되지 않은 http 가 허용돼 있어요"
 echo "APK: dist/$(basename "$OUT") ($(du -h "$OUT" | cut -f1))"

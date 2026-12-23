@@ -5,4 +5,7 @@
 <p><button type="button" onclick="location.href='intent://verify#Intent;scheme=tauthlink;package=com.sktelecom.tauth;S.browser_fallback_url=http%3A%2F%2Fexample.invalid;end'">PASS 앱 인증</button></p>
 <p><button type="button" onclick="location.href='intent://10.0.2.2:4310/gov24/?fx=status.html#Intent;scheme=careos-none;S.browser_fallback_url=https%3A%2F%2Fwww.gov.kr%2F;end'">앱 없으면 대체 페이지</button></p>
 <p id="result">인증 전</p>
+<div style="height:1200px;border-left:2px dashed #ccc;padding-left:8px">긴 신청서 자리 (합성)</div>
+<p><label>맨 아래 칸 <input id="last" placeholder="맨 아래 칸"></label></p>
+<p><label>서류 첨부 <input type="file" id="doc" accept="image/*,application/pdf" onchange="document.getElementById('picked').textContent='고른 파일 '+(this.files[0]?this.files[0].name:'없음')"></label> <span id="picked"></span></p>
 <script>window.onAuthDone=function(v){document.getElementById('result').textContent='인증 완료 '+v+' · 메모='+document.getElementById('memo').value}</script>

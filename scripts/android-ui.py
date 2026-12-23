@@ -6,6 +6,7 @@
   python3 scripts/android-ui.py type "parent2"        # 지금 입력칸에 글자 입력 (영문·숫자)
   python3 scripts/android-ui.py wait "돌봄지도" 60     # 글자가 보일 때까지 (초)
   python3 scripts/android-ui.py has "회원가입"         # 있으면 종료 코드 0
+  python3 scripts/android-ui.py shot out.png          # 실제 화면 그림 (에뮬레이터를 켠 뒤 처음 한 번은 그리기를 켜고 1분 남짓 다시 시작한다)
 먼저: source scripts/android-env.sh
 """
 import re
@@ -61,6 +62,19 @@ def main():
             time.sleep(2)
         print(f"시간 초과: {sys.argv[2]}")
         sys.exit(1)
+    elif cmd == "shot":
+        # ATD 이미지는 화면 그리기를 꺼 두어 그냥 찍으면 검게 나온다 → 켜고 시스템 화면을 다시 시작한다
+        if adb("shell", "getprop", "debug.hwui.drawing_enabled").strip() != "1":
+            adb("root")
+            adb("wait-for-device")
+            adb("shell", "setprop sys.boot_completed 0; setprop debug.hwui.drawing_enabled 1; stop; sleep 2; start")
+            while adb("shell", "getprop", "sys.boot_completed").strip() != "1":
+                time.sleep(2)
+            print("화면 그리기를 켰어요. 앱을 열고 다시 찍어 주세요")
+            sys.exit(1)
+        png = subprocess.run(["adb", "exec-out", "screencap", "-p"], capture_output=True).stdout
+        with open(sys.argv[2], "wb") as f:
+            f.write(png)
     elif cmd == "has":
         sys.exit(0 if find(sys.argv[2]) else 1)
 

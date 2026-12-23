@@ -108,6 +108,7 @@
 - Android: `bash scripts/android-dev-setup.sh`(한 번) → `bash scripts/android-build.sh`(APK) → `bash scripts/android-run.sh`.
   - 실행 스크립트는 Firebase 에뮬레이터, Android 에뮬레이터, Metro, 합성 사이트를 띄우고 앱을 연다.
   - 에뮬레이터 이미지는 Google 서비스가 없는 ATD(API 36)다. google_apis 이미지는 2코어 컨테이너에서 시스템 감시자에 죽었다.
+  - ATD 는 화면 그리기를 꺼 두어 캡처가 검게 나온다. `scripts/android-ui.py shot` 이 켜고 찍는다 (글자 위치만 보지 말고 실제 화면으로 확인한다).
   - 빌드는 메모리 부족을 막으려 병렬·메모리를 낮춘다 (필요하면 4GB 스왑).
   - 큰 파일은 `/tmp/careos-android`에 둔다 (컨테이너를 새로 만들면 다시 설치).
   - 2코어·7GB 개발 컨테이너라 에뮬레이터가 느릴 수 있다. KVM 가속을 쓴다.

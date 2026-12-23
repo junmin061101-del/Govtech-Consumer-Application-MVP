@@ -1,6 +1,6 @@
 // 회원가입 — 웹 app/signup 과 같은 단계(약관 동의·아이 연령·관심 지역·휴대폰 인증(선택))·문구·검사, 같은 /api/signup.
 import { useState, type ReactNode } from "react";
-import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useAuth } from "../auth/AuthProvider";
 import { ChildAgesInput } from "../components/ChildAgesInput";
@@ -45,64 +45,63 @@ export default function Signup() {
 
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: color.surface }} edges={["top", "bottom"]}>
-      <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={{ flex: 1 }}>
-        <ScrollView contentContainerStyle={{ padding: 16, gap: 12 }} keyboardShouldPersistTaps="handled">
-          <Text style={st.h}>회원가입</Text>
-          {/* 진행률: 필수 단계(약관·아이 연령·관심 지역) */}
-          <View style={{ gap: 6, paddingHorizontal: 4 }}>
-            <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
-              <Text style={st.progLabel}>가입까지</Text>
-              <Text style={st.progNum}>{done}/3</Text>
-            </View>
-            <View style={st.bar} accessibilityRole="progressbar" accessibilityValue={{ min: 0, max: 3, now: done }}>
-              <View style={[st.fill, { width: `${(done / 3) * 100}%` }]} />
-            </View>
+      <ScrollView contentContainerStyle={{ padding: 16, gap: 12 }} keyboardShouldPersistTaps="handled">
+        <Text style={st.h}>회원가입</Text>
+        {/* 진행률: 필수 단계(약관·아이 연령·관심 지역) */}
+        <View style={{ gap: 6, paddingHorizontal: 4 }}>
+          <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
+            <Text style={st.progLabel}>가입까지</Text>
+            <Text style={st.progNum}>{done}/3</Text>
           </View>
+          <View style={st.bar} accessibilityRole="progressbar" accessibilityValue={{ min: 0, max: 3, now: done }}>
+            <View style={[st.fill, { width: `${(done / 3) * 100}%` }]} />
+          </View>
+        </View>
 
-          <Card style={st.card}>
-            <Step n={1} ok={allRequired} label="약관 동의" />
-            <Pressable accessibilityRole="button" onPress={toggleAll} style={[st.all, allOn && { backgroundColor: color.ink }]}>
-              <View style={[st.allDot, allOn && { borderColor: "#fff" }]}>{allOn && <Text style={{ color: "#fff", fontSize: 11 }}>✓</Text>}</View>
-              <Text style={[st.allText, allOn && { color: "#fff" }]}>전체 동의 (선택 항목 포함)</Text>
-            </Pressable>
-            <View style={{ gap: 10, paddingHorizontal: 4 }}>
-              {C.SIGNUP_CONSENTS.map((c) => (
-                <CheckRow key={c.key} checked={consents[c.key]} onToggle={() => setConsents((s) => ({ ...s, [c.key]: !s[c.key] }))}>
-                  <Text style={st.consent}>
-                    <Text style={{ color: c.required ? color.primaryDark : color.muted }}>[{c.required ? "필수" : "선택"}]</Text> {c.before}
-                    {c.link && (
-                      <Text style={{ textDecorationLine: "underline" }} onPress={() => void openWeb(c.link!.href)}>
-                        {c.link.text}
-                      </Text>
-                    )}
-                    {c.after}
-                  </Text>
-                </CheckRow>
-              ))}
-            </View>
-            <Text style={st.notice}>{C.SIGNUP_STATS_NOTICE}</Text>
-          </Card>
+        <Card style={st.card}>
+          <Step n={1} ok={allRequired} label="약관 동의" />
+          <Pressable accessibilityRole="button" onPress={toggleAll} style={[st.all, allOn && { backgroundColor: color.ink }]}>
+            <View style={[st.allDot, allOn && { borderColor: "#fff" }]}>{allOn && <Text style={{ color: "#fff", fontSize: 11 }}>✓</Text>}</View>
+            <Text style={[st.allText, allOn && { color: "#fff" }]}>전체 동의 (선택 항목 포함)</Text>
+          </Pressable>
+          <View style={{ gap: 10, paddingHorizontal: 4 }}>
+            {C.SIGNUP_CONSENTS.map((c) => (
+              <CheckRow key={c.key} checked={consents[c.key]} onToggle={() => setConsents((s) => ({ ...s, [c.key]: !s[c.key] }))}>
+                <Text style={st.consent}>
+                  <Text style={{ color: c.required ? color.primaryDark : color.muted }}>[{c.required ? "필수" : "선택"}]</Text> {c.before}
+                  {c.link && (
+                    <Text style={{ textDecorationLine: "underline" }} onPress={() => void openWeb(c.link!.href)}>
+                      {c.link.text}
+                    </Text>
+                  )}
+                  {c.after}
+                </Text>
+              </CheckRow>
+            ))}
+          </View>
+          <Text style={st.notice}>{C.SIGNUP_STATS_NOTICE}</Text>
+        </Card>
 
-          <Card style={st.card}>
-            <Step n={2} ok={children.length > 0} label="아이 연령" />
-            <Text style={st.help}>이름·생년월일·사진은 받지 않아요. 연령으로 이용 가능한 시설을 골라 드려요.</Text>
-            <ChildAgesInput value={children} onChange={setChildren} />
-          </Card>
+        <Card style={st.card}>
+          <Step n={2} ok={children.length > 0} label="아이 연령" />
+          <Text style={st.help}>이름·생년월일·사진은 받지 않아요. 연령으로 이용 가능한 시설을 골라 드려요.</Text>
+          <ChildAgesInput value={children} onChange={setChildren} />
+        </Card>
 
-          <Card style={st.card}>
-            <Step n={3} ok={dongs.length > 0} label={`관심 지역 (행정동 1~${P.MAX_INTEREST_DONGS}개)`} />
-            <Text style={st.help}>집·직장 근처 동을 고르면 지도와 게시판이 이 동부터 보여요.</Text>
-            <DongPicker value={dongs} onChange={setDongs} max={P.MAX_INTEREST_DONGS} />
-          </Card>
+        <Card style={st.card}>
+          <Step n={3} ok={dongs.length > 0} label={`관심 지역 (행정동 1~${P.MAX_INTEREST_DONGS}개)`} />
+          <Text style={st.help}>집·직장 근처 동을 고르면 지도와 게시판이 이 동부터 보여요.</Text>
+          <DongPicker value={dongs} onChange={setDongs} max={P.MAX_INTEREST_DONGS} />
+        </Card>
 
-          <Card style={st.card}>
-            <Step n={4} ok={phoneOk} label="휴대폰 인증 (선택)" />
-            <Text style={st.help}>
-              빈자리 알림톡을 받을 번호예요. 알림 외 용도로 쓰지 않아요. 인증하지 않아도 가입할 수 있고, 그동안 알림은 앱 알림함으로 받아요. 나중에 내 정보에서 인증할 수 있어요.
-            </Text>
-            <PhoneVerify onVerified={() => setPhoneOk(true)} />
-          </Card>
-        </ScrollView>
+        <Card style={st.card}>
+          <Step n={4} ok={phoneOk} label="휴대폰 인증 (선택)" />
+          <Text style={st.help}>
+            빈자리 알림톡을 받을 번호예요. 알림 외 용도로 쓰지 않아요. 인증하지 않아도 가입할 수 있고, 그동안 알림은 앱 알림함으로 받아요. 나중에 내 정보에서 인증할 수 있어요.
+          </Text>
+          <PhoneVerify onVerified={() => setPhoneOk(true)} />
+        </Card>
+      </ScrollView>
         <View style={st.foot}>
           {msg && (
             <Text style={{ fontSize: 13, color: color.danger }} accessibilityRole="alert">
@@ -112,7 +111,6 @@ export default function Signup() {
           {blocker && <Text style={{ fontSize: 13, fontWeight: "600", color: color.warn }}>{blocker}</Text>}
           <PrimaryButton label="가입하고 시작하기" disabled={Boolean(blocker)} busy={busy} onPress={submit} />
         </View>
-      </KeyboardAvoidingView>
     </SafeAreaView>
   );
 }

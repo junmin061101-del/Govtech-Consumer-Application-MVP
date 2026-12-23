@@ -19,7 +19,9 @@ export function useSpeechInput(onText: (text: string, final: boolean) => void) {
   const [error, setError] = useState<string | null>(null);
   const cb = useRef(onText);
   cb.current = onText;
-  const s = useRef({ prefix: "", committed: "", last: "", stopped: true, discarded: false, startedAt: 0, restarts: 0 });
+  // active: 이 화면에서 마이크를 눌러 듣는 중. 음성 이벤트는 앱 전체에 오므로 상담 탭과 '신청 진행 중' 패널이 함께 떠 있으면
+  // 둘 다 받는다 → 누른 쪽만 반응한다 (stopped 로 거르면 멈춘 뒤에 오는 마지막 결과까지 버리게 된다)
+  const s = useRef({ active: false, prefix: "", committed: "", last: "", stopped: true, discarded: false, startedAt: 0, restarts: 0 });
 
   useEffect(() => {
     try {
@@ -28,6 +30,8 @@ export function useSpeechInput(onText: (text: string, final: boolean) => void) {
       setSupported(false);
     }
     return () => {
+      if (!s.current.active) return;
+      s.current.active = false;
       s.current.stopped = true;
       try {
         ExpoSpeechRecognitionModule.abort();
@@ -43,13 +47,13 @@ export function useSpeechInput(onText: (text: string, final: boolean) => void) {
 
   useSpeechRecognitionEvent("result", (e) => {
     const r = s.current;
-    if (r.discarded || r.stopped) return; // 보낸 뒤 늦게 온 결과로 입력칸을 다시 채우지 않는다
+    if (!r.active || r.discarded) return; // 보낸 뒤 늦게 온 결과로 입력칸을 다시 채우지 않는다
     r.last = ST.mergeTranscripts([e.results[0]?.transcript ?? ""]);
     cb.current(ST.joinText(r.prefix, ST.mergeTranscripts([r.committed, r.last].filter(Boolean))), e.isFinal && r.last.length > 0);
   });
   useSpeechRecognitionEvent("error", (e) => {
-    if (e.error === "aborted") return;
     const r = s.current;
+    if (!r.active || e.error === "aborted") return;
     if (e.error === "no-speech" || e.error === "speech-timeout") {
       if (!r.committed && !r.last) setError("말씀이 들리지 않았어요. 다시 눌러 주세요.");
       r.stopped = true;
@@ -60,6 +64,7 @@ export function useSpeechInput(onText: (text: string, final: boolean) => void) {
   });
   useSpeechRecognitionEvent("end", () => {
     const r = s.current;
+    if (!r.active) return;
     if (r.last) r.committed = ST.mergeTranscripts([r.committed, r.last]);
     r.last = "";
     // 부모가 멈추지 않았으면 이어서 다시 듣는다 (60초·8번 안)
@@ -68,6 +73,7 @@ export function useSpeechInput(onText: (text: string, final: boolean) => void) {
       listen();
       return;
     }
+    r.active = false;
     setListening(false);
     if (r.committed && !r.discarded) cb.current(ST.joinText(r.prefix, r.committed), true);
   });
@@ -80,7 +86,7 @@ export function useSpeechInput(onText: (text: string, final: boolean) => void) {
         setError(ERRORS["not-allowed"]);
         return;
       }
-      s.current = { prefix, committed: "", last: "", stopped: false, discarded: false, startedAt: Date.now(), restarts: 0 };
+      s.current = { active: true, prefix, committed: "", last: "", stopped: false, discarded: false, startedAt: Date.now(), restarts: 0 };
       setListening(true);
       listen();
     },
@@ -88,6 +94,7 @@ export function useSpeechInput(onText: (text: string, final: boolean) => void) {
   );
   /** 멈추기. discard 면 받아쓴 결과를 버린다 (보내기를 누른 경우) */
   const stop = useCallback((opts: { discard?: boolean } = {}) => {
+    if (!s.current.active) return; // 듣고 있지 않으면 다른 화면의 듣기를 끊지 않는다
     s.current.stopped = true;
     s.current.discarded = Boolean(opts.discard);
     try {

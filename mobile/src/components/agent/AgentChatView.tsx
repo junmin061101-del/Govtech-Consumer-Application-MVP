@@ -2,8 +2,8 @@
 // 웹 components/AgentChat 과 같은 대화 규칙·화면 순서·문구:
 // 내 신청 → (대상이 있으면) '〈대상〉에 대해 대화하기' → 첫 화면 안내·예시 질문 → 대화(글·도구 표시·카드) → 입력(첨부·음성·보내기) → 안내.
 // 대화는 앱 메모리에만, 서버는 저장하지 않는다. 질문 하나 = turnId, 요청마다 requestId. 시간 초과면 짧은 답으로 한 번 더, 그래도 안 되면 '다시 시도'.
-import { router, useLocalSearchParams } from "expo-router";
-import { useEffect, useRef, useState } from "react";
+import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Image, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, type ScrollViewInstance } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Icon, IconText } from "../../ui/icons";
@@ -55,6 +55,9 @@ export function AgentChatView({ variant = "page" }: { variant?: "page" | "panel"
 
   const { here, busy: locBusy, error: locError, enable, disable } = useCurrentLocation();
   const speech = useSpeechInput((text) => setInput(text));
+  // 다른 화면으로 가면 듣기를 멈춘다 (보이지 않는 화면에서 마이크가 켜져 있지 않게)
+  const stopSpeech = speech.stop;
+  useFocusEffect(useCallback(() => () => stopSpeech(), [stopSpeech]));
   useEffect(() => {
     const t = setTimeout(() => scroll.current?.scrollToEnd({ animated: true }), 50);
     return () => clearTimeout(t);

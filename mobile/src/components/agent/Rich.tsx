@@ -1,5 +1,6 @@
 // AI 답변 표시 — 웹 AgentChat 의 Rich·Inline·SourceChips 와 같은 해석(lib/agentChat richLines·inlineTokens·sourceLinks).
 import { Pressable, StyleSheet, Text, View } from "react-native";
+import { IconText } from "../../ui/icons";
 import { openWeb } from "../../lib/openWeb";
 import { color } from "../../lib/theme";
 import { agentChat as AC } from "../../shared";
@@ -51,9 +52,9 @@ export function SourceChips({ text }: { text: string }) {
     <View style={st.chips}>
       {links.map(([url, label]) => (
         <Pressable key={url} accessibilityRole="link" onPress={() => openWeb(url)} style={st.chip}>
-          <Text numberOfLines={1} style={st.chipText}>
-            🔗 {label}
-          </Text>
+          <IconText icon="link" size={12} gap={4} tint={color.text} numberOfLines={1} textStyle={st.chipText}>
+            {label}
+          </IconText>
         </Pressable>
       ))}
     </View>

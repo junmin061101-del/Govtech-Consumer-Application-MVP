@@ -1,5 +1,6 @@
 // 아이 연령만 받는다 (이름·생년월일·사진은 받지 않는다). 여러 명 — 웹 components/ChildAgesInput 과 같은 규칙·문구.
 import { Pressable, StyleSheet, Text, View } from "react-native";
+import { Icon } from "../ui/icons";
 import { color } from "../lib/theme";
 import { childAges as CA, profile as P } from "../shared";
 import { SecondaryButton } from "../ui";
@@ -25,7 +26,7 @@ export function ChildAgesInput({ value, onChange }: { value: CA.ChildDraft[]; on
           <Select label="연령" value={c.value} options={CA.childAgeOptions(c.unit).map((n) => ({ value: n, label: CA.childAgeLabel(c.unit, n) }))} onChange={(n) => set(i, { value: Number(n) })} style={{ flex: 1 }} />
           {value.length > 1 && (
             <Pressable accessibilityRole="button" accessibilityLabel="삭제" onPress={() => onChange(value.filter((_, j) => j !== i))} style={st.del}>
-              <Text style={{ color: color.faint, fontSize: 16 }}>✕</Text>
+              <Icon name="close" size={18} tint={color.faint} />
             </Pressable>
           )}
         </View>

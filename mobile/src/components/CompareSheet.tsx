@@ -1,5 +1,6 @@
 // 시설 비교 (최대 3곳) — 웹 components/CompareSheet 와 같은 표: 항목별로 나란히, 가장 나은 값(빈자리 최다·가장 가까움·대기 최소)에 ★.
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Icon } from "../ui/icons";
 import { color, font } from "../lib/theme";
 import { Sheet } from "../ui/Sheet";
 import { facilityFacts as FF, kinds as K, type types as T } from "../shared";
@@ -18,7 +19,7 @@ export function CompareSheet({ items, onRemove, onOpen, onClose }: { items: T.Ma
           시설 비교 <Text style={{ color: color.primaryDark }}>{items.length}</Text>
         </Text>
         <Pressable accessibilityRole="button" accessibilityLabel="닫기" onPress={onClose} style={st.close}>
-          <Text style={{ fontSize: 18, color: color.muted }}>✕</Text>
+          <Icon name="close" tint={color.muted} />
         </Pressable>
       </View>
       <ScrollView horizontal>

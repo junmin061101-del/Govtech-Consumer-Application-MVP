@@ -4,6 +4,7 @@
 import { router } from "expo-router";
 import { useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
+import { Icon, IconText } from "../../ui/icons";
 import { api } from "../../lib/api";
 import { openOfficial } from "../../lib/openOfficial";
 import { color, radius } from "../../lib/theme";
@@ -11,7 +12,7 @@ import { Select } from "../../ui/Select";
 import { applySites as AS } from "../../shared";
 import { bubble } from "./Cards";
 
-const MARK = { ok: "✓", check: "◯", info: "📄" } as const;
+const MARK = { ok: "checkCircle", check: "circle", info: "file" } as const;
 
 /** 공식 신청 페이지 열기: AI 상담 안 '신청 진행 중' 화면 (서버가 브라우저로 정한 사이트만 예외) */
 export function openApply(card: AS.ApplyCard) {
@@ -24,14 +25,13 @@ export function ApplyCardView({ card }: { card: AS.ApplyCard }) {
       <View style={st.box}>
         <Text style={st.boxTitle}>신청 준비</Text>
         {card.prep.map((p) => (
-          <Text key={p.label} style={st.item}>
-            <Text style={{ color: p.status === "ok" ? color.primaryDark : color.muted }}>{MARK[p.status]} </Text>
+          <IconText key={p.label} icon={MARK[p.status]} size={18} gap={8} tint={p.status === "ok" ? color.primaryDark : color.muted} textStyle={st.item}>
             {p.label}
-          </Text>
+          </IconText>
         ))}
         {card.official_url ? (
           <Pressable accessibilityRole="link" accessibilityHint={card.embeddable ? "AI 상담 안에서 공식 사이트와 상담을 함께 열어요" : "공식 사이트를 브라우저로 열어요"} onPress={() => openApply(card)} style={st.link}>
-            <Text style={{ fontSize: 16 }}>🌐</Text>
+            <Icon name="globe" tint={color.primaryDark} />
             <View style={{ flex: 1 }}>
               <Text style={st.linkTitle}>공식 신청 페이지</Text>
               <Text style={st.linkSub}>
@@ -39,7 +39,7 @@ export function ApplyCardView({ card }: { card: AS.ApplyCard }) {
                 {card.embeddable ? " · 상담과 함께 열려요" : " · 브라우저로 열려요"}
               </Text>
             </View>
-            <Text style={{ fontSize: 18, color: color.ink }}>›</Text>
+            <Icon name="chevronRight" size={18} />
           </Pressable>
         ) : (
           <Text style={st.linkSub}>공식 신청 페이지 주소를 찾지 못했어요. 담당 기관에 문의해 주세요.</Text>
@@ -76,15 +76,21 @@ export function RecordCardView({ card, onManage, onChanged }: { card: AS.RecordC
   return (
     <View style={[bubble, { gap: 10 }]}>
       <View style={st.box}>
-        <Text style={st.boxTitle}>✅ {card.name}</Text>
+        <IconText icon="clipboard" size={20} gap={8} tint={color.primaryDark} textStyle={st.boxTitle}>
+          {card.name}
+        </IconText>
         <Text style={st.linkSub}>{card.verified ? "공식 접수가 확인됐어요" : "사용자가 신청 완료를 확인함 · 공식 접수는 아직 확인 전"}</Text>
         <View style={st.sep} />
         <View style={st.actRow}>
-          <Text style={st.actLabel}>📅 신청일 기록</Text>
+          <IconText icon="calendar" size={18} gap={8} style={{ flex: 1 }} textStyle={st.actLabel}>
+            신청일 기록
+          </IconText>
           <Select label="신청일" value={appliedOn ?? ""} placeholder="날짜 고르기" options={dayOptions} onChange={(v) => void put({ appliedOn: v })} style={st.select} />
         </View>
         <View style={st.actRow}>
-          <Text style={st.actLabel}>🔔 결과 확인 알림 설정</Text>
+          <IconText icon="bell" size={18} gap={8} style={{ flex: 1 }} textStyle={st.actLabel}>
+            결과 확인 알림 설정
+          </IconText>
           <Select
             label="결과 확인 알림"
             value={followUpOn ?? ""}
@@ -95,7 +101,9 @@ export function RecordCardView({ card, onManage, onChanged }: { card: AS.RecordC
           />
         </View>
         <Pressable accessibilityRole="button" onPress={() => (onManage ? onManage() : router.push("/agent"))} style={st.actRow}>
-          <Text style={st.actLabel}>☰ 내 신청에서 관리</Text>
+          <IconText icon="list" size={18} gap={8} style={{ flex: 1 }} textStyle={st.actLabel}>
+            내 신청에서 관리
+          </IconText>
           <Text style={{ color: color.faint }}>›</Text>
         </Pressable>
         {followUpOn && <Text style={st.fine}>{followUpOn.slice(5).replace("-", ".")}에 알림함(앱 알림을 켰다면 푸시)으로 결과 확인을 알려 드려요.</Text>}
@@ -115,6 +123,6 @@ const st = StyleSheet.create({
   fine: { fontSize: 11, lineHeight: 15, color: color.faint },
   sep: { height: 1, backgroundColor: color.inset },
   actRow: { flexDirection: "row", alignItems: "center", gap: 8, minHeight: 36 },
-  actLabel: { flex: 1, fontSize: 14, color: color.text },
+  actLabel: { fontSize: 14, color: color.text },
   select: { height: 36, minWidth: 128 },
 });

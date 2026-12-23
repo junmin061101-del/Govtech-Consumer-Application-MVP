@@ -2,6 +2,7 @@
 import type { ReactNode } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View, type TextInputProps, type ViewStyle } from "react-native";
 import Svg, { Path } from "react-native-svg";
+import { Icon, IconText, type IconName } from "./icons";
 import { navTabs } from "../shared";
 import { color, font, radius, shadow, size } from "../lib/theme";
 
@@ -10,19 +11,33 @@ export function Card({ children, style }: { children: ReactNode; style?: ViewSty
 }
 
 /** 메인 CTA (화면당 하나): emerald, 높이 54, 모서리 16 */
-export function PrimaryButton({ label, onPress, disabled, busy }: { label: string; onPress: () => void; disabled?: boolean; busy?: boolean }) {
+export function PrimaryButton({ label, onPress, disabled, busy, icon }: { label: string; onPress: () => void; disabled?: boolean; busy?: boolean; icon?: IconName }) {
   return (
     <Pressable accessibilityRole="button" onPress={onPress} disabled={disabled || busy} style={({ pressed }) => [s.primary, (disabled || busy) && s.disabled, pressed && s.pressed]}>
-      {busy ? <ActivityIndicator color="#fff" /> : <Text style={s.primaryText}>{label}</Text>}
+      {busy ? (
+        <ActivityIndicator color="#fff" />
+      ) : icon ? (
+        <IconText icon={icon} size={20} tint="#fff" textStyle={s.primaryText}>
+          {label}
+        </IconText>
+      ) : (
+        <Text style={s.primaryText}>{label}</Text>
+      )}
     </Pressable>
   );
 }
 
 /** 보조 버튼: stone-100, 높이 46, 모서리 14 */
-export function SecondaryButton({ label, onPress, disabled }: { label: string; onPress: () => void; disabled?: boolean }) {
+export function SecondaryButton({ label, onPress, disabled, icon }: { label: string; onPress: () => void; disabled?: boolean; icon?: IconName }) {
   return (
     <Pressable accessibilityRole="button" onPress={onPress} disabled={disabled} style={({ pressed }) => [s.secondary, disabled && s.disabled, pressed && s.pressed]}>
-      <Text style={s.secondaryText}>{label}</Text>
+      {icon ? (
+        <IconText icon={icon} size={20} textStyle={s.secondaryText}>
+          {label}
+        </IconText>
+      ) : (
+        <Text style={s.secondaryText}>{label}</Text>
+      )}
     </Pressable>
   );
 }
@@ -64,10 +79,11 @@ export function CheckRow({ checked, onToggle, children }: { checked: boolean; on
   );
 }
 /** 칩 (웹 chip: 선택 = stone-900 잉크, 아니면 흰 바탕 stone-200 테두리) */
-export function Chip({ label, on, onPress, sm, dot }: { label: string; on: boolean; onPress: () => void; sm?: boolean; /** 앞에 붙는 색 점 (시설 종류) */ dot?: string }) {
+export function Chip({ label, on, onPress, sm, dot, icon }: { label: string; on: boolean; onPress: () => void; sm?: boolean; /** 앞에 붙는 색 점 (시설 종류) */ dot?: string; icon?: IconName }) {
   return (
-    <Pressable accessibilityRole="button" accessibilityState={{ selected: on }} onPress={onPress} style={[cs.chip, sm && { height: size.chipSm, paddingHorizontal: 12 }, on && cs.chipOn, dot ? { flexDirection: "row", alignItems: "center", gap: 6 } : null]}>
+    <Pressable accessibilityRole="button" accessibilityState={{ selected: on }} onPress={onPress} style={[cs.chip, sm && { height: size.chipSm, paddingHorizontal: 12 }, on && cs.chipOn, dot || icon ? { flexDirection: "row", alignItems: "center", gap: 6 } : null]}>
       {dot ? <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: dot }} /> : null}
+      {icon ? <Icon name={icon} size={16} tint={on ? "#fff" : color.sub} /> : null}
       <Text style={[cs.chipText, sm && { fontSize: 13 }, on && { color: "#fff" }]}>{label}</Text>
     </Pressable>
   );

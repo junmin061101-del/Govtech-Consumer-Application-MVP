@@ -3,6 +3,7 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useEffect, useState } from "react";
 import { Linking, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+import { IconText } from "../../ui/icons";
 import { api } from "../../lib/api";
 import { openWeb } from "../../lib/openWeb";
 import { color, radius, shadow } from "../../lib/theme";
@@ -18,7 +19,9 @@ export function IsarangGuideCard({ task, facility, onCapture }: { task: string; 
   if (!g) return null;
   return (
     <View style={[bubble, { gap: 12 }]}>
-      <Text style={st.h}>🧭 아이사랑 같이 하기 · {g.title}</Text>
+      <IconText icon="compass" tint={color.primaryDark} textStyle={st.h}>
+        아이사랑 같이 하기 · {g.title}
+      </IconText>
       <View style={st.row}>
         {g.links.map((l) => (
           <Pressable key={l.url} accessibilityRole="link" onPress={() => openWeb(l.url)} style={[st.pill, { backgroundColor: color.ink }]}>
@@ -37,7 +40,9 @@ export function IsarangGuideCard({ task, facility, onCapture }: { task: string; 
       </View>
       <View style={st.row}>
         <Pressable accessibilityRole="button" onPress={onCapture} style={st.pill}>
-          <Text style={st.pillText}>📷 막히면 화면 보내기</Text>
+          <IconText icon="camera" size={14} gap={4} textStyle={st.pillText}>
+            막히면 화면 보내기
+          </IconText>
         </Pressable>
       </View>
       <Text style={st.fine}>
@@ -101,7 +106,9 @@ export function EmailCompose({ facility, subject: s0, body: b0 }: { facility: st
   if (msg?.ok) return <Text style={[bubble, { backgroundColor: color.primarySoft, fontSize: 13, fontWeight: "600", color: "#065f46" }]}>{msg.text}</Text>;
   return (
     <View style={[bubble, { gap: 10 }]}>
-      <Text style={st.h}>✉ {facility} 에 보낼 메일 (초안)</Text>
+      <IconText icon="mail" tint={color.muted} textStyle={st.h}>
+        {facility} 에 보낼 메일 (초안)
+      </IconText>
       <Field label="받는 사람 (어린이집 이메일)" value={to} onChange={setTo} placeholder="예: daycare@example.com" keyboardType="email-address" />
       <Field label="제목" value={subject} onChange={setSubject} max={200} />
       <Field label="본문" value={body} onChange={setBody} max={5000} multiline />

@@ -4,6 +4,7 @@
 import SIGUNGU from "@careos/data/regions/sigungu-kr.json";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Icon, IconText } from "../../ui/icons";
 import { useAuth } from "../../auth/AuthProvider";
 import { toAgent } from "../../components/HomeBenefits";
 import { api } from "../../lib/api";
@@ -294,7 +295,7 @@ function DetailSheet({ id, answers, onClose }: { id: string; answers: B.OnceAnsw
       <View style={st.sheetHead}>
         <Text style={st.sheetTitle}>{d?.name ?? "불러오는 중…"}</Text>
         <Pressable accessibilityRole="button" accessibilityLabel="닫기" onPress={onClose} style={st.close}>
-          <Text style={{ fontSize: 18, color: color.muted }}>✕</Text>
+          <Icon name="close" tint={color.muted} />
         </Pressable>
       </View>
       <View style={{ gap: 12, paddingHorizontal: 20, paddingBottom: 20 }}>
@@ -332,7 +333,9 @@ function DetailSheet({ id, answers, onClose }: { id: string; answers: B.OnceAnsw
             <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
               {d.sourceUrl ? (
                 <Pressable accessibilityRole="link" onPress={() => openWeb(d.sourceUrl)} style={[st.smallBtn, { backgroundColor: color.inset }]}>
-                  <Text style={{ fontSize: 13, fontWeight: "600", color: color.text }}>🔗 {B.SOURCE_LABEL[d.source]} 원문</Text>
+                  <IconText icon="link" tint={color.text} textStyle={{ fontSize: 13, fontWeight: "600", color: color.text }}>
+                    {B.SOURCE_LABEL[d.source]} 원문
+                  </IconText>
                 </Pressable>
               ) : null}
               {d.onlineUrl && d.onlineUrl !== d.sourceUrl ? (
@@ -340,7 +343,9 @@ function DetailSheet({ id, answers, onClose }: { id: string; answers: B.OnceAnsw
                     onClose();
                     openOfficial({ url: d.onlineUrl!, name: d.name });
                   }} style={[st.smallBtn, { backgroundColor: color.inset }]}>
-                  <Text style={{ fontSize: 13, fontWeight: "600", color: color.text }}>🔗 온라인 신청 페이지</Text>
+                  <IconText icon="link" tint={color.text} textStyle={{ fontSize: 13, fontWeight: "600", color: color.text }}>
+                    온라인 신청 페이지
+                  </IconText>
                 </Pressable>
               ) : null}
             </View>
@@ -431,7 +436,7 @@ function ProfileSheet({ initial, defaultRegion, onClose, onSaved }: { initial: B
           <Text style={{ marginTop: 4, fontSize: 13, color: color.muted }}>모두 선택 사항이에요. 알려 준 만큼 더 정확하게 골라 드려요.</Text>
         </View>
         <Pressable accessibilityRole="button" accessibilityLabel="닫기" onPress={onClose} style={st.close}>
-          <Text style={{ fontSize: 18, color: color.muted }}>✕</Text>
+          <Icon name="close" tint={color.muted} />
         </Pressable>
       </View>
       <View style={{ gap: 20, paddingHorizontal: 20, paddingBottom: 16, paddingTop: 12 }}>

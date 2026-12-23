@@ -2,6 +2,7 @@
 // 링크·연락처가 있으면 검토 후 공개(나에게만 보임), 신고가 쌓이면 숨김. 필요한 돌봄 시간·나이는 동네 수요 통계에 쓰인다(본문은 안 씀).
 import { useCallback, useEffect, useState } from "react";
 import { Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { Icon, IconText } from "../../ui/icons";
 import { useAuth } from "../../auth/AuthProvider";
 import { DongPicker } from "../../components/DongPicker";
 import { Badge } from "../../components/ResultList";
@@ -100,7 +101,7 @@ function Board({ home }: { home: string[] }) {
       <View style={st.card}>
         <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
           <View style={st.icon}>
-            <Text>📍</Text>
+            <Icon name="pin" tint={color.sub} />
           </View>
           <View style={{ flex: 1, minWidth: 0 }}>
             <Text numberOfLines={1} style={{ fontSize: 16, fontWeight: "700", color: color.ink }}>
@@ -219,12 +220,14 @@ function PostItem({ p, onLike, onReport, onRemove, onCount }: { p: CM.PostView; 
       )}
       <View style={st.foot}>
         <Pressable accessibilityRole="button" accessibilityState={{ selected: p.liked, disabled: p.status !== "published" }} disabled={p.status !== "published"} onPress={onLike}>
-          <Text style={[st.footText, p.liked && { fontWeight: "700", color: color.primaryDark }]}>
-            {p.liked ? "♥" : "♡"} 공감 {p.like_count > 0 ? p.like_count : ""}
-          </Text>
+          <IconText icon="heart" size={18} filled={p.liked} gap={4} tint={p.liked ? color.primaryDark : color.faint} textStyle={[st.footText, p.liked && { fontWeight: "700", color: color.primaryDark }]}>
+            공감 {p.like_count > 0 ? p.like_count : ""}
+          </IconText>
         </Pressable>
         <Pressable accessibilityRole="button" accessibilityState={{ expanded: open }} onPress={() => setOpen((v) => !v)}>
-          <Text style={[st.footText, open && { color: color.ink }]}>💬 댓글 {p.comment_count > 0 ? p.comment_count : ""}</Text>
+          <IconText icon="comment" size={18} gap={4} tint={open ? color.ink : color.faint} textStyle={[st.footText, open && { color: color.ink }]}>
+            댓글 {p.comment_count > 0 ? p.comment_count : ""}
+          </IconText>
         </Pressable>
         <View style={{ marginLeft: "auto" }}>
           {p.mine ? (

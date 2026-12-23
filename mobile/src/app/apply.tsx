@@ -9,6 +9,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { BackHandler, PanResponder, Pressable, StyleSheet, Text, View, type LayoutChangeEvent } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { WebView } from "react-native-webview";
+import { Icon, IconText } from "../ui/icons";
 import { AgentChatView } from "../components/agent/AgentChatView";
 import { openExternalApp } from "../lib/openExternalApp";
 import { applyTarget, DEV_HOSTS } from "../lib/openOfficial";
@@ -95,7 +96,7 @@ export default function ApplyScreen() {
           onPress={() => setMode(siteFull ? "split" : "site")}
           style={st.icon}
         >
-          <Text style={{ fontSize: 16, color: color.text }}>{siteFull ? "⤡" : "⤢"}</Text>
+          <Icon name={siteFull ? "shrink" : "expand"} size={18} tint={color.text} />
         </Pressable>
       </View>
 
@@ -103,10 +104,10 @@ export default function ApplyScreen() {
         {/* 공식 사이트 */}
         <View style={{ height: topH, overflow: "hidden" }}>
           <View style={st.urlBar}>
-            <Text numberOfLines={1} style={st.url}>
-              {current.startsWith("https:") ? "🔒" : "⚠"} {host}
+            <IconText icon={current.startsWith("https:") ? "lock" : "alert"} size={13} gap={4} tint={current.startsWith("https:") ? color.sub : color.warn} numberOfLines={1} textStyle={st.url}>
+              {host}
               {!official && <Text style={{ color: color.warn }}> · 다른 기관 페이지</Text>}
-            </Text>
+            </IconText>
           </View>
           <WebView
             key={viewKey}
@@ -157,7 +158,9 @@ export default function ApplyScreen() {
         {/* AI 상담 패널 */}
         <View style={[st.panel, { flex: 1 }]}>
           <View style={st.panelHead}>
-            <Text style={st.panelTitle}>✨ AI와 함께 신청하기</Text>
+            <IconText icon="sparkle" size={18} tint={color.primaryDark} style={{ flex: 1 }} textStyle={st.panelTitle}>
+              AI와 함께 신청하기
+            </IconText>
             <Pressable
               accessibilityRole="button"
               accessibilityLabel={chatFull ? "공식 사이트와 함께 보기" : "상담 전체 화면"}
@@ -167,7 +170,7 @@ export default function ApplyScreen() {
               }}
               style={st.icon}
             >
-              <Text style={{ fontSize: 15, color: color.text }}>{chatFull ? "⤡" : "⤢"}</Text>
+              <Icon name={chatFull ? "shrink" : "expand"} size={18} tint={color.text} />
             </Pressable>
             <Pressable
               accessibilityRole="button"
@@ -179,7 +182,7 @@ export default function ApplyScreen() {
               }}
               style={st.icon}
             >
-              <Text style={{ fontSize: 15, color: color.text }}>{collapsed || siteFull ? "︿" : "﹀"}</Text>
+              <Icon name={collapsed || siteFull ? "chevronUp" : "chevronDown"} tint={color.text} />
             </Pressable>
           </View>
           {!collapsed && !siteFull && <AgentChatView variant="panel" />}
@@ -201,5 +204,5 @@ const st = StyleSheet.create({
   handleBar: { width: 44, height: 5, borderRadius: 999, backgroundColor: "#d6d3d1" },
   panel: { backgroundColor: color.surface, borderTopLeftRadius: 18, borderTopRightRadius: 18, ...shadow.float },
   panelHead: { height: PANEL_HEADER, flexDirection: "row", alignItems: "center", paddingLeft: 16, paddingRight: 4, borderBottomWidth: 1, borderBottomColor: color.line },
-  panelTitle: { flex: 1, fontSize: 15, fontWeight: "700", color: color.ink },
+  panelTitle: { fontSize: 15, fontWeight: "700", color: color.ink },
 });

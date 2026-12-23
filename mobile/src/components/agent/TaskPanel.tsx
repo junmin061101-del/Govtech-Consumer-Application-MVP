@@ -87,7 +87,7 @@ export function TaskPanel({ refreshKey = 0 }: { refreshKey?: number }) {
           const l = TV.TASK_LABEL[t.machine.state] ?? TV.TASK_LABEL.PLAN;
           const s = t.machine.state;
           const buttons = [
-            ...(t.target.officialUrl ? [{ label: `🔗 ${t.siteLabel}에서 신청`, on: () => openOfficial({ url: t.target.officialUrl, site: t.target.site, name: t.target.name, task: t.id }) }] : []),
+            ...(t.target.officialUrl ? [{ label: `${t.siteLabel}에서 신청`, on: () => openOfficial({ url: t.target.officialUrl, site: t.target.site, name: t.target.name, task: t.id }) }] : []),
             ...TV.taskActions(s).map((a) => ({ label: a.label, on: () => void act(t, a.event) })),
             ...(TV.hasPlan(s) ? [{ label: "준비 체크리스트", on: () => setOpenPlan((o) => (o === t.id ? null : t.id)) }] : []),
             ...(TV.canCancel(s) ? [{ label: "그만두기", on: () => void act(t, { type: "CANCEL" }) }] : []),

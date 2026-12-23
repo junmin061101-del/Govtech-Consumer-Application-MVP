@@ -2,6 +2,7 @@
 // 요약 헤더(빈자리·요청 시간대·알림) → 시설 정보 표(더보기) → 이렇게 신청해요(단계·서류) → AI와 함께 신청·공식 신청·전화·홈페이지·길찾기 → 후기·평판 → 리뷰.
 import { useState } from "react";
 import { Linking, Pressable, StyleSheet, Text, View } from "react-native";
+import { Icon, IconText } from "../ui/icons";
 import { openWeb } from "../lib/openWeb";
 import { color, font, radius, shadow } from "../lib/theme";
 import { PrimaryButton, SecondaryButton } from "../ui";
@@ -20,9 +21,9 @@ export function FacilityDetail({ match, age, onClose, onAlert, compare }: { matc
   const dial = f.phone.replace(/[^0-9+]/g, "");
   const guide = FF.applySteps(f);
   const links = [
-    ...(dial ? [{ label: "전화 문의", sub: f.phone, icon: "☎", open: () => Linking.openURL(`tel:${dial}`) }] : []),
-    ...(f.homepage ? [{ label: "시설 홈페이지", sub: null, icon: "⌂", open: () => openWeb(f.homepage) }] : []),
-    { label: "길찾기", sub: "카카오맵", icon: "➚", open: () => openWeb(`https://map.kakao.com/link/to/${encodeURIComponent(f.name)},${f.lat},${f.lng}`) },
+    ...(dial ? [{ label: "전화 문의", sub: f.phone, icon: "phone" as const, open: () => Linking.openURL(`tel:${dial}`) }] : []),
+    ...(f.homepage ? [{ label: "시설 홈페이지", sub: null, icon: "home" as const, open: () => openWeb(f.homepage) }] : []),
+    { label: "길찾기", sub: "카카오맵", icon: "route" as const, open: () => openWeb(`https://map.kakao.com/link/to/${encodeURIComponent(f.name)},${f.lat},${f.lng}`) },
   ];
 
   return (
@@ -44,7 +45,7 @@ export function FacilityDetail({ match, age, onClose, onAlert, compare }: { matc
           <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
             <CompareToggle id={f.id} compare={compare} />
             <Pressable accessibilityRole="button" accessibilityLabel="닫기" onPress={onClose} style={st.close}>
-              <Text style={{ fontSize: 18, color: color.muted }}>✕</Text>
+              <Icon name="close" tint={color.muted} />
             </Pressable>
           </View>
         </View>
@@ -70,16 +71,19 @@ export function FacilityDetail({ match, age, onClose, onAlert, compare }: { matc
           </View>
           <View style={st.stat}>
             <Text style={st.statLabel}>요청 시간대</Text>
-            <Text style={[st.hours, hours.confidence === "needs-check" && { color: color.warn }]}>
-              {hours.confidence === "needs-check" ? "⚠ " : ""}
-              {hours.label}
-            </Text>
+            {hours.confidence === "needs-check" ? (
+              <IconText icon="alert" gap={4} tint={color.warn} textStyle={[st.hours, { color: color.warn }]}>
+                {hours.label}
+              </IconText>
+            ) : (
+              <Text style={st.hours}>{hours.label}</Text>
+            )}
             <Text style={st.statSub}>{age !== null ? `만 ${age}세 이용 가능` : `대상 만 ${meta.ages[0]}~${meta.ages[1]}세`}</Text>
           </View>
         </View>
         {onAlert && (
           <View style={{ marginTop: 12 }}>
-            <SecondaryButton label="🔔 이 시설 빈자리 알림 받기" onPress={onAlert} />
+            <SecondaryButton icon="bell" label="이 시설 빈자리 알림 받기" onPress={onAlert} />
           </View>
         )}
       </View>
@@ -143,7 +147,7 @@ export function FacilityDetail({ match, age, onClose, onAlert, compare }: { matc
           {links.map((l, i) => (
             <Pressable key={l.label} accessibilityRole="link" onPress={l.open} style={[st.link, i < links.length - 1 && { borderBottomWidth: 1, borderBottomColor: color.inset }]}>
               <View style={st.linkIcon}>
-                <Text style={{ fontSize: 18, color: color.sub }}>{l.icon}</Text>
+                <Icon name={l.icon} tint={color.sub} />
               </View>
               <View style={{ flex: 1 }}>
                 <Text style={{ fontSize: 15, fontWeight: "600", color: color.ink }}>{l.label}</Text>

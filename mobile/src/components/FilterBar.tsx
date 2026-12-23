@@ -288,8 +288,8 @@ function PlaceSection({
       <View>
         <Text style={st.group}>다른 위치</Text>
         <View style={st.wrap}>
-          <Chip label={busy ? "위치 확인 중…" : "◎ 내 위치"} on={false} onPress={useHere} />
-          <Chip label="📍 지도에서 찍기" on={pickMode} onPress={() => onPickMode(!pickMode)} />
+          <Chip icon="locate" label={busy ? "위치 확인 중…" : "내 위치"} on={false} onPress={useHere} />
+          <Chip icon="pin" label="지도에서 찍기" on={pickMode} onPress={() => onPickMode(!pickMode)} />
           {filters.center && <Chip label="위치 해제" on={false} onPress={() => onChange({ center: null })} />}
         </View>
       </View>

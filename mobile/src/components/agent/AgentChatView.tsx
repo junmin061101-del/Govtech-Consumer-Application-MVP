@@ -6,6 +6,7 @@ import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Image, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, type ScrollViewInstance } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { Icon, IconText } from "../../ui/icons";
 import { useAuth } from "../../auth/AuthProvider";
 import { ApplyCardView, RecordCardView } from "./CopilotCards";
 import { EmailCompose, IsarangGuideCard, ReviewLinksCard, bubble } from "./Cards";
@@ -153,10 +154,9 @@ export function AgentChatView({ variant = "page" }: { variant?: "page" | "panel"
       <View style={st.bar}>
         <Text style={st.title}>AI 상담</Text>
         <Pressable accessibilityRole="button" accessibilityState={{ selected: Boolean(here) }} disabled={locBusy} onPress={() => (here ? disable() : void enable())} style={[st.barBtn, here ? { backgroundColor: color.ink } : st.barBtnLight, { maxWidth: "50%" }]}>
-          <Text numberOfLines={1} style={[st.barBtnText, here && { color: "#fff" }]}>
-            {here ? "◉ " : "◎ "}
+          <IconText icon="locate" size={14} gap={4} filled={Boolean(here)} tint={here ? "#fff" : color.sub} numberOfLines={1} textStyle={[st.barBtnText, here && { color: "#fff" }]}>
             {locBusy ? "위치 확인 중…" : here ? here.label : "현재 위치 사용"}
-          </Text>
+          </IconText>
         </Pressable>
         {messages.length > 0 && (
           <Pressable accessibilityRole="button" disabled={Boolean(busy)} onPress={reset} style={[st.barBtn, st.barBtnLight]}>
@@ -173,7 +173,7 @@ export function AgentChatView({ variant = "page" }: { variant?: "page" | "panel"
             <View accessibilityLabel="대화할 대상" style={[st.card, { padding: 20, borderRadius: 22 }]}>
               <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 10 }}>
                 <View style={[st.icon, { backgroundColor: color.primarySoft }]}>
-                  <Text style={{ color: color.primaryDark }}>💬</Text>
+                  <Icon name="chat" size={18} tint={color.primaryDark} />
                 </View>
                 <View style={{ flex: 1 }}>
                   <Text style={{ fontSize: 12, color: color.faint }}>
@@ -206,7 +206,7 @@ export function AgentChatView({ variant = "page" }: { variant?: "page" | "panel"
               <View style={[st.card, { padding: 20, borderRadius: 22 }]}>
                 <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
                   <View style={[st.icon, { backgroundColor: color.inset }]}>
-                    <Text>💬</Text>
+                    <Icon name="chat" size={18} tint={color.muted} />
                   </View>
                   <View>
                     <Text style={{ fontSize: 15, fontWeight: "700", color: color.ink }}>CareOS 상담</Text>
@@ -252,7 +252,7 @@ export function AgentChatView({ variant = "page" }: { variant?: "page" | "panel"
                   (v.image.mimeType.startsWith("image/") ? (
                     <Image accessibilityLabel="보낸 사진" source={{ uri: `data:${v.image.mimeType};base64,${v.image.data}` }} style={st.sent} resizeMode="contain" />
                   ) : (
-                    <Text style={st.pdfTag}>📄 PDF 문서</Text>
+                    <Text style={st.pdfTag}>PDF 문서</Text>
                   ))}
                 {v.text ? (
                   <Text selectable style={st.userBubble}>
@@ -261,9 +261,9 @@ export function AgentChatView({ variant = "page" }: { variant?: "page" | "panel"
                 ) : null}
               </View>
             ) : v.kind === "tool" ? (
-              <Text key={v.key} style={{ paddingHorizontal: 4, fontSize: 12, color: color.faint }}>
-                🔍 {v.text}
-              </Text>
+              <IconText key={v.key} icon="search" size={12} gap={4} tint={color.faint} style={{ paddingHorizontal: 4 }} textStyle={{ fontSize: 12, color: color.faint }}>
+                {v.text}
+              </IconText>
             ) : (
               <View key={v.key} style={bubble}>
                 <Rich text={v.text} />
@@ -295,7 +295,7 @@ export function AgentChatView({ variant = "page" }: { variant?: "page" | "panel"
                 <Image accessibilityLabel="보낼 사진" source={{ uri: shot.preview }} style={{ width: 64, height: 64, borderRadius: 12 }} resizeMode="cover" />
               ) : (
                 <View style={st.pdfThumb}>
-                  <Text>📄</Text>
+                  <Icon name="file" tint={color.sub} />
                   <Text numberOfLines={1} style={{ fontSize: 10, color: color.sub }}>
                     {shot.name ?? "PDF 문서"}
                   </Text>
@@ -313,14 +313,14 @@ export function AgentChatView({ variant = "page" }: { variant?: "page" | "panel"
             <View style={st.menu}>
               {(
                 [
-                  ["📷", "사진 찍기", "카메라로 서류·화면 찍기", "camera"],
-                  ["🖼", "사진·이미지", "JPG·PNG·WEBP", "library"],
-                  ["📄", "PDF 파일", "안내문·서류 (1MB 이하)", "pdf"],
+                  ["camera", "사진 찍기", "카메라로 서류·화면 찍기", "camera"],
+                  ["image", "사진·이미지", "JPG·PNG·WEBP", "library"],
+                  ["file", "PDF 파일", "안내문·서류 (1MB 이하)", "pdf"],
                 ] as const
               ).map(([icon, label, sub, k]) => (
                 <Pressable key={k} accessibilityRole="button" onPress={() => void attach(k)} style={st.menuRow}>
                   <View style={[st.icon, { backgroundColor: color.inset }]}>
-                    <Text>{icon}</Text>
+                    <Icon name={icon} tint={color.text} />
                   </View>
                   <View>
                     <Text style={{ fontSize: 14, fontWeight: "600", color: color.ink }}>{label}</Text>
@@ -332,7 +332,9 @@ export function AgentChatView({ variant = "page" }: { variant?: "page" | "panel"
           )}
           <View style={st.inputRow}>
             <Pressable accessibilityRole="button" accessibilityLabel="사진·파일 첨부" accessibilityState={{ expanded: menu }} disabled={Boolean(busy)} onPress={() => setMenu((v) => !v)} style={[st.round, menu ? { backgroundColor: color.ink } : st.roundLight]}>
-              <Text style={{ fontSize: 22, color: menu ? "#fff" : color.sub, transform: [{ rotate: menu ? "45deg" : "0deg" }] }}>+</Text>
+              <View style={{ transform: [{ rotate: menu ? "45deg" : "0deg" }] }}>
+                <Icon name="plus" tint={menu ? "#fff" : color.sub} />
+              </View>
             </Pressable>
             <View style={[st.field, speech.listening && { borderColor: color.ink }]}>
               {speech.listening ? (
@@ -361,12 +363,12 @@ export function AgentChatView({ variant = "page" }: { variant?: "page" | "panel"
                   onPress={() => (speech.listening ? speech.stop() : void speech.start(input))}
                   style={[st.mic, speech.listening && { backgroundColor: color.ink }]}
                 >
-                  <Text style={{ fontSize: speech.listening ? 12 : 18, color: speech.listening ? "#fff" : color.muted }}>{speech.listening ? "■" : "🎤"}</Text>
+                  <Icon name={speech.listening ? "stop" : "mic"} tint={speech.listening ? "#fff" : color.muted} />
                 </Pressable>
               )}
             </View>
             <Pressable accessibilityRole="button" accessibilityLabel="보내기" disabled={Boolean(busy) || (!input.trim() && !shot)} onPress={() => void send(input)} style={[st.round, { backgroundColor: Boolean(busy) || (!input.trim() && !shot) ? "#d6d3d1" : color.primary }]}>
-              <Text style={{ fontSize: 18, color: "#fff" }}>➤</Text>
+              <Icon name="send" tint="#fff" weight={2.2} />
             </Pressable>
           </View>
           <Text numberOfLines={page ? 3 : 2} style={st.foot}>

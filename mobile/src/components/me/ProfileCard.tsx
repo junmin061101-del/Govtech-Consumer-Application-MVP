@@ -3,6 +3,7 @@ import { ImageManipulator, SaveFormat } from "expo-image-manipulator";
 import * as ImagePicker from "expo-image-picker";
 import { useState } from "react";
 import { Image, Pressable, StyleSheet, Text, View } from "react-native";
+import { Icon } from "../../ui/icons";
 import { useAuth } from "../../auth/AuthProvider";
 import { api } from "../../lib/api";
 import { firebaseAuth } from "../../lib/firebase";
@@ -76,7 +77,7 @@ export function ProfileCard() {
             </View>
           )}
           <View style={st.cam}>
-            <Text style={{ fontSize: 10, color: "#fff" }}>📷</Text>
+            <Icon name="camera" size={12} tint="#fff" />
           </View>
         </Pressable>
         <View style={{ flex: 1, minWidth: 0 }}>

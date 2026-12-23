@@ -2,6 +2,7 @@
 // PC 확장 프로그램 안내는 PC 전용이라 앱에서는 숨긴다.
 import { router, type Href } from "expo-router";
 import { Pressable, StyleSheet, Text, View } from "react-native";
+import { Icon } from "../../ui/icons";
 import { useAuth } from "../../auth/AuthProvider";
 import { ProfileCard } from "../../components/me/ProfileCard";
 import { Withdraw } from "../../components/me/sections";
@@ -36,7 +37,7 @@ export default function MeTab() {
       {flags.agent && (
         <Pressable accessibilityRole="link" onPress={() => router.push("/agent")} style={st.agent}>
           <View style={st.agentIcon}>
-            <Text style={{ color: color.primaryDark }}>💬</Text>
+            <Icon name="chat" tint={color.primaryDark} />
           </View>
           <View style={{ flex: 1, minWidth: 0 }}>
             <Text style={{ fontSize: 15, fontWeight: "700", color: color.ink }}>신청이 막히면 AI 상담</Text>

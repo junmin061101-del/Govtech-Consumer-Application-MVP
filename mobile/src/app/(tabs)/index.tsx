@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Animated, PanResponder, Pressable, ScrollView, StyleSheet, Text, View, type LayoutChangeEvent, type ScrollViewInstance } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { IconText } from "../../ui/icons";
 import { useAuth } from "../../auth/AuthProvider";
 import { KakaoMapView, pinOf, type KakaoMapHandle } from "../../components/KakaoMapView";
 import { AlertSheet, type AlertDraft } from "../../components/AlertSheet";
@@ -345,10 +346,9 @@ function MapApp({ profile, regions, flags }: { profile: PR.ProfileView | null; r
           />
           <View pointerEvents="box-none" style={st.hereBox}>
             <Pressable accessibilityRole="button" accessibilityState={{ selected: usingHere }} disabled={loc.busy} onPress={onHere} style={[st.here, usingHere && { backgroundColor: color.ink }]}>
-              <Text style={[st.hereText, usingHere && { color: "#fff" }]}>
-                {usingHere ? "◉ " : "◎ "}
+              <IconText icon="locate" filled={usingHere} tint={usingHere ? "#fff" : color.ink} textStyle={[st.hereText, usingHere && { color: "#fff" }]}>
                 {loc.busy ? "위치 확인 중…" : usingHere ? `${filters.center?.label.replace("내 위치 · ", "")} · 끄기` : "내 위치"}
-              </Text>
+              </IconText>
             </Pressable>
             {loc.error && <Text style={st.hereErr}>{loc.error}</Text>}
           </View>

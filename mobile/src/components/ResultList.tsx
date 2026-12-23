@@ -172,7 +172,7 @@ export function ResultList({
             </View>
           </View>
         )}
-        {onAlert && <PrimaryButton label="🔔 이 조건으로 빈자리 알림 받기" onPress={onAlert} />}
+        {onAlert && <PrimaryButton icon="bell" label="이 조건으로 빈자리 알림 받기" onPress={onAlert} />}
         {full.length > 0 && <List items={full.slice(0, 30)} selectedId={selectedId} onSelect={onSelect} showBadge compare={compare} />}
       </View>
     );

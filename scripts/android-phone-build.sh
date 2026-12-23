@@ -13,7 +13,9 @@ if [ "$MODE" = phone ]; then
   for k in API_KEY AUTH_DOMAIN PROJECT_ID APP_ID; do export "EXPO_PUBLIC_FIREBASE_$k=$(val "NEXT_PUBLIC_FIREBASE_$k")"; done
   [ -n "$EXPO_PUBLIC_FIREBASE_API_KEY" ] || { echo ".env.production.local 에 NEXT_PUBLIC_FIREBASE_* 가 없어요"; exit 1; }
 else
+  # 에뮬레이터의 서버(가상 AI 상담 프록시 scripts/agent-fake-proxy.mjs :5002 → Functions 에뮬레이터)
   export EXPO_PUBLIC_USE_EMULATORS=true
+  export EXPO_PUBLIC_API_BASE=${EXPO_PUBLIC_API_BASE:-http://10.0.2.2:5002/demo-careos/asia-northeast3/api}
 fi
 cd mobile
 if [ "${KEEP_NATIVE:-0}" != 1 ] || [ ! -d android ]; then

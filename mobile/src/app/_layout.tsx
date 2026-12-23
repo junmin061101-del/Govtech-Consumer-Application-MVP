@@ -46,9 +46,12 @@ export default function RootLayout() {
           ))}
           {/* Agent 2.0 신청 진행 중 (공식 사이트 + AI 상담) */}
           <Stack.Screen name="apply" options={{ headerShown: false }} />
-          <Stack.Screen name="dev" options={{ title: "개발 메뉴" }} />
-          <Stack.Screen name="spike/[site]" options={{ title: "S1 스파이크" }} />
-          <Stack.Screen name="agent-browser" options={{ title: "신청 진행 중" }} />
+          {/* 꺼 둔 자동화·시험 화면. 개발 빌드에만 있다: 설치용 앱에서는 careos:// 링크로도 열리지 않아야 한다 */}
+          <Stack.Protected guard={__DEV__}>
+            <Stack.Screen name="dev" options={{ title: "개발 메뉴" }} />
+            <Stack.Screen name="spike/[site]" options={{ title: "S1 스파이크" }} />
+            <Stack.Screen name="agent-browser" options={{ title: "신청 진행 중" }} />
+          </Stack.Protected>
         </Stack>
       </KeyboardAvoidingView>
     </AuthProvider>

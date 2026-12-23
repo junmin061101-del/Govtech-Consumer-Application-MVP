@@ -92,7 +92,7 @@
 | 신청 작업 `lib/server/tasks.ts`·상태 머신 | 작업·L2 인계(HANDED_OFF)·이력 | `userReport`(신청일·확인 시각)·`followUp`(결과 확인일·보냄 여부) 필드, 상태 전이는 바꾸지 않는다 |
 | 사이트 `lib/server/sites.ts` | 지원 수준 L1~L4 | WebView 허용 `site_embed`, 사이트별 공식 도메인(`lib/applySites`) |
 | 알림 | 알림함·푸시 채널 | 종류 `application_followup`, 매일 작업에서 결과 확인 알림 |
-| M0~M2 Agent Browser·Adapter·자동 입력 | **유지 (꺼짐)** | 개발 메뉴의 합성 시험으로만 연다 |
+| M0~M2 Agent Browser·Adapter·자동 입력 | **유지 (꺼짐)** | 개발 빌드의 개발 메뉴에서 합성 시험으로만 연다. 설치용 앱에는 시험 화면이 없다 (`_layout.tsx` 의 `Stack.Protected`) |
 
 ## 6. 플랫폼별 제약
 | | Android | iOS | PC 웹 |
@@ -157,3 +157,6 @@
   - 키보드: 위 칸과 맨 아래 칸이 모두 보인다. 키보드가 뜬 채 상담을 펼쳐 질문해도 쓰던 값이 남는다.
   - 외부 링크(`careos://apply?url=…`)로 넘긴 주소는 앱이 켜져 있을 때도 꺼져 있을 때도 열리지 않는다.
   - PDF 첨부, 신청 기록 카드, 준비 체크리스트, 닫기 전 확인.
+- 2026-12-23 설치용 앱에서 시험 화면 차단:
+  - 고치기 전에는 로그인한 상태에서 `careos://dev`, `careos://spike/…`, `careos://agent-browser` 링크로 꺼 둔 시험 화면이 열렸다. 메뉴에는 없었다.
+  - 세 화면을 개발 빌드에만 두었다. 고친 설치용 빌드(시험 서버 연결)에 로그인해 앱이 켜져 있을 때와 꺼져 있을 때 모두 열리지 않는 것을 확인했다.

@@ -109,6 +109,10 @@ describe("실제 자료에서 찾은 문제 (2026-12-23 운영 확인)", () => {
     const back = (await runTool(UID, "get_official_requirements", { target_type: "benefit", target_id: "BOKJIRO_CENTRAL_2" })) as Record<string, unknown>;
     expect(back).toMatchObject({ as_of: "2026년", other_official: { id: "GOV24_2" } });
     expect((await find("부모급여")).detail).not.toHaveProperty("other_official");
+    // 추천 목록의 짧은 요약에서도 한쪽만 보지 않는다
+    const rec = (await runTool(UID, "match_benefits", {})) as { benefits: { id: string; other_official?: { source: string; as_of: string; summary: string } }[] };
+    expect(rec.benefits.find((b) => b.id === "GOV24_2")?.other_official).toMatchObject({ source: "복지로", as_of: "2026년", summary: expect.stringContaining("10~13만 원") });
+    expect(rec.benefits.find((b) => b.id === "GOV24_1")).not.toHaveProperty("other_official");
   });
 
   it("복지로 중앙부처의 최초 등록일을 기준일로 말하지 않는다", async () => {

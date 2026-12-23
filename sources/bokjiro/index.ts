@@ -72,11 +72,13 @@ const parser = new XMLParser({
 });
 /** 원문에 글자 그대로 남아 오는 기호 (줄바꿈 &#13;, 따옴표 등) → 실제 글자 */
 const ENTITY: Record<string, string> = { "#13": "\n", "#xd": "\n", "#10": "\n", lsquo: "‘", rsquo: "’", ldquo: "“", rdquo: "”", middot: "·", nbsp: " ", hellip: "…", rarr: "→" };
-const str = (v: unknown) =>
+/** 원문 글자 정리 (예전에 저장한 글에도 쓴다) */
+export const cleanSourceText = (v: unknown) =>
   (v == null ? "" : String(v))
     .replace(/&(#13|#xd|#10|lsquo|rsquo|ldquo|rdquo|middot|nbsp|hellip|rarr);/gi, (_, k: string) => ENTITY[k.toLowerCase()])
     .replace(/\n{2,}/g, "\n")
     .trim();
+const str = cleanSourceText;
 const arr = (v: unknown) =>
   str(v)
     .split(/[,|]/)

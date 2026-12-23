@@ -136,18 +136,24 @@ const handlers: { [N in ContractName]: Handler<N> } = {
     const r = await listBenefits(uid);
     const items = r.items.filter((i) => input.status === "ALL" || i.status === (input.status === "ELIGIBLE" ? "ELIGIBLE" : "CHECK"));
     // 색인이 없거나 일부만 읽혔으면 '받을 혜택이 없다'가 아니라 '아직 불러오지 못했다'
-    const ready = (await loadBenefitIndex()).complete;
+    const idx = await loadBenefitIndex();
+    const ready = idx.complete;
+    // 같은 제도를 다른 공식 자료가 다르게 적었을 수 있다 (아동수당 만 8세 / 만 9세) → 요약을 같이 준다
+    const alsoSays = (id: string) => {
+      const o = otherSourceOf(id, idx.items);
+      return o ? { other_official: { source: o.source === "GOV24" ? "정부24(보조금24)" : "복지로", as_of: asOfText(o.asOf), summary: o.summary } } : {};
+    };
     logLookup("match_benefits", { status: ready ? "OK" : "INDEX_NOT_READY", count: items.length });
     return {
       status: ready ? "OK" : "INDEX_NOT_READY",
       as_of: r.asOf,
       counts: r.counts,
       used: { regionCodes: r.used.regionCodes, childMonths: r.used.childMonths },
-      benefits: items.slice(0, input.limit).map((i) => ({ id: i.id, name: i.name, agency: i.agency, status: i.status, checks: i.checks, scope: i.scope, summary: i.summary })),
+      benefits: items.slice(0, input.limit).map((i) => ({ id: i.id, name: i.name, agency: i.agency, status: i.status, checks: i.checks, scope: i.scope, summary: i.summary, ...alsoSays(i.id) })),
       shown: Math.min(items.length, input.limit),
       total: items.length,
       scope: "가족 조건으로 고른 추천 앞부분. 여기에 없는 혜택도 있을 수 있다 → 이름을 아는 혜택은 find_benefit",
-      notice: "1차 후보예요. 최종 자격은 담당 기관이 정해요.",
+      notice: "1차 후보예요. 최종 자격은 담당 기관이 정해요. other_official 의 금액·나이가 summary 와 다르면 한쪽만 말하지 않는다.",
     };
   },
 

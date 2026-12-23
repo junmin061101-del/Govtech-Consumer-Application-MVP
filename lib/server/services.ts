@@ -3,7 +3,7 @@
 // 실패하면 직전 스냅샷을 그대로 두고, 마지막 성공 시각을 sync_runs/services 에 남긴다.
 import { createHash } from "node:crypto";
 import type { CandidateService, Citation } from "@/eligibility";
-import { createClient, STANDARD_FILTERS, type BokjiroCache, type BokjiroDetail, type BokjiroListItem } from "@/sources/bokjiro";
+import { cleanSourceText, createClient, STANDARD_FILTERS, type BokjiroCache, type BokjiroDetail, type BokjiroListItem } from "@/sources/bokjiro";
 import { collectAll, normalize, normalizeRegion, type Gov24Service } from "@/sources/gov24";
 import { store } from "./store";
 
@@ -108,10 +108,10 @@ export function refreshFromList(api: "central" | "local", item: BokjiroListItem,
   const fresh = fromBokjiro(api, item, null, now);
   const { hash: _h, collectedAt: _c, ...body } = {
     ...fresh,
-    target: old.target || fresh.target,
-    criteria: old.criteria || fresh.criteria,
-    content: old.content || fresh.content,
-    howToApply: old.howToApply || fresh.howToApply,
+    target: cleanSourceText(old.target) || fresh.target,
+    criteria: cleanSourceText(old.criteria) || fresh.criteria,
+    content: cleanSourceText(old.content) || fresh.content,
+    howToApply: cleanSourceText(old.howToApply) || fresh.howToApply,
     citation: { ...fresh.citation, ...(old.citation?.refYear ? { refYear: old.citation.refYear } : {}) },
   };
   void _h;

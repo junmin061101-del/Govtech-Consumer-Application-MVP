@@ -75,9 +75,10 @@ describe("복지로 상세를 다시 안 부른 날", () => {
     const { fromBokjiro, refreshFromList } = await import("@/lib/server/services");
     const it0 = parseList(fx("bokjiro-central-list.xml")).items[0];
     const now = new Date("2026-12-08T00:00:00Z");
-    const old = { ...fromBokjiro("central", { ...it0, trgterIndvdlArray: [] }, null, now), target: "가상 대상 (상세)", householdTags: [] };
+    const old = { ...fromBokjiro("central", { ...it0, trgterIndvdlArray: [] }, null, now), target: "가상 대상 (상세)", content: "첫째 줄&#13;둘째 줄", householdTags: [] };
     const next = refreshFromList("central", { ...it0, trgterIndvdlArray: ["다문화·탈북민"] }, old, now);
     expect(next.target).toBe("가상 대상 (상세)");
+    expect(next.content).toBe("첫째 줄\n둘째 줄"); // 예전에 저장한 글의 줄바꿈 기호도 정리
     expect(next.householdTags).toEqual(["MULTICULTURAL", "NORTH_DEFECTOR"]);
     expect(next.registeredYmd).toBe(it0.lastModYmd);
     expect(next.hash).not.toBe(old.hash);
